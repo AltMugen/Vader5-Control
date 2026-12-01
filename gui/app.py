@@ -336,7 +336,7 @@ STRINGS['en'].update({
 class Window(InputSettingsMixin, Adw.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title='Vader5 Control', default_width=1040, default_height=790)
-        self.prefs = {'lang':'ru' if os.environ.get('LANG','').startswith('ru') else 'en', 'theme':'dark', 'effect':'flow', 'brightness':75, 'speed':50, 'period':15, 'colors':['#9d83ff','#5cdaed','#f67eab'], 'frames':[['#9d83ff']*10], 'transition':'smooth', 'experimental':False}
+        self.prefs = {'lang':'ru' if os.environ.get('LANG','').startswith('ru') else 'en', 'theme':'dark', 'effect':'flow', 'brightness':75, 'speed':50, 'period':15, 'colors':['#9d83ff','#5cdaed','#f67eab'], 'frames':[['#9d83ff']*10], 'transition':'smooth', 'experimental':False, 'steam_patch_method':'XInput'}
         try:
             p = json.loads(PREFS.read_text(encoding='utf-8'))
             for key in self.prefs:
@@ -476,7 +476,7 @@ class Window(InputSettingsMixin, Adw.ApplicationWindow):
     def about_page(self):
         page=self.content['about']
         page.append(Gtk.Label(label='Vader5 Control',xalign=0,css_classes=['title-1']))
-        page.append(Gtk.Label(label='0.1 beta',xalign=0))
+        page.append(Gtk.Label(label='0.1.5 experimental' if backend.WINDOWS else '0.1 beta', xalign=0))
         page.append(Gtk.Label(label=self.t('author')+': AltMugen',xalign=0,selectable=True))
         group=Adw.PreferencesGroup()
         switch=Adw.SwitchRow(title=self.t('experimental'),subtitle=self.t('experimental_hint'))
@@ -513,7 +513,25 @@ class Window(InputSettingsMixin, Adw.ApplicationWindow):
         for mode in ([] if backend.WINDOWS else ['native','padctl']):
             b=Gtk.ToggleButton(label='Native' if mode=='native' else 'Padctl');b.connect('clicked',lambda b,m=mode:self.set_mode(m));toolbar.append(b);self.mode_buttons[mode]=b
         space=Gtk.Box();space.set_hexpand(True);toolbar.append(space)
-        toolbar.append(self.button(self.t('patch'),lambda b:self.command('update'),'suggested-action'));box.append(toolbar)
+        patch_button = self.button(self.t('patch'), lambda b:self.command('update'), 'suggested-action')
+        if backend.WINDOWS:
+            patch_controls = Gtk.Box(spacing=6)
+            method = self.prefs.get('steam_patch_method', 'XInput')
+            self.patch_method = method if method in ('XInput', '3x-Burst') else 'XInput'
+            selector = Gtk.MenuButton(label=self.patch_method, always_show_arrow=True)
+            selector.set_tooltip_text('Метод патча' if self.prefs['lang'] == 'ru' else 'Patch method')
+            menu = Gtk.Popover()
+            choices = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            for name in ('XInput', '3x-Burst'):
+                choices.append(self.button(name, lambda b, value=name: self.select_patch_method(selector, value), 'flat'))
+            menu.set_child(choices)
+            selector.set_popover(menu)
+            patch_controls.append(selector)
+            patch_controls.append(patch_button)
+            toolbar.append(patch_controls)
+        else:
+            toolbar.append(patch_button)
+        box.append(toolbar)
         row=self.box(False,24);row.set_vexpand(True);box.append(row)
         main=self.box();main.set_hexpand(True);row.append(main)
         self.picture=PadPicture(self);main.append(self.picture)
@@ -1043,7 +1061,16 @@ class Window(InputSettingsMixin, Adw.ApplicationWindow):
     def set_mode(self,mode):
         if not self.busy and self.status['mode']!=mode:
             self.stop_input_reader();self.rgb_device_ready=None;self.rgb_buttons();self.command(mode)
-    def command(self,action):self.job(lambda:backend.console(action),lambda r:self.result(r))
+    def select_patch_method(self, selector, method):
+        self.patch_method = method
+        selector.set_label(method)
+        selector.popdown()
+        self.prefs['steam_patch_method'] = method
+        self.save_prefs()
+
+    def command(self, action):
+        method = self.patch_method if backend.WINDOWS and action == 'update' else 'XInput'
+        self.job(lambda: backend.console(action, patch_method=method), self.result)
     def job(self,work,done):
         if self.busy:return
         self.busy=True;self.bluetooth_button.set_sensitive(False);self.input_sensitivity(False);self.motor_editor.set_sensitive(False);self.set_cursor_from_name('wait')

@@ -71,14 +71,14 @@ def patch_status():
         return False
 
 
-def console(action):
+def console(action, patch_method='XInput'):
     if action != 'update':
         raise ValueError('Windows supports only the Steam patch action')
     # Start-Process requests UAC only for the installer, the GUI stays unelevated.
     script = ROOT / 'Install.ps1'
     runner = ROOT / 'Run-Patch.ps1'
     args = ['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(runner),
-            '-Installer', str(script)]
+            '-Installer', str(script), '-RumbleMethod', patch_method]
     steam = steam_directory()
     if steam:
         args += ['-SteamDir', str(steam)]

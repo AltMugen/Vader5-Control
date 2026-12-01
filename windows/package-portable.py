@@ -99,10 +99,11 @@ for path in downloaded:
             archive.extract(member, a.output, filter='data')
 app = a.output/'app'
 shutil.copytree(ROOT/'gui', app, ignore=shutil.ignore_patterns('__pycache__','tests','helpers'))
-sdl = a.sdl_build/'SDL3.dll'
-if not sdl.is_file():
-    raise SystemExit('Build SDL first with windows/build.sh')
-shutil.copy2(sdl, app/'SDL3.dll')
+for name in ('SDL3.dll', 'SDL3-3x-Burst.dll'):
+    sdl = a.sdl_build / name
+    if not sdl.is_file():
+        raise SystemExit(f'Missing {name}. Build SDL first with windows/build.sh.')
+    shutil.copy2(sdl, app / name)
 for name in ('Install.ps1', 'Run-Patch.ps1', 'Bluetooth.ps1'):
     shutil.copy2(ROOT/'windows'/name, app/name)
 shutil.copy2(ROOT/'windows/README.md', a.output/'README.md')

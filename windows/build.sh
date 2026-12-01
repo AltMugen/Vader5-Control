@@ -20,6 +20,10 @@ cmake -S "$WORK/source" -B "$WORK/build" -G Ninja \
 cmake --build "$WORK/build" --parallel "${JOBS:-8}"
 install -m644 "$WORK/build/SDL3.dll" "$OUTPUT_DIR/SDL3.dll"
 /usr/bin/x86_64-w64-mingw32-strip --strip-unneeded "$OUTPUT_DIR/SDL3.dll"
+printf '#define VADER5_RUMBLE_BURST 1\n' > "$WORK/source/src/joystick/vader5-rumble-mode.h"
+cmake --build "$WORK/build" --parallel "${JOBS:-8}" --target SDL3-shared
+install -m644 "$WORK/build/SDL3.dll" "$OUTPUT_DIR/SDL3-3x-Burst.dll"
+/usr/bin/x86_64-w64-mingw32-strip --strip-unneeded "$OUTPUT_DIR/SDL3-3x-Burst.dll"
 cp "$ROOT/windows/Install.ps1" "$ROOT/windows/README.md" "$OUTPUT_DIR/"
 cp "$WORK/source/LICENSE.txt" "$OUTPUT_DIR/SDL-LICENSE.txt"
 python3 - "$ROOT/gui/assets/vader5-control.png" "$WORK/app.ico" <<'PYICON'

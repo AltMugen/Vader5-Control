@@ -114,10 +114,10 @@ def patch_status():
         return False
 
 
-def console(action):
+def console(action, patch_method='XInput'):
     if WINDOWS:
         from platform_windows import console as windows_console
-        return windows_console(action)
+        return windows_console(action, patch_method=patch_method)
     if action not in ['native', 'padctl', 'update']:
         raise ValueError('Unsupported action')
     cli = shutil.which('vader5')

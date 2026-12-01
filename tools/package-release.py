@@ -30,7 +30,7 @@ dist = args.output_dir.resolve()
 if dist.exists():
     raise SystemExit('Output already exists; choose a new --output-dir')
 for path in (args.windows_dir / 'Vader5Control.exe', args.windows_dir / 'ucrt64/bin/pythonw.exe',
-             args.windows_dir / 'app/SDL3.dll', args.linux_dir / 'sdl/libSDL3-64.so.0'):
+             args.windows_dir / 'app/SDL3.dll', args.windows_dir / 'app/SDL3-3x-Burst.dll', args.linux_dir / 'sdl/libSDL3-64.so.0'):
     if not path.is_file():raise SystemExit(f'Missing runtime file: {path}')
 dist.mkdir(parents=True)
 linux = dist / 'linux-x86_64'

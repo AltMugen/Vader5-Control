@@ -156,6 +156,17 @@ it does not record button values. Reproduce one connection before sharing
 only the relevant `Flashplay:` lines. For Steam startup diagnostics, its
 process must inherit the same SDL_LOGGING setting.
 
+### Rumble through the USB receiver
+
+In Overview, select a method next to **Apply Steam patch**, then click the
+button with Steam closed. **XInput** sends vibration through the Xbox
+interface. **3x-Burst** uses HID and sends the stop command three times,
+22 ms apart. Select another method and apply the patch again to switch.
+
+Для смены метода закройте Steam, выберите **XInput** или **3x-Burst**
+рядом с кнопкой **«Применить патч Steam»** и нажмите её. В 3x-Burst
+команда остановки отправляется три раза по HID с паузой 22 мс.
+
 ### Slow startup
 
 Receiver enumeration now runs in the status worker. Window construction,

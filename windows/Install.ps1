@@ -1,9 +1,11 @@
 ﻿[CmdletBinding()]
 param(
-    [ValidateSet('Install', 'Restore', 'Bluetooth')][string]$Action = 'Install',
+    [ValidateSet('Install', 'Restore', 'Bluetooth', 'DiagnoseRumble')][string]$Action = 'Install',
     [string]$SteamDir,
     [string]$DeviceAddress,
     [string]$BackupDir,
+    [switch]$HidOnly,
+    [ValidateSet('XInput', '3x-Burst')][string]$RumbleMethod = 'XInput',
     [ValidateSet('Auto', 'ru', 'en')][string]$Language = 'Auto'
 )
 $ErrorActionPreference = 'Stop'
@@ -42,6 +44,16 @@ if (!$SteamDir -or !(Test-Path -LiteralPath (Join-Path $SteamDir 'steam.exe'))) 
 $SteamDir = (Resolve-Path -LiteralPath $SteamDir).Path
 if (Get-Process -Name steam, steamwebhelper -ErrorAction SilentlyContinue) {
     Fail 'Close Steam completely first.' 'Сначала полностью закройте Steam.'
+}
+if ($Action -eq 'DiagnoseRumble') {
+    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
+    $mode = if ($HidOnly) { 'HID' } else { 'Auto' }
+    $env:SDL_VADER5_XINPUT_RUMBLE = if ($HidOnly) { '0' } else { '1' }
+    $env:VADER5_RUMBLE_LOG = Join-Path $PSScriptRoot "Vader5-Rumble-$mode-$stamp.log"
+    Set-Content -LiteralPath $env:VADER5_RUMBLE_LOG -Encoding Ascii -Value "Vader5 Control rumble diagnostic. Mode: $mode"
+    Write-Host $env:VADER5_RUMBLE_LOG
+    Start-Process -FilePath (Join-Path $SteamDir 'steam.exe') -WorkingDirectory $SteamDir
+    exit
 }
 if ($Action -eq 'Bluetooth') {
     if ($DeviceAddress -notmatch '^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$') {
@@ -83,8 +95,9 @@ if ($Action -eq 'Restore') {
     $state = @(); Save-State
     exit
 }
-$dll = Join-Path $PSScriptRoot 'SDL3.dll'
-if (!(Test-Path -LiteralPath $dll) -or (Machine $dll) -ne 0x8664) { throw 'The Windows x64 SDL3.dll is missing or invalid' }
+$library = if ($RumbleMethod -eq '3x-Burst') { 'SDL3-3x-Burst.dll' } else { 'SDL3.dll' }
+$dll = Join-Path $PSScriptRoot $library
+if (!(Test-Path -LiteralPath $dll) -or (Machine $dll) -ne 0x8664) { throw "Missing or invalid Windows x64 library: $library" }
 # Search Steam client folders only, never game libraries, userdata or the whole disk.
 $targets = @(Get-ChildItem -LiteralPath $SteamDir -File -Filter SDL3.dll)
 foreach ($directory in @('bin', 'steamui', 'steamrt64')) {
@@ -140,4 +153,5 @@ foreach ($plan in $plans) {
     }
     Say "Patched: $($plan.Target)" "Обновлено: $($plan.Target)"
 }
+Say "Rumble method: $RumbleMethod" "Метод вибрации: $RumbleMethod"
 Say 'Done. Backups are stored outside Steam.' 'Готово. Резервные копии сохранены вне Steam.'
