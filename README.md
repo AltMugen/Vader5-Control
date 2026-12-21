@@ -10,112 +10,84 @@
 
 ## English
 
-Configuration utility and SDL3 fixes for **Flydigi Vader 5 Pro** on Linux and Windows (2.4G dongle USB ID `37d7:2401`). Continuation of [flydigi-vader5-pro-linux](https://github.com/AltMugen/flydigi-vader5-pro-linux).
+Configuration utility and SDL3 fixes for **Flydigi Vader 5 Pro** on Windows and Linux (USB ID `37d7:2401`, 2.4G dongle and wired connection). Continuation of [flydigi-vader5-pro-linux](https://github.com/AltMugen/flydigi-vader5-pro-linux).
+
+**Firmware target:** the build is focused on Main **7.2.2.8** and compatible custom firmware based on it. Support for legacy Main **7.1.5.4** is still preserved.
+
+### What's new in 2.1.0
+
+- **Portable Windows build**: extract the whole ZIP and run `Vader5-Control.exe`; Python, Qt and SDL are bundled.
+- **Linux installer**: per-user installation with an application menu shortcut and `--uninstall`; it keeps presets and leaves Steam, Padctl, udev rules and system services unchanged.
+- **Qt Quick interface**: simplified navigation, collapsible diagnostics, unified color picker with palette/RGB/HEX and smooth previews.
+- **Lighting**: named local presets that survive restarts, ready-made effects that replace each other instead of stacking, corrected active-mode detection.
+- **Linux**: Steam Native / Padctl mode switching in Overview when the driver components are configured.
+- **Tester**: SDL input tester for buttons, sticks, triggers and available motion sensors; it only checks input and does not change controller settings.
+- **Firmware**: validation of the selected local flasher and image, plus explicit flash confirmation in a visible terminal.
+
+### Firmware support
+
+| Firmware | Supported |
+| --- | --- |
+| **Main 7.2.2.8 (stock)** | GPA6 device info and diagnostics, six LGHT v2 base effects (default/flow, breathing, gradient, solid, off), input tester. Per-channel static, frame animation and combined layers are not available. |
+| **Custom firmware based on 7.2.2.8** | All stock features plus GPA6 extended records: LTCF v2 (A3 kind 8, 137 bytes: 10-channel background, tilt, charge), LTRX v1 (kind 9, 97 bytes: 8 reaction slots, LT/RT analog, battery overlay) and LANT frames (kind 10, 329 bytes: 10×10) when exposed by the firmware. Applying extended layers also requires LSTA (kind 11) flag bit 1 (`flags & 2`). |
+| **Main 7.1.5.4 and other 7.1.x** | Legacy protocol is preserved: LGHT base effects, legacy per-channel/frame lighting, experimental profile, motor and hardware settings. GPA6 custom records are not used. |
 
 ### What this repository includes
 
-- **Controller configuration**: lighting, firmware and battery status, third-party software access, and a tester for buttons, sticks, triggers and available motion sensors.
-- **Lighting editor**: standard effects, independent colors for 10 channels, animations of up to 10 frames, a brush and local presets. Lighting is saved to the controller and works after closing the application.
-- **SDL3 rumble fix**: grip rumble through the dongle's Xbox interface on Linux and Windows, corrected HID command framing, and Steam RT3 integration.
-- **Bluetooth Flashplay**: extra buttons, analog triggers and two grip-rumble channels through the patched SDL. This backend is experimental; Steam connections can drop.
-- **Linux switcher (`vader5`)**: Steam Native / Padctl switching, automatic Padctl installation and profile editing.
+- **Overview and diagnostics**: connection, discrete battery level (10 steps on GPA6, 5 levels on legacy), controller and receiver firmware, lighting owner, third-party access status, and collapsible read-only A3 diagnostics.
+- **Input tester**: SDL input for buttons, sticks, triggers and available motion sensors. It is an input check only and does not configure profiles or write settings.
+- **Lighting**: standard effects, color picker, named local presets and import of legacy GTK presets JSON, plus the advanced LTCF/LTRX/LANT editor for compatible custom firmware. The tested combination from `Gamepad.json` can be loaded as a local advanced draft.
+- **Experimental pages**: sticks, triggers and vibration, enabled in **About → Experimental settings**. Settings are applied to active profile memory in the legacy 7.1 format; 7.2.x writes are blocked. On Linux stick curves are read-only, and motor settings are not guaranteed to survive power-off.
+- **Firmware page**: select a trusted local `flydigi-vader-5-pro-flasher` binary and `.bin` image separately; run read-only `inspect`, `verify` and dry run; real flashing opens a visible terminal with native CLI confirmation. A local 7.1.5.4 ↔ 7.2.2.8 transition menu is included. The flasher and firmware images are not bundled or downloaded automatically.
+- **Linux SDL3, Steam and Padctl**: sources and scripts for the patched SDL3, Xbox-interface rumble, the `vader5` switcher, udev rules and Padctl integration.
 
-### Input and rumble
+### Installation — Windows x64
 
-Support for the extra buttons and gyro through the dongle is already present in [upstream SDL 3.4.4](https://github.com/libsdl-org/SDL/blob/release-3.4.4/src/joystick/hidapi/SDL_hidapi_flydigi.c). The patch corrects HID command framing and rumble routing. Input is read through **HID interface 1**. On Linux, grip rumble is sent through **Xbox interface 0** by the `vader5-rumble` user service. The `xpad` driver is detached from that interface so Steam does not see a second controller. On Windows, rumble uses the same Xbox path through the system XInput API (`XInputSetState`), without replacing the USB driver. The configurator does not need to stay open for rumble to work.
+Download the **Windows x64** ZIP from [Releases](https://github.com/AltMugen/Vader5-Control/releases), extract it completely to its own folder and run **`Vader5-Control.exe`**. Keep the `runtime`, `qt`, `gui` and `factory` directories next to it. Python installation is not required.
 
-The trigger motors are separate from the two grip motors. The experimental vibration page can enable them, adjust the strength of all four motors and configure the controller's built-in effect: **a trigger vibrates while it is pressed and the main rumble is active**. This does not require games to send a separate trigger-rumble effect. A direct four-motor test is also available through the dongle.
+Windows 10 / 11 x64 is supported. The build was launched under Wine; checking it on real Windows hardware is still recommended.
 
-Motor settings currently apply to controller memory; persistence after power-off is not guaranteed. They use the legacy 7.1 profile format. Writing incompatible 7.2 profiles is blocked.
+### Installation — Linux x86_64
 
-### Installation — Linux
-
-Download and extract the Linux x86_64 archive from [Releases](https://github.com/AltMugen/Vader5-Control/releases).
-
-Requires Python 3.11+, GTK 4.10+, libadwaita 1.5+, PyGObject, pycairo and librsvg. Use a distribution release that provides these versions.
-
-- **Fedora / Nobara**:
-  ```bash
-  sudo dnf install python3 python3-gobject python3-cairo gtk4 libadwaita librsvg2 libusb1 dbus-libs curl wget tar
-  ```
-- **Ubuntu / Debian**:
-  ```bash
-  sudo apt install python3 python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-rsvg-2.0 libusb-1.0-0 libdbus-1-3 curl wget tar
-  ```
-- **Arch Linux / Manjaro / EndeavourOS**:
-  ```bash
-  sudo pacman -S --needed python python-gobject python-cairo gtk4 libadwaita librsvg libusb dbus curl wget tar
-  ```
-
-Close Steam, then run inside the extracted folder:
+Python **3.11–3.13** and a graphical desktop are required. Qt and SDL are bundled in the installer. Run from the downloads folder as a regular user (no `sudo`):
 
 ```bash
-./install-prebuilt.sh
-./gui/install.sh
+bash Vader5-Control-2.1.0-Linux-x86_64.run
 ```
 
-Launch **Vader5 Control** from the application menu or run `vader5-control`.
+Launch **Vader5 Control** from the application menu or run `~/.local/bin/vader5-control`. To update, close the application and run the new installer. To uninstall, run the installer with `--uninstall`; user presets are kept. The app installer does not modify Steam, Padctl, udev rules or system services.
 
-The installer includes Padctl by default. To skip it, use `SKIP_PADCTL=1 ./install-prebuilt.sh`. Building SDL from source and additional installation details are described in [gui/README.md](gui/README.md) and [build.sh](build.sh).
+If you run from source, follow [START-RU.md](START-RU.md): create `.venv` and install `qt/requirements.txt`, then run `sh Vader5-Control.sh` (Linux) or `Vader5-Control.cmd` (Windows), or simply `python3 qt/app.py`. For the tester on Windows, place a trusted Flydigi-capable `SDL3.dll` in `gui`; on Linux use the installed driver SDL or system SDL3. Developer notes are in [qt/README.md](qt/README.md).
 
-### Important Note About Padctl Configuration
+### First connection and lighting
 
-Padctl needs separate configuration for custom button mappings, macros and stick curves.
+1. Close Steam and connect the controller with a data-capable USB cable or the 2.4G dongle.
+2. Open **Overview** and read the device. On Linux, if HID access is denied, check [60-vader5-sdl.rules](60-vader5-sdl.rules).
+3. In **Lighting**, select **Read from device**. Choose an effect, adjust colors, brightness and speed, preview it and save a named local preset if needed. The controller is updated only by the separate **Apply** button.
+4. On stock 7.2.2.8 only the six LGHT v2 base effects can be written. Per-channel static and frame animation on GPA6 are routed through LTCF (kind 8) and LANT (kind 10) records and require compatible custom firmware; combined layers also need LTRX (kind 9) and LSTA flag `flags & 2`. In the advanced editor, load `Gamepad.json` and apply LTCF first, then LTRX. On legacy 7.1.5.4, per-channel and frame modes remain available in the legacy format.
+5. Writes are transactional: the application makes a backup, writes the selected record, saves the active slot and verifies the result by reading it back. The lighting editor does not change mappings or macros.
 
-- Its default configuration behaves like an Xbox Elite Series 2 controller.
-- Edit `~/.config/padctl/config.toml` from the Padctl page or use the `padctl` CLI.
-- See the official [Padctl documentation](https://github.com/BANANASJIM/padctl).
+### Linux: Steam Native, Padctl and patched SDL3
 
-### Installation — Windows
+The desktop app installer only installs the application itself. The Steam SDL3 patch, rumble service, udev rule and `vader5` command are installed separately; see [docs/Linux-SDL.md](docs/Linux-SDL.md) for build dependencies and source installation (`./build.sh`, then `./install.sh`). The driver installer installs Padctl by default; set `SKIP_PADCTL=1` to omit it.
 
-Download the **windows_experimental** x64 archive from [Releases](https://github.com/AltMugen/Vader5-Control/releases), extract it completely and run **Vader5Control.exe**. Python and GTK are included; MSYS2 installation is unnecessary. If startup fails, run `Launch.cmd` to see the error.
+If `~/.local/bin/vader5`, the user services `vader5-rumble` / `padctl` and a [Padctl](https://github.com/BANANASJIM/padctl) profile are configured, close Steam and switch modes in **Overview** or from the terminal. Follow the prompts and reconnect the controller. Check the state with `vader5 status` and `padctl config list`.
 
-Windows 10 / 11 x64 is supported. Steam patch installation, backups and restoration are described in [windows/README.md](windows/README.md).
+Close Steam before switching modes and reconnect the controller afterwards. The input tester only shows input from the active SDL device; it does not configure Padctl. For direct hardware access and controller configuration, switch back to Steam Native and keep Steam closed. SDL input requires controller firmware **7.1.4.1** or newer. Experimental Bluetooth Flashplay is configured from the terminal with `vader5 bluetooth`; see [docs/Linux-SDL.md](docs/Linux-SDL.md) for limitations.
 
-### Steam patch
+### Firmware update and rollback
 
-Close Steam and select **Apply Steam patch** in Overview.
+Use a [compatible flasher](https://github.com/savely-krasovsky/flydigi-vader-5-pro-flasher) and a matching image; choose both files separately in **Firmware**. The application validates the selected local flasher and image, records their SHA-256, runs read-only `inspect`, `verify` and dry run, and allows real flashing only after successful checks for the exact same binary, image and target. The write opens in a visible terminal where the CLI asks for its native confirmation; on Linux, `main` additionally uses `sudo` in that terminal. Flashing never runs in the background, and recovery after a failed flash is not supported.
 
-On Linux, the patched SDL lives under `~/.local/share/vader5-driver/sdl`. The Steam launcher loads it for Steam RT3 (`steamrt64`) and the legacy 64-bit client. Steam's own libraries remain in place, so verifying or updating Steam does not overwrite the private SDL.
-
-`vader5 update` configures the terminal launcher and the existing Steam desktop shortcut. The launcher is `~/.local/bin/steam`; `~/.local/bin` must precede `/usr/bin` in `PATH`. Directly running `/usr/bin/steam` bypasses it. Root is needed for udev rules and mode switching, not for files owned by the current user.
-
-On Windows, the installer finds Steam through Valve's registry entries, including installations on other drives. It backs up the original x64 client SDL3.dll files outside Steam and preserves their length when replacing them. A Steam update may require reapplying the patch.
-
-### Bluetooth Flashplay
-
-For the first connection, close Steam, disconnect the controller from the phone and turn it on in **Flashplay** mode. In Overview, select **Connect Bluetooth → Find controller**, choose the controller and connect. Close the configurator before using Steam. The selected device is saved locally; no controller MAC is compiled into SDL.
-
-After setup, launch Steam normally with the patch installed. The patched SDL connects directly to the controller. Only one process can use this Flashplay connection at a time.
-
-The default stream delivers about **100 reports/s**. Extra buttons, sticks, analog triggers and grip rumble are supported. Full three-axis gyro, separate trigger rumble and hardware configuration over Bluetooth are not available. **Steam connections can drop; Bluetooth remains experimental.**
-
-### Hardware settings
-
-Use the **USB dongle** for configuration. Close Steam, Space Station and Padctl before reading or writing settings. The controller's third-party software access setting can be read and changed from Overview.
-
-Lighting includes wave, breathing, gradient, static, factory effect and off, as well as per-channel colors and custom frames. Read the current lighting, edit it and select **Apply** to save it to the controller. Local presets allow switching between saved effects. **Restore original** returns the lighting first read during the current session.
-
-The firmware's lighting-save command also commits the active profile's current mappings and macros. The application makes backups before writing.
-
-Stick, trigger and vibration pages are enabled under **About → Experimental settings**. Availability depends on firmware and input mode. The current extended Native SDL stream bypasses the late onboard stick curves; Linux therefore shows those curves as read-only. Trigger curves and earlier hardware filters are handled separately.
-
-The SDL driver requires firmware **7.1.4.1** or newer. Profile writes target the legacy 7.1 format; incompatible 7.2 writes are blocked. The application does not flash firmware. Battery is reported in discrete levels rather than an exact percentage.
-
-### CLI Usage (`vader5`, Linux)
-
-```bash
-vader5 native   # or vader5 n — switch to Steam Native mode
-vader5 padctl   # or vader5 p — switch to Padctl mode
-vader5 update   # or vader5 u — configure the Steam SDL launcher
-vader5 status   # or vader5 s — show the current mode
-```
+The **7.1.5.4 ↔ 7.2.2.8** transition menu opens the local `factory/` utility in a terminal. It can verify or fetch the official kit with SHA-256 checks, show an update plan, update in the strict order **SI 3.6.0.5 → RF 1.0.4.8 → Main 7.2.2.8**, and roll back Main to the allowed official 7.1.5.4 image. Installing Main 7.2.2.8 on old SI 3.5.1.7/3.5.1.8 breaks the auxiliary board; the receiver is updated separately. See [factory/README.md](factory/README.md) for the full procedure.
 
 ### Credits & References
 
+- [savely-krasovsky/flydigi-vader-5-pro-fw](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw) and [flydigi-vader-5-pro-flasher](https://github.com/savely-krasovsky/flydigi-vader-5-pro-flasher) — firmware reconstruction, protocol research and open flasher.
 - [BANANASJIM/padctl](https://github.com/BANANASJIM/padctl) — research on the Vader 5 Pro dongle and its HID input interface.
+- [OpenFlydigi](https://github.com/mkaliaha/openflydigi) — GPA6/LGHT protocol documentation and research.
 - [firefloc, vader5-pro-linux-fix issue #8](https://github.com/DuncanTPerkins/vader5-pro-linux-fix/issues/8) — the original Steam SDL replacement and file-size adjustment method.
-- [SDL](https://github.com/libsdl-org/SDL) — controller input library.
+- [SDL](https://github.com/libsdl-org/SDL), [Qt](https://www.qt.io/) and [Qt for Python](https://doc.qt.io/qtforpython-6/) — input and interface libraries. Licenses and notices: [gui/THIRD_PARTY_NOTICES.md](gui/THIRD_PARTY_NOTICES.md).
 
 ---
 
@@ -123,109 +95,81 @@ vader5 status   # or vader5 s — show the current mode
 
 ## Русский
 
-Программа настройки и исправления SDL3 для **Flydigi Vader 5 Pro** на Linux и Windows (2.4G-донгл, USB ID `37d7:2401`). Продолжение [flydigi-vader5-pro-linux](https://github.com/AltMugen/flydigi-vader5-pro-linux).
+Программа настройки и исправления SDL3 для **Flydigi Vader 5 Pro** на Windows и Linux (USB ID `37d7:2401`, 2.4G-донгл и проводное подключение). Продолжение [flydigi-vader5-pro-linux](https://github.com/AltMugen/flydigi-vader5-pro-linux).
+
+**Ориентация сборки:** основная работа рассчитана на Main **7.2.2.8** и совместимые кастомные прошивки на её основе. Поддержка legacy Main **7.1.5.4** пока сохраняется.
+
+### Что нового в 2.1.0
+
+- **Переносимая сборка для Windows**: распакуйте весь ZIP и запустите `Vader5-Control.exe`; Python, Qt и SDL уже внутри.
+- **Установщик для Linux**: установка от пользователя с ярлыком в меню приложений и удалением через `--uninstall`; пресеты сохраняются, Steam, Padctl, правила udev и системные службы не меняются.
+- **Интерфейс Qt Quick**: упрощённая навигация, сворачиваемая диагностика, единое меню выбора цвета с палитрой/RGB/HEX и плавные предпросмотры.
+- **Подсветка**: именованные локальные пресеты, которые сохраняются после перезапуска, готовые эффекты заменяют друг друга без наслоения, исправлено определение активного режима.
+- **Linux**: переключение режимов Steam Native / Padctl в «Обзоре», если компоненты драйвера настроены.
+- **Тестер**: SDL-тестер ввода кнопок, стиков, триггеров и доступных датчиков движения; он только проверяет ввод и не меняет настройки геймпада.
+- **Прошивки**: проверка выбранных локальных прошивальщика и образа и явное подтверждение записи в видимом терминале.
+
+### Поддержка прошивок
+
+| Прошивка | Что поддерживается |
+| --- | --- |
+| **Main 7.2.2.8 (штатная)** | Информация и диагностика GPA6, шесть базовых эффектов LGHT v2 (по умолчанию/радуга, дыхание, градиент, статика, выключение), тестер ввода. Поканальная статика, покадровая анимация и комбинированные слои недоступны. |
+| **Кастомная прошивка на основе 7.2.2.8** | Все возможности штатной версии и расширенные записи GPA6: LTCF v2 (A3 kind 8, 137 байт: 10-канальный фон, наклон, заряд), LTRX v1 (kind 9, 97 байт: 8 слотов реакций, аналоговые LT/RT, батарея поверх) и кадры LANT (kind 10, 329 байт: 10×10), если они реализованы в прошивке. Для применения расширенных слоёв также нужен бит 1 флагов LSTA (kind 11, `flags & 2`). |
+| **Main 7.1.5.4 и другие 7.1.x** | Сохранена поддержка legacy-протокола: базовые эффекты LGHT, прежние поканальная подсветка и кадры, экспериментальные настройки профиля, моторов и оборудования. Расширенные записи GPA6 не используются. |
 
 ### Что входит в репозиторий
 
-- **Настройка геймпада**: подсветка, чтение прошивок и заряда, доступ сторонних приложений, тестер кнопок, стиков, триггеров и доступных датчиков движения.
-- **Редактор подсветки**: стандартные эффекты, независимые цвета 10 каналов, анимации до 10 кадров, кисть и локальные пресеты. Подсветка сохраняется в геймпаде и работает после закрытия программы.
-- **Фикс вибрации SDL3**: вибрация рукояток через Xbox-интерфейс донгла в Linux и Windows, исправление формата HID-команд и интеграция со Steam RT3.
-- **Bluetooth Flashplay**: дополнительные кнопки, аналоговые триггеры и два канала вибрации рукояток через пропатченную SDL. Подключение экспериментальное; в Steam возможны обрывы связи.
-- **Утилита переключения (`vader5`) для Linux**: Steam Native / Padctl, автоматическая установка Padctl и редактирование профилей.
+- **Обзор и диагностика**: подключение, дискретный заряд (10 ступеней на GPA6, 5 уровней на legacy), прошивка геймпада и приёмника, владелец подсветки, статус доступа сторонних приложений и сворачиваемая диагностика A3 только для чтения.
+- **Тестер ввода**: SDL-ввод кнопок, стиков, триггеров и доступных датчиков движения. Это только проверка ввода: тестер не настраивает профили и не записывает настройки.
+- **Подсветка**: стандартные эффекты, выбор цвета, именованные локальные пресеты и импорт JSON-пресетов старого GTK, а также продвинутый редактор LTCF/LTRX/LANT для совместимой кастомной прошивки. Проверенное сочетание из `Gamepad.json` можно загрузить как локальный расширенный черновик.
+- **Экспериментальные вкладки**: стики, триггеры и вибрация, включаются в **«О программе» → «Экспериментальные настройки»**. Настройки применяются в память активного профиля в прежнем формате 7.1; запись на 7.2.x заблокирована. В Linux кривые стиков доступны только для чтения, а сохранение настроек моторов после выключения не гарантируется.
+- **Страница «Прошивки»**: отдельно выбираются доверенный локальный бинарник `flydigi-vader-5-pro-flasher` и образ `.bin`; доступны проверки `inspect`, `verify` и dry run без записи; реальная прошивка открывается в видимом терминале с родным подтверждением CLI. Встроено локальное меню перехода 7.1.5.4 ↔ 7.2.2.8. Прошивальщик и образы прошивок не входят в комплект и не скачиваются автоматически.
+- **SDL3, Steam и Padctl для Linux**: исходники и скрипты пропатченной SDL3, вибрация через Xbox-интерфейс, переключатель `vader5`, правила udev и интеграция с Padctl.
 
-### Ввод и вибрация
+### Установка — Windows x64
 
-Дополнительные кнопки и гироскоп через донгл уже поддерживаются в [стандартной SDL 3.4.4](https://github.com/libsdl-org/SDL/blob/release-3.4.4/src/joystick/hidapi/SDL_hidapi_flydigi.c). Патч исправляет формат HID-команд и отправку вибрации. Ввод читается через **HID-интерфейс 1**. В Linux вибрация рукояток отправляется через **Xbox-интерфейс 0** пользовательским сервисом `vader5-rumble`. Драйвер `xpad` отключается от этого интерфейса, чтобы Steam не видел второй геймпад. В Windows используется тот же Xbox-путь через системный XInput (`XInputSetState`), без замены USB-драйвера. Держать конфигуратор открытым для работы вибрации не нужно.
+Скачайте ZIP **Windows x64** из [Releases](https://github.com/AltMugen/Vader5-Control/releases), полностью распакуйте его в отдельную папку и запустите **`Vader5-Control.exe`**. Оставьте рядом каталоги `runtime`, `qt`, `gui` и `factory`. Устанавливать Python отдельно не нужно.
 
-Моторы триггеров работают отдельно от двух основных моторов. На экспериментальной вкладке вибрации можно включить их, настроить силу всех четырёх моторов и штатный зависимый эффект: **триггер вибрирует, когда он нажат и работает основная вибрация**. Отдельная поддержка триггерной вибрации со стороны игры для этого не нужна. Через донгл также доступна прямая проверка четырёх моторов.
+Поддерживается Windows 10 / 11 x64. Сборка проверена запуском под Wine; на реальном Windows-оборудовании её ещё стоит проверить.
 
-Настройки моторов пока применяются в память геймпада; сохранение после выключения не гарантируется. Используется прежний формат профилей 7.1. Запись несовместимых профилей 7.2 заблокирована.
+### Установка — Linux x86_64
 
-### Установка — Linux
-
-Скачайте и распакуйте архив Linux x86_64 из [Releases](https://github.com/AltMugen/Vader5-Control/releases).
-
-Нужны Python 3.11+, GTK 4.10+, libadwaita 1.5+, PyGObject, pycairo и librsvg. В выбранном выпуске дистрибутива должны быть доступны эти версии.
-
-- **Fedora / Nobara**:
-  ```bash
-  sudo dnf install python3 python3-gobject python3-cairo gtk4 libadwaita librsvg2 libusb1 dbus-libs curl wget tar
-  ```
-- **Ubuntu / Debian**:
-  ```bash
-  sudo apt install python3 python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-rsvg-2.0 libusb-1.0-0 libdbus-1-3 curl wget tar
-  ```
-- **Arch Linux / Manjaro / EndeavourOS**:
-  ```bash
-  sudo pacman -S --needed python python-gobject python-cairo gtk4 libadwaita librsvg libusb dbus curl wget tar
-  ```
-
-Закройте Steam и выполните из распакованной папки:
+Нужны Python **3.11–3.13** и графическое окружение. Qt и SDL входят в установщик. Запустите из папки загрузок от обычного пользователя (без `sudo`):
 
 ```bash
-./install-prebuilt.sh
-./gui/install.sh
+bash Vader5-Control-2.1.0-Linux-x86_64.run
 ```
 
-Запуск — **Vader5 Control** в меню приложений или команда `vader5-control`.
+Запуск — **Vader5 Control** в меню приложений или `~/.local/bin/vader5-control`. Для обновления закройте приложение и запустите новый установщик. Для удаления запустите установщик с параметром `--uninstall`; пользовательские пресеты сохранятся. Установщик приложения не меняет Steam, Padctl, правила udev и системные службы.
 
-Установщик по умолчанию устанавливает Padctl. Если он не нужен, используйте `SKIP_PADCTL=1 ./install-prebuilt.sh`. Дополнительные сведения об установке находятся в [gui/README.md](gui/README.md), сборка SDL из исходников — в [build.sh](build.sh).
+Для запуска из исходников следуйте [START-RU.md](START-RU.md): создайте `.venv`, установите `qt/requirements.txt`, затем запустите `sh Vader5-Control.sh` (Linux) или `Vader5-Control.cmd` (Windows) либо просто `python3 qt/app.py`. Для тестера на Windows положите доверенную SDL3.dll с поддержкой Flydigi в `gui`; в Linux используется SDL из установленного драйвера или системная SDL3. Заметки для разработки — в [qt/README.md](qt/README.md).
 
-### Важное примечание по настройке Padctl
+### Первое подключение и подсветка
 
-Для собственных назначений кнопок, макросов и кривых стиков Padctl нужно настроить отдельно.
+1. Закройте Steam и подключите геймпад кабелем передачи данных или через 2.4G-донгл.
+2. Откройте «Обзор» и считайте устройство. Если Linux запрещает доступ к HID, проверьте [60-vader5-sdl.rules](60-vader5-sdl.rules).
+3. В «Подсветке» нажмите «Считать с устройства». Выберите эффект, настройте цвета, яркость и скорость, посмотрите предпросмотр и при необходимости сохраните именованный локальный пресет. Запись в геймпад выполняется только отдельной кнопкой «Применить».
+4. На штатной 7.2.2.8 записываются только шесть базовых эффектов LGHT v2. Поканальная статика и покадровая анимация на GPA6 идут через записи LTCF (kind 8) и LANT (kind 10) и требуют совместимой кастомной прошивки; для комбинированных слоёв нужны также LTRX (kind 9) и флаг LSTA `flags & 2`. В продвинутом редакторе загрузите `Gamepad.json` и применяйте сначала LTCF, затем LTRX. На legacy 7.1.5.4 поканальный режим и кадры по-прежнему доступны в прежнем формате.
+5. Запись выполняется транзакционно: приложение делает резервную копию, записывает выбранную запись, сохраняет активный слот и проверяет результат обратным чтением. Редактор подсветки не меняет назначения кнопок и макросы.
 
-- По умолчанию он работает как Xbox Elite Series 2.
-- Редактируйте `~/.config/padctl/config.toml` на вкладке Padctl или используйте CLI `padctl`.
-- Синтаксис настроек описан в официальной [документации Padctl](https://github.com/BANANASJIM/padctl).
+### Linux: Steam Native, Padctl и пропатченная SDL3
 
-### Установка — Windows
+Установщик приложения ставит только само приложение. Патч SDL3 для Steam, служба вибрации, правило udev и команда `vader5` устанавливаются отдельно; зависимости и сборка из исходников описаны в [docs/Linux-SDL.md](docs/Linux-SDL.md) (`./build.sh`, затем `./install.sh`). Установщик драйвера по умолчанию ставит Padctl; для установки без него задайте `SKIP_PADCTL=1`.
 
-Скачайте архив **windows_experimental** x64 из [Releases](https://github.com/AltMugen/Vader5-Control/releases), распакуйте целиком и запустите **Vader5Control.exe**. Python и GTK уже внутри; устанавливать MSYS2 не нужно. При ошибке запуска откройте `Launch.cmd`, чтобы увидеть её текст.
+Если уже настроены `~/.local/bin/vader5`, пользовательские службы `vader5-rumble` / `padctl` и профиль [Padctl](https://github.com/BANANASJIM/padctl), закройте Steam и переключите режим в «Обзоре» или через терминал. Следуйте подсказкам и переподключите геймпад. Состояние проверяется командами `vader5 status` и `padctl config list`.
 
-Поддерживается Windows 10 / 11 x64. Установка патча Steam, резервные копии и восстановление описаны в [windows/README.md](windows/README.md).
+Перед переключением режимов закройте Steam и после переключения переподключите геймпад. Тестер ввода только показывает ввод от активного SDL-устройства и не настраивает Padctl. Для прямого доступа к оборудованию и настройки геймпада вернитесь в Steam Native и держите Steam закрытым. Для SDL-ввода нужна прошивка геймпада **7.1.4.1** или новее. Экспериментальный Bluetooth Flashplay настраивается из терминала командой `vader5 bluetooth`; ограничения описаны в [docs/Linux-SDL.md](docs/Linux-SDL.md).
 
-### Патч Steam
+### Обновление прошивки и возврат
 
-Закройте Steam и нажмите **«Применить патч Steam»** в «Обзоре».
+Используйте [совместимый прошивальщик](https://github.com/savely-krasovsky/flydigi-vader-5-pro-flasher) и подходящий образ; в разделе «Прошивки» оба файла выбираются отдельно. Приложение проверяет выбранные локальные прошивальщик и образ, запоминает их SHA-256, выполняет `inspect`, `verify` и dry run только для чтения и разрешает реальную запись только после успешных проверок для тех же бинарника, образа и цели. Запись открывается в видимом терминале, где CLI сам запрашивает родное подтверждение; на Linux для `main` в этом терминале дополнительно используется `sudo`. В фоне прошивка не выполняется, восстановление после неудачной записи не поддерживается.
 
-В Linux пропатченная SDL хранится в `~/.local/share/vader5-driver/sdl`. Запускатель Steam загружает её для Steam RT3 (`steamrt64`) и старого 64-битного клиента. Оригинальные библиотеки Steam остаются на месте: проверка файлов и обновление Steam не перезаписывают отдельную SDL.
-
-`vader5 update` настраивает запуск из терминала и существующий ярлык Steam. Запускатель находится в `~/.local/bin/steam`; каталог `~/.local/bin` должен идти в `PATH` перед `/usr/bin`. Прямой запуск `/usr/bin/steam` обходит его. Root нужен для правил udev и переключения режимов; для файлов текущего пользователя он не требуется.
-
-В Windows установщик находит Steam по реестру Valve, в том числе на других дисках. Оригинальные x64-библиотеки SDL3.dll клиента сохраняются за пределами Steam; при замене сохраняется исходная длина файла. После обновления Steam патч может потребоваться применить повторно.
-
-### Bluetooth Flashplay
-
-Для первого подключения закройте Steam, отключите геймпад от телефона и включите его в режиме **Flashplay**. В «Обзоре» нажмите **«Подключить Bluetooth» → «Найти геймпад»**, выберите устройство и подключитесь. Перед использованием Steam закройте конфигуратор. Выбор устройства сохраняется локально; MAC геймпада в SDL не зашит.
-
-После настройки запускайте Steam обычным способом с установленным патчем. Пропатченная SDL подключается к геймпаду напрямую. Одновременно это Flashplay-соединение может использовать только один процесс.
-
-По умолчанию поток выдаёт около **100 отчётов/с**. Работают дополнительные кнопки, стики, аналоговые триггеры и вибрация рукояток. Полного трёхосевого гироскопа, отдельной вибрации триггеров и аппаратной настройки по Bluetooth пока нет. **В Steam возможны обрывы связи; Bluetooth остаётся экспериментальным.**
-
-### Аппаратные настройки
-
-Настройка выполняется через **USB-донгл**. Перед чтением и записью закройте Steam, Space Station и Padctl. Доступ сторонних приложений можно считать и изменить в «Обзоре».
-
-Подсветка включает волну, дыхание, градиент, статику, заводской эффект и выключение, а также независимые цвета каналов и собственные кадры. Считайте текущую подсветку, отредактируйте и нажмите **«Применить»** для сохранения в геймпад. Локальные пресеты позволяют переключать сохранённые эффекты. **«Вернуть исходное»** восстанавливает подсветку, впервые прочитанную в текущем сеансе.
-
-Штатная команда сохранения подсветки также сохраняет текущие назначения и макросы активного профиля. Перед записью программа делает резервные копии.
-
-Вкладки стиков, триггеров и вибрации включаются через **«О программе» → «Экспериментальные настройки»**. Доступность зависит от прошивки и режима ввода. Текущий расширенный Native-поток SDL обходит поздние аппаратные кривые стиков, поэтому в Linux они доступны только для чтения. Кривые триггеров и ранние аппаратные фильтры обрабатываются отдельно.
-
-Для SDL-драйвера нужна прошивка **7.1.4.1** или новее. Запись профилей рассчитана на прежний формат 7.1; несовместимая запись в 7.2 заблокирована. Программа не перепрошивает геймпад. Заряд отображается уровнями, а не точным процентом.
-
-### Использование (`vader5`, Linux)
-
-```bash
-vader5 native   # или vader5 n — включить нативный режим Steam
-vader5 padctl   # или vader5 p — включить режим Padctl
-vader5 update   # или vader5 u — настроить запуск Steam с патчем SDL
-vader5 status   # или vader5 s — показать текущий режим
-```
+Меню **«Переход 7.1.5.4 ↔ 7.2.2.8»** открывает в терминале локальную утилиту `factory/`. Она умеет проверить или скачать официальный комплект со сверкой SHA-256, показать план, обновить строго по порядку **SI 3.6.0.5 → RF 1.0.4.8 → Main 7.2.2.8** и вернуть Main на разрешённый официальный образ 7.1.5.4. Установка Main 7.2.2.8 на старую SI 3.5.1.7/3.5.1.8 нарушает работу дополнительной платы; приёмник обновляется отдельно. Полный порядок действий описан в [factory/README.md](factory/README.md).
 
 ### Благодарности и ссылки
 
+- [savely-krasovsky/flydigi-vader-5-pro-fw](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw) и [flydigi-vader-5-pro-flasher](https://github.com/savely-krasovsky/flydigi-vader-5-pro-flasher) — восстановление прошивки, исследование протокола и открытый прошивальщик.
 - [BANANASJIM/padctl](https://github.com/BANANASJIM/padctl) — исследование донгла Vader 5 Pro и его HID-интерфейса ввода.
+- [OpenFlydigi](https://github.com/mkaliaha/openflydigi) — документация и исследование протокола GPA6/LGHT.
 - [firefloc, vader5-pro-linux-fix issue #8](https://github.com/DuncanTPerkins/vader5-pro-linux-fix/issues/8) — исходный метод подмены SDL в Steam с подгонкой размера файла.
-- [SDL](https://github.com/libsdl-org/SDL) — библиотека ввода.
+- [SDL](https://github.com/libsdl-org/SDL), [Qt](https://www.qt.io/) и [Qt for Python](https://doc.qt.io/qtforpython-6/) — библиотеки ввода и интерфейса. Лицензии и уведомления: [gui/THIRD_PARTY_NOTICES.md](gui/THIRD_PARTY_NOTICES.md).

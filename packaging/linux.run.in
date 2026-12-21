@@ -1,0 +1,73 @@
+#!/bin/bash
+set -euo pipefail
+if [[ $(uname -sm) != 'Linux x86_64' || $EUID == 0 ]]; then
+    echo 'Запустите установщик от обычного пользователя на Linux x86_64.' >&2
+    exit 1
+fi
+root="$HOME/.local/opt/vader5-control"
+bin="$HOME/.local/bin"
+apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+launcher="$bin/vader5-control"
+desktop="$apps/vader5-control.desktop"
+if [[ ${1:-} == --uninstall ]]; then
+    [[ -f "$root/.vader5-install" ]] || { echo 'Установка не найдена.'; exit 1; }
+    if [[ $(readlink "$launcher" || :) == "$root/current/start" ]]; then unlink "$launcher"; fi
+    if grep -qs '^X-Vader5-Control=true$' "$desktop"; then unlink "$desktop"; fi
+    rm -rf -- "$root"
+    echo 'Vader5 Control удалён. Пользовательские пресеты сохранены.'
+    exit 0
+fi
+[[ $# == 0 ]] || { echo 'Поддерживается только --uninstall'; exit 1; }
+for item in python3.13 python3.12 python3.11 python3; do
+    if "$item" -I -c 'import sys,tomllib,ctypes; assert (3,11)<=sys.version_info[:2]<=(3,13)' 2>/dev/null; then
+        py=$(command -v "$item")
+        break
+    fi
+done
+[[ -n ${py:-} ]] || { echo 'Установите Python 3.11, 3.12 или 3.13.' >&2; exit 1; }
+if [[ -L $root || ( -e $root && ! -f $root/.vader5-install ) ||
+      ( -e $launcher && $(readlink "$launcher" || :) != "$root/current/start" ) ]] ||
+      { [[ -e $desktop ]] && ! grep -qs '^X-Vader5-Control=true$' "$desktop"; }; then
+    echo 'Путь установки занят. Проверьте ~/.local/opt/vader5-control и ярлыки.' >&2
+    exit 1
+fi
+mkdir -p "$bin" "$apps" "$root"
+touch "$root/.vader5-install"
+new=$(mktemp -d "$root/build.XXXXXXXX")
+trap 'rm -rf -- "$new"' EXIT
+echo 'Распаковка Vader5 Control…'
+line=$(awk '/^__ARCHIVE__$/ { print NR+1; exit }' "$0")
+tail -n +"$line" "$0" | tar -xz -C "$new"
+printf '#!/bin/bash\ncd -- "$(dirname "$(readlink -f "$0")")" || exit 1\nexec %q -IB run.py "$@"\n' "$py" > "$new/start"
+chmod 755 "$new/start"
+QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software "$new/start" --self-test
+"$py" -I - "$new" "$root" "$desktop" <<'PY'
+from pathlib import Path
+import sys
+new, root, desktop = map(Path, sys.argv[1:])
+def quote(p):
+    s = str(p).replace('%', '%%')
+    for ch in ('\\', '"', '$', '`'):
+        s = s.replace(ch, '\\'+ch)
+    return '"' + s.replace('\\', '\\\\') + '"'
+(new/'desktop').write_text(f"""[Desktop Entry]
+Type=Application
+Name=Vader5 Control
+Comment=Flydigi Vader 5 Pro
+Exec={quote(root/'current/start')}
+Icon={root}/current/qt/assets/vader5-icon.png
+Terminal=false
+Categories=Settings;HardwareSettings;
+X-Vader5-Control=true
+""", encoding='utf-8')
+PY
+old=$(readlink "$root/current" || :)
+ln -s "$new" "$new/link"
+trap - EXIT
+mv -Tf "$new/link" "$root/current"
+ln -sfnT "$root/current/start" "$launcher"
+mv -fT "$new/desktop" "$desktop"
+if [[ $old == "$root"/build.???????? && $old != "$new" && -f $old/run.py && ! -d $old/factory/dist && ! -d $old/factory/cache ]]; then rm -rf -- "$old"; fi
+echo 'Vader5 Control установлен. Запустите из меню приложений или ~/.local/bin/vader5-control.'
+exit 0
+__ARCHIVE__

@@ -1,0 +1,8 @@
+LIBRARY jl_firmware_upgrade_x64
+EXPORTS
+    JL_getUfwCrc
+    JL_getUfwDataCrc
+    JL_getUfwPidVid
+    JL_loadUfwData
+    JL_queryDevicePidVid
+    JL_upgradeDevice

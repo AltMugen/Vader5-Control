@@ -1,0 +1,907 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QtQuick.Dialogs
+
+Item {
+    id: firmwarePage
+    function tr(text) {
+        if (typeof i18n !== "undefined" && i18n)
+            return i18n.tr(text, (typeof bridge !== "undefined" && bridge && bridge.language) ? bridge.language : "ru")
+        return text
+    }
+    required property var firmware
+    property var theme: null
+
+    readonly property color cSurface: theme && theme.surface !== undefined ? theme.surface : "#1b1e26"
+    readonly property color cSurfaceRaised: theme && theme.surfaceRaised !== undefined ? theme.surfaceRaised : "#222734"
+    readonly property color cBorder: theme && theme.border !== undefined ? theme.border : "#303749"
+    readonly property color cTextMain: theme && theme.textMain !== undefined ? theme.textMain : "#e8ecf5"
+    readonly property color cTextDim: theme && theme.textDim !== undefined ? theme.textDim : "#9aa4b8"
+    readonly property color cAccent: theme && theme.accent !== undefined ? theme.accent : "#4a9eff"
+    readonly property color cAccentSoft: theme && theme.accentSoft !== undefined ? theme.accentSoft : "#1a2c4a"
+    readonly property color cOk: theme && theme.okColor !== undefined ? theme.okColor : "#53c99a"
+    readonly property color cWarn: theme && theme.warnColor !== undefined ? theme.warnColor : "#e0b25d"
+    readonly property color cBad: theme && theme.badColor !== undefined ? theme.badColor : "#f08b8b"
+
+    function kindColor(kind) {
+        if (kind === "ok") return cOk
+        if (kind === "error") return cBad
+        if (kind === "warn") return cWarn
+        if (kind === "flash") return cBad
+        if (kind === "action") return cAccent
+        return cTextDim
+    }
+
+    function targetHint(target) {
+        if (target === "main") {
+            return tr("main — MH2113 Main внутри геймпада. Подключите только геймпад кабелем, приёмник отключите. ") +
+                   tr("С 7.1.5.4 сначала используйте переход с обновлением SI и RF. На Linux команда запускается через sudo в терминале.")
+        }
+        if (target === "rf") {
+            return tr("rf — Telink B80 радио внутри геймпада. Подключите только геймпад кабелем, приёмник отключите.")
+        }
+        return tr("dongle — Telink B80 USB-приёмник. Оставьте только приёмник; геймпад должен быть включён и спарен по 2.4 GHz.")
+    }
+
+    function buttonBackground(enabled, highlighted) {
+        if (!enabled) return "#2a2e3a"
+        return highlighted ? cAccent : cSurfaceRaised
+    }
+
+    FileDialog {
+        id: binaryDialog
+        title: tr("Выбрать доверенный локальный бинарник flydigi-vader-5-pro-flasher")
+        nameFilters: ["flydigi-vader-5-pro-flasher*", tr("Исполняемые файлы (*.exe)"), tr("Все файлы (*)")]
+        onAccepted: firmware.setBinary(firmware.localPath(selectedFile.toString()))
+    }
+
+    FileDialog {
+        id: imageDialog
+        title: tr("Выбрать локальный образ прошивки .bin")
+        nameFilters: [tr("Образы прошивки (*.bin)"), tr("Все файлы (*)")]
+        onAccepted: firmware.setImage(firmware.localPath(selectedFile.toString()))
+    }
+
+    Dialog {
+        id: flashDialog
+        title: tr("Подтверждение запуска реальной прошивки")
+        modal: true
+        closePolicy: Popup.CloseOnEscape
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(640, firmwarePage.width - 48)
+        contentItem: ColumnLayout {
+            spacing: 10
+            Label {
+                Layout.fillWidth: true
+                text: tr("Откроется видимый терминал с командой flydigi-vader-5-pro-flasher flash.")
+                color: firmwarePage.cTextMain
+                font.pixelSize: 14
+                font.bold: true
+                wrapMode: Text.WordWrap
+            }
+            Label {
+                Layout.fillWidth: true
+                text: tr("Прошивка экспериментальная. Неудачная или прерванная запись может сделать устройство неработоспособным; восстановление после сбоя не поддерживается. Закройте Steam, игры, Flydigi Space Station и Padctl, не отключайте питание и USB.")
+                color: firmwarePage.cBad
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+            }
+            Label {
+                Layout.fillWidth: true
+                text: tr("Цель: ") + firmware.target +
+                      tr("\nБинарник: ") + firmware.binaryPath +
+                      tr("\nОбраз: ") + firmware.imagePath +
+                      tr("\nSHA-256 образа: ") + firmware.imageSha256
+                color: firmwarePage.cTextDim
+                font.pixelSize: 12
+                wrapMode: Text.WrapAnywhere
+            }
+            Label {
+                Layout.fillWidth: true
+                text: tr("Приложение не вводит подтверждение за вас и не пишет прошивку в фоне. В терминале CLI сам проверит устройство и попросит ввести родную фразу подтверждения. На Linux для main sudo запросит пароль в терминале. Если закрыть терминал или не ввести точное подтверждение, запись не начнётся.")
+                color: firmwarePage.cTextDim
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+            }
+            CheckBox {
+                id: flashAck
+                text: tr("Я понимаю риск и хочу открыть терминал для подтверждения")
+                contentItem: Label {
+                    text: flashAck.text
+                    color: firmwarePage.cTextMain
+                    font.pixelSize: 12
+                    wrapMode: Text.WordWrap
+                    leftPadding: flashAck.indicator.width + 6
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
+        }
+        footer: RowLayout {
+            spacing: 10
+            Item { Layout.fillWidth: true }
+            Button {
+                text: tr("Отмена")
+                onClicked: flashDialog.close()
+                background: Rectangle {
+                    radius: 8
+                    color: firmwarePage.cSurfaceRaised
+                    border.color: firmwarePage.cBorder
+                }
+                contentItem: Label {
+                    text: parent.text
+                    color: firmwarePage.cTextMain
+                    font.pixelSize: 13
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    leftPadding: 14
+                    rightPadding: 14
+                }
+            }
+            Button {
+                text: tr("Открыть терминал")
+                enabled: flashAck.checked && firmware.canFlash
+                onClicked: {
+                    flashDialog.close()
+                    firmware.startFlash()
+                }
+                background: Rectangle {
+                    radius: 8
+                    color: parent.enabled ? firmwarePage.cBad : "#39303a"
+                }
+                contentItem: Label {
+                    text: parent.text
+                    color: parent.enabled ? "#1c1214" : "#8f878a"
+                    font.bold: true
+                    font.pixelSize: 13
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    leftPadding: 14
+                    rightPadding: 14
+                }
+            }
+        }
+    }
+
+    ScrollView {
+        id: scroll
+        anchors.fill: parent
+        clip: true
+        contentWidth: availableWidth
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+        ColumnLayout {
+            width: Math.max(680, scroll.availableWidth - 48)
+            x: 24
+            y: 20
+            spacing: 16
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: sources.implicitHeight + 28
+                radius: 12
+                color: firmwarePage.cSurface
+                border.color: firmwarePage.cBorder
+                ColumnLayout {
+                    id: sources
+                    x: 16
+                    y: 14
+                    width: parent.width - 32
+                    spacing: 9
+                    Label {
+                        text: tr("Проекты Савелия Красовского") + "  ·  GitHub"
+                        color: firmwarePage.cTextMain
+                        font.bold: true
+                        font.pixelSize: 15
+                    }
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Repeater {
+                            model: [
+                                [tr("Скачать прошивальщик"), firmware.releasesUrl],
+                                [tr("Код прошивальщика"), firmware.projectUrl],
+                                [tr("Репозиторий прошивки"), firmware.firmwareUrl],
+                                [tr("Релизы прошивки"), firmware.firmwareUrl + "/releases"],
+                                [tr("Сборка .bin"), firmware.firmwareUrl + "#build"]
+                            ]
+                            Button {
+                                text: modelData[0] + "  ↗"
+                                ToolTip.visible: hovered
+                                ToolTip.text: modelData[1]
+                                onClicked: Qt.openUrlExternally(modelData[1])
+                                leftPadding: 12
+                                rightPadding: 12
+                                implicitHeight: 34
+                                background: Rectangle { radius: 8; color: parent.hovered ? "#2a4870" : "#1a2c4a" }
+                                contentItem: Label { text: parent.text; color: "#b9d8ff"; font.pixelSize: 12; verticalAlignment: Text.AlignVCenter }
+                            }
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        text: tr("Распакуйте архив для своей ОС. Если релизов прошивки нет, соберите .bin по инструкции автора.")
+                        color: firmwarePage.cTextDim
+                        font.pixelSize: 12
+                    }
+                    Label {
+                        visible: Qt.platform.os === "linux"
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        text: tr("В Linux прошивальщик v0.2.0 может не обнаружить OTA. Перед записью проверьте устройство через inspect.")
+                        color: firmwarePage.cWarn
+                        font.pixelSize: 12
+                    }
+                }
+            }
+
+            Label {
+                text: tr("Обновление и откат")
+                color: firmwarePage.cTextMain
+                font.pixelSize: 20
+                font.bold: true
+            }
+            Label {
+                Layout.fillWidth: true
+                text: tr("Выберите локальный прошивальщик и образ .bin. Проверки не изменяют устройство. Для записи потребуется подтверждение в терминале. Восстановление после сбоя не поддерживается.")
+                color: firmwarePage.cTextDim
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+            }
+
+            // ------------------------------------------------------------
+            Button {
+                visible: !firmware.linksOnly
+                enabled: !firmware.busy
+                text: tr("Переход 7.1.5.4 ↔ 7.2.2.8")
+                onClicked: firmware.factoryMenu()
+                implicitHeight: 38
+                leftPadding: 16
+                rightPadding: 16
+                background: Rectangle { radius: 9; color: parent.hovered ? "#2a4870" : "#1a2c4a"; border.color: "#4776a8" }
+                contentItem: Label { text: parent.text; color: "#bcddff"; font.pixelSize: 13; font.bold: true; verticalAlignment: Text.AlignVCenter }
+            }
+            Label {
+                visible: !firmware.linksOnly
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: firmwarePage.cTextDim
+                text: tr("Для обновления сначала проверьте комплект и план SI → RF → Main. Для отката выберите ниже прошивальщик и официальный Main 7.1.5.4. SI и RF сохранятся. Выбор действия откроется в терминале.")
+            }
+            // Local binary selection
+            // ------------------------------------------------------------
+            Rectangle {
+                Layout.fillWidth: true
+                visible: !firmware.linksOnly
+                implicitHeight: binaryColumn.implicitHeight + 32
+                radius: 12
+                color: firmwarePage.cSurface
+                border.color: firmware.binaryReady ? firmwarePage.cOk : firmwarePage.cBorder
+
+                ColumnLayout {
+                    id: binaryColumn
+                    x: 16
+                    y: 14
+                    width: parent.width - 32
+                    spacing: 8
+
+                    Label {
+                        text: tr("1 · Прошивальщик")
+                        color: firmwarePage.cTextMain
+                        font.pixelSize: 16
+                        font.bold: true
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: tr("Укажите доверенный файл flydigi-vader-5-pro-flasher (.exe для Windows). Приложение не скачивает его автоматически.")
+                        color: firmwarePage.cTextDim
+                        font.pixelSize: 12
+                        wrapMode: Text.WordWrap
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+                        TextField {
+                            Layout.fillWidth: true
+                            readOnly: true
+                            text: firmware.binaryPath
+                            placeholderText: tr("Путь к прошивальщику")
+                            color: firmwarePage.cTextMain
+                            placeholderTextColor: firmwarePage.cTextDim
+                            selectByMouse: true
+                            background: Rectangle {
+                                radius: 8
+                                color: "#151922"
+                                border.color: firmwarePage.cBorder
+                            }
+                        }
+                        Button {
+                            text: tr("Выбрать программу…")
+                            enabled: !firmware.busy
+                            highlighted: true
+                            onClicked: binaryDialog.open()
+                            background: Rectangle {
+                                radius: 8
+                                color: firmwarePage.buttonBackground(parent.enabled, true)
+                            }
+                            contentItem: Label {
+                                text: parent.text
+                                color: parent.enabled ? "#0b1624" : "#7f93ad"
+                                font.bold: true
+                                font.pixelSize: 12
+                                leftPadding: 12
+                                rightPadding: 12
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+                        Button {
+                            text: tr("Сбросить")
+                            enabled: !firmware.busy && firmware.binaryReady
+                            onClicked: firmware.clearBinary()
+                            background: Rectangle {
+                                radius: 8
+                                color: firmwarePage.cSurfaceRaised
+                                border.color: firmwarePage.cBorder
+                            }
+                            contentItem: Label {
+                                text: parent.text
+                                color: parent.enabled ? firmwarePage.cTextMain : "#7f8798"
+                                font.pixelSize: 12
+                                leftPadding: 12
+                                rightPadding: 12
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: firmware.binaryReady
+                              ? (tr("Выбран файл: ") + firmware.binaryName + "\nSHA-256: " + firmware.binarySha256)
+                              : tr("Бинарник не выбран.")
+                        color: firmware.binaryReady ? firmwarePage.cOk : firmwarePage.cTextDim
+                        font.pixelSize: 12
+                        wrapMode: Text.WrapAnywhere
+                    }
+                }
+            }
+
+            // ------------------------------------------------------------
+            // Image and target selection
+            // ------------------------------------------------------------
+            Rectangle {
+                Layout.fillWidth: true
+                visible: !firmware.linksOnly
+                implicitHeight: imageColumn.implicitHeight + 32
+                radius: 12
+                color: firmwarePage.cSurface
+                border.color: firmware.imageReady ? firmwarePage.cOk : firmwarePage.cBorder
+
+                ColumnLayout {
+                    id: imageColumn
+                    x: 16
+                    y: 14
+                    width: parent.width - 32
+                    spacing: 8
+
+                    Label {
+                        text: tr("2 · Образ и компонент")
+                        color: firmwarePage.cTextMain
+                        font.pixelSize: 16
+                        font.bold: true
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: tr("Образ должен соответствовать чипу: F5-Main.bin → main, F5-RF.bin → rf, F5-Dongle.bin → dongle. Telink-чипы не проверяют образ при записи, поэтому verify и dry run обязательны до реальной прошивки.")
+                        color: firmwarePage.cTextDim
+                        font.pixelSize: 12
+                        wrapMode: Text.WordWrap
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+                        TextField {
+                            Layout.fillWidth: true
+                            readOnly: true
+                            text: firmware.imagePath
+                            placeholderText: tr("Локальный образ .bin не выбран")
+                            color: firmwarePage.cTextMain
+                            placeholderTextColor: firmwarePage.cTextDim
+                            selectByMouse: true
+                            background: Rectangle {
+                                radius: 8
+                                color: "#151922"
+                                border.color: firmwarePage.cBorder
+                            }
+                        }
+                        Button {
+                            text: tr("Выбрать образ…")
+                            enabled: !firmware.busy
+                            highlighted: true
+                            onClicked: imageDialog.open()
+                            background: Rectangle {
+                                radius: 8
+                                color: firmwarePage.buttonBackground(parent.enabled, true)
+                            }
+                            contentItem: Label {
+                                text: parent.text
+                                color: parent.enabled ? "#0b1624" : "#7f93ad"
+                                font.bold: true
+                                font.pixelSize: 12
+                                leftPadding: 12
+                                rightPadding: 12
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+                        Button {
+                            text: tr("Сбросить")
+                            enabled: !firmware.busy && firmware.imageReady
+                            onClicked: firmware.clearImage()
+                            background: Rectangle {
+                                radius: 8
+                                color: firmwarePage.cSurfaceRaised
+                                border.color: firmwarePage.cBorder
+                            }
+                            contentItem: Label {
+                                text: parent.text
+                                color: parent.enabled ? firmwarePage.cTextMain : "#7f8798"
+                                font.pixelSize: 12
+                                leftPadding: 12
+                                rightPadding: 12
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: firmware.imageReady
+                              ? (tr("Выбран образ: ") + firmware.imageName + " · " + firmware.imageSize + tr(" байт\nSHA-256: ") + firmware.imageSha256)
+                              : tr("Образ не выбран.")
+                        color: firmware.imageReady ? firmwarePage.cOk : firmwarePage.cTextDim
+                        font.pixelSize: 12
+                        wrapMode: Text.WrapAnywhere
+                    }
+
+                    Label {
+                        text: tr("Цель прошивки")
+                        color: firmwarePage.cTextDim
+                        font.pixelSize: 12
+                        Layout.topMargin: 4
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+                        Button {
+                            text: "main"
+                            enabled: !firmware.busy
+                            highlighted: firmware.target === "main"
+                            onClicked: firmware.setTarget("main")
+                            background: Rectangle {
+                                radius: 8
+                                color: firmware.target === "main" ? firmwarePage.cAccentSoft : firmwarePage.cSurfaceRaised
+                                border.color: firmware.target === "main" ? firmwarePage.cAccent : firmwarePage.cBorder
+                            }
+                            contentItem: Label {
+                                text: parent.text
+                                color: firmware.target === "main" ? "#d6e8ff" : firmwarePage.cTextMain
+                                font.pixelSize: 12
+                                leftPadding: 14
+                                rightPadding: 14
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+                        Button {
+                            text: "rf"
+                            enabled: !firmware.busy
+                            highlighted: firmware.target === "rf"
+                            onClicked: firmware.setTarget("rf")
+                            background: Rectangle {
+                                radius: 8
+                                color: firmware.target === "rf" ? firmwarePage.cAccentSoft : firmwarePage.cSurfaceRaised
+                                border.color: firmware.target === "rf" ? firmwarePage.cAccent : firmwarePage.cBorder
+                            }
+                            contentItem: Label {
+                                text: parent.text
+                                color: firmware.target === "rf" ? "#d6e8ff" : firmwarePage.cTextMain
+                                font.pixelSize: 12
+                                leftPadding: 14
+                                rightPadding: 14
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+                        Button {
+                            text: "dongle"
+                            enabled: !firmware.busy
+                            highlighted: firmware.target === "dongle"
+                            onClicked: firmware.setTarget("dongle")
+                            background: Rectangle {
+                                radius: 8
+                                color: firmware.target === "dongle" ? firmwarePage.cAccentSoft : firmwarePage.cSurfaceRaised
+                                border.color: firmware.target === "dongle" ? firmwarePage.cAccent : firmwarePage.cBorder
+                            }
+                            contentItem: Label {
+                                text: parent.text
+                                color: firmware.target === "dongle" ? "#d6e8ff" : firmwarePage.cTextMain
+                                font.pixelSize: 12
+                                leftPadding: 14
+                                rightPadding: 14
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: firmwarePage.targetHint(firmware.target)
+                        color: firmwarePage.cTextDim
+                        font.pixelSize: 11
+                        wrapMode: Text.WordWrap
+                    }
+                }
+            }
+
+            // ------------------------------------------------------------
+            // Read-only async checks
+            // ------------------------------------------------------------
+            Rectangle {
+                Layout.fillWidth: true
+                visible: !firmware.linksOnly
+                implicitHeight: checksColumn.implicitHeight + 32
+                radius: 12
+                color: firmwarePage.cSurface
+                border.color: firmwarePage.cBorder
+
+                ColumnLayout {
+                    id: checksColumn
+                    x: 16
+                    y: 14
+                    width: parent.width - 32
+                    spacing: 10
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+                        Label {
+                            text: tr("3 · Проверки без записи")
+                            color: firmwarePage.cTextMain
+                            font.pixelSize: 16
+                            font.bold: true
+                        }
+                        Item { Layout.fillWidth: true }
+                        BusyIndicator {
+                            running: firmware.busy
+                            visible: firmware.busy
+                            Layout.preferredWidth: 24
+                            Layout.preferredHeight: 24
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: tr("inspect читает подключённое устройство, verify проверяет образ офлайн, dry run читает устройство и показывает план без входа в режим обновления. Команды запускаются только нажатием кнопки, без shell и без автоматического повтора.")
+                        color: firmwarePage.cTextDim
+                        font.pixelSize: 12
+                        wrapMode: Text.WordWrap
+                    }
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 10
+
+                        Button {
+                            text: firmware.busy && firmware.operation === "inspect" ? "inspect…" : "inspect"
+                            enabled: firmware.canInspect && !firmware.busy
+                            highlighted: true
+                            onClicked: firmware.inspectDevice()
+                            background: Rectangle {
+                                radius: 8
+                                color: firmwarePage.buttonBackground(parent.enabled, true)
+                            }
+                            contentItem: Label {
+                                text: parent.text
+                                color: parent.enabled ? "#0b1624" : "#7f93ad"
+                                font.bold: true
+                                font.pixelSize: 12
+                                leftPadding: 14
+                                rightPadding: 14
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+                        Button {
+                            text: firmware.operation === "verify" && firmware.busy ? "verify…" : "verify"
+                            enabled: firmware.canVerify && !firmware.busy
+                            highlighted: true
+                            onClicked: firmware.verifyImage()
+                            background: Rectangle {
+                                radius: 8
+                                color: firmwarePage.buttonBackground(parent.enabled, true)
+                            }
+                            contentItem: Label {
+                                text: parent.text
+                                color: parent.enabled ? "#0b1624" : "#7f93ad"
+                                font.bold: true
+                                font.pixelSize: 12
+                                leftPadding: 14
+                                rightPadding: 14
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+                        Button {
+                            text: firmware.operation === "dry-run" && firmware.busy ? "dry run…" : "dry run"
+                            enabled: firmware.canDryRun && !firmware.busy
+                            highlighted: true
+                            onClicked: firmware.dryRun()
+                            background: Rectangle {
+                                radius: 8
+                                color: firmwarePage.buttonBackground(parent.enabled, true)
+                            }
+                            contentItem: Label {
+                                text: parent.text
+                                color: parent.enabled ? "#0b1624" : "#7f93ad"
+                                font.bold: true
+                                font.pixelSize: 12
+                                leftPadding: 14
+                                rightPadding: 14
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+                        Button {
+                            text: tr("Отменить")
+                            visible: firmware.busy
+                            enabled: firmware.busy
+                            onClicked: firmware.cancelOperation()
+                            background: Rectangle {
+                                radius: 8
+                                color: firmwarePage.cSurfaceRaised
+                                border.color: firmwarePage.cWarn
+                            }
+                            contentItem: Label {
+                                text: parent.text
+                                color: firmwarePage.cWarn
+                                font.pixelSize: 12
+                                leftPadding: 12
+                                rightPadding: 12
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: firmware.lastAction.length > 0
+                              ? (tr("Последняя операция: ") + firmware.lastAction + tr(" · код возврата: ") + firmware.lastExitCode)
+                              : tr("Операции ещё не запускались.")
+                        color: firmwarePage.cTextDim
+                        font.pixelSize: 11
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        visible: firmware.error.length > 0
+                        text: firmware.error
+                        color: firmwarePage.cBad
+                        font.pixelSize: 12
+                        wrapMode: Text.WordWrap
+                    }
+
+                    TextArea {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 150
+                        readOnly: true
+                        selectByMouse: true
+                        text: firmware.liveOutput.length > 0 ? firmware.liveOutput : firmware.lastOutput
+                        placeholderText: tr("Здесь появится вывод inspect / verify / dry run.")
+                        color: firmwarePage.cTextMain
+                        placeholderTextColor: firmwarePage.cTextDim
+                        font.family: "monospace"
+                        font.pixelSize: 11
+                        wrapMode: TextEdit.WrapAnywhere
+                        background: Rectangle {
+                            radius: 8
+                            color: "#151922"
+                            border.color: firmwarePage.cBorder
+                        }
+                    }
+                }
+            }
+
+            // ------------------------------------------------------------
+            // Real flash (visible terminal + native CLI confirmation)
+            // ------------------------------------------------------------
+            Rectangle {
+                Layout.fillWidth: true
+                visible: !firmware.linksOnly
+                implicitHeight: flashColumn.implicitHeight + 32
+                radius: 12
+                color: "#241a1d"
+                border.color: firmware.canFlash ? firmwarePage.cBad : firmwarePage.cBorder
+
+                ColumnLayout {
+                    id: flashColumn
+                    x: 16
+                    y: 14
+                    width: parent.width - 32
+                    spacing: 10
+
+                    Label {
+                        text: tr("4 · Реальная прошивка")
+                        color: firmwarePage.cTextMain
+                        font.pixelSize: 16
+                        font.bold: true
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: tr("Реальная запись запускается только этой отдельной командой после успешных verify и dry run для текущих бинарника, образа и цели. Откроется видимый интерактивный терминал; CLI сам запросит родное подтверждение вводом точной фразы. Приложение не перехватывает подтверждение, не передаёт stdin и не пишет в фоне. Для Linux main используется sudo в терминале.")
+                        color: "#e6c7c7"
+                        font.pixelSize: 12
+                        wrapMode: Text.WordWrap
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: firmware.canFlash
+                              ? tr("Предварительные проверки пройдены. Можно открыть терминал для подтверждения.")
+                              : (tr("Прошивка заблокирована: ") + firmware.flashBlockedReason)
+                        color: firmware.canFlash ? firmwarePage.cWarn : firmwarePage.cTextDim
+                        font.pixelSize: 12
+                        wrapMode: Text.WordWrap
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
+                        Button {
+                            text: tr("Открыть терминал для прошивки…")
+                            enabled: firmware.canFlash
+                            onClicked: {
+                                flashAck.checked = false
+                                flashDialog.open()
+                            }
+                            background: Rectangle {
+                                radius: 8
+                                color: parent.enabled ? firmwarePage.cBad : "#3a3032"
+                            }
+                            contentItem: Label {
+                                text: parent.text
+                                color: parent.enabled ? "#1c1214" : "#94878a"
+                                font.bold: true
+                                font.pixelSize: 13
+                                leftPadding: 14
+                                rightPadding: 14
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: tr("Сначала verify, затем dry run; после смены файла или цели проверки сбрасываются.")
+                            color: firmwarePage.cTextDim
+                            font.pixelSize: 11
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+                }
+            }
+
+            // ------------------------------------------------------------
+            // Journal
+            // ------------------------------------------------------------
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: journalColumn.implicitHeight + 32
+                radius: 12
+                color: firmwarePage.cSurface
+                border.color: firmwarePage.cBorder
+
+                ColumnLayout {
+                    id: journalColumn
+                    x: 16
+                    y: 14
+                    width: parent.width - 32
+                    spacing: 10
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Label {
+                            text: tr("Журнал")
+                            color: firmwarePage.cTextMain
+                            font.pixelSize: 16
+                            font.bold: true
+                        }
+                        Item { Layout.fillWidth: true }
+                        Button {
+                            text: tr("Очистить журнал")
+                            enabled: firmware.journal.length > 0
+                            onClicked: firmware.clearJournal()
+                            background: Rectangle {
+                                radius: 8
+                                color: firmwarePage.cSurfaceRaised
+                                border.color: firmwarePage.cBorder
+                            }
+                            contentItem: Label {
+                                text: parent.text
+                                color: parent.enabled ? firmwarePage.cTextMain : "#7f8798"
+                                font.pixelSize: 11
+                                leftPadding: 10
+                                rightPadding: 10
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: tr("Новые записи сверху. В журнал попадают выбор локальных файлов, результаты команд, коды возврата и факт открытия терминала для реальной прошивки.")
+                        color: firmwarePage.cTextDim
+                        font.pixelSize: 11
+                        wrapMode: Text.WordWrap
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        visible: firmware.journal.length === 0
+                        text: tr("Журнал пуст.")
+                        color: firmwarePage.cTextDim
+                        font.pixelSize: 12
+                    }
+
+                    Repeater {
+                        model: firmware.journal
+                        delegate: Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: entryColumn.implicitHeight + 20
+                            radius: 8
+                            color: "#171c27"
+                            border.color: firmwarePage.kindColor(modelData.kind)
+
+                            ColumnLayout {
+                                id: entryColumn
+                                x: 12
+                                y: 10
+                                width: parent.width - 24
+                                spacing: 5
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 10
+                                    Label {
+                                        text: modelData.time
+                                        color: firmwarePage.cTextDim
+                                        font.pixelSize: 11
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: modelData.title
+                                        color: firmwarePage.kindColor(modelData.kind)
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        wrapMode: Text.WordWrap
+                                    }
+                                    Label {
+                                        text: tr("код: ") + modelData.exitCode
+                                        color: firmwarePage.cTextDim
+                                        font.pixelSize: 11
+                                    }
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    visible: modelData.command.length > 0
+                                    text: "$ " + modelData.command
+                                    color: "#d6e8ff"
+                                    font.family: "monospace"
+                                    font.pixelSize: 11
+                                    wrapMode: Text.WrapAnywhere
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    visible: modelData.text.length > 0
+                                    text: modelData.text
+                                    color: firmwarePage.cTextMain
+                                    font.family: "monospace"
+                                    font.pixelSize: 11
+                                    wrapMode: Text.WrapAnywhere
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Item { Layout.preferredHeight: 16 }
+        }
+    }
+}

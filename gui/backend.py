@@ -151,6 +151,29 @@ def rumble(left, right, duration=.3):
             s.send(b'\x00\x00')
 
 
+def padctl_output(path, sys_input=Path('/sys/class/input')):
+    """Match a virtual event node, never an attached physical Xbox controller."""
+    event = Path(path).name
+    if not event.startswith('event') or not event[5:].isdigit():
+        return False
+    node = (sys_input / event / 'device').resolve()
+    if not node.is_relative_to(sys_input.parent.parent / 'devices/virtual/input'):
+        return False
+    try:
+        ids = tuple(int((node / 'id' / key).read_text().strip(), 16)
+                    for key in ('vendor', 'product'))
+    except (OSError, ValueError):
+        return False
+    return ids in ((0x045e, 0x0b00), (0x054c, 0x0df2))
+
+
+def padctl_buttons(sdl, pad):
+    # SDL3 semantic buttons, including d-pad and mapped Elite paddles.
+    keys = ('a', 'b', 'x', 'y', 'select', 'home', 'start', 'ls', 'rs',
+            'lb', 'rb', 'up', 'down', 'left', 'right', None, 'm1', 'm2', 'm3', 'm4')
+    return {key for i, key in enumerate(keys) if key and sdl.SDL_GetGamepadButton(pad, i)}
+
+
 class InputReader:
     """SDL is opened only on an explicit tester request and closed on mode changes."""
     raw_keys = ['a', 'b', 'x', 'y', 'select', 'home', 'start', 'ls', 'rs', 'lb', 'rb',
@@ -173,8 +196,7 @@ class InputReader:
     def start(self, bluetooth=None, wait=True):
         self.close()
         self.bluetooth_address = bluetooth['address'].casefold() if bluetooth else None
-        if active('padctl'):
-            raise DeviceError('tester_native')
+        self.virtual = not WINDOWS and not bluetooth and active('padctl')
         if steam_running():
             raise DeviceError('tester_steam')
         lib = DATA / 'vader5-driver/sdl/steam64/libSDL3.so.0'
@@ -182,6 +204,8 @@ class InputReader:
             lib = DATA / 'vader5-driver/sdl/libSDL3-64.so.0'
         if WINDOWS:
             lib = Path(__file__).resolve().parent / 'SDL3.dll'
+        elif not lib.exists():
+            lib = Path(__file__).resolve().parent / 'libSDL3.so.0'
         self.sdl = C.CDLL(str(lib) if lib.exists() else ctypes.util.find_library('SDL3') or 'libSDL3.so.0')
         self.bind('SDL_Init', C.c_bool, C.c_uint32)
         self.bind('SDL_GetError', C.c_char_p)
@@ -198,6 +222,8 @@ class InputReader:
         self.bind('SDL_GetNumJoystickButtons', C.c_int, C.c_void_p)
         self.bind('SDL_GetJoystickButton', C.c_bool, C.c_void_p, C.c_int)
         self.bind('SDL_GetJoystickHat', C.c_uint8, C.c_void_p, C.c_int)
+        if self.virtual:
+            self.bind('SDL_GetGamepadButton', C.c_bool, C.c_void_p, C.c_int)
         self.bind('SDL_GetGamepadAxis', C.c_int16, C.c_void_p, C.c_int)
         self.bind('SDL_GetGamepadPowerInfo', C.c_int, C.c_void_p, C.POINTER(C.c_int))
         self.bind('SDL_GetGamepadFirmwareVersion', C.c_uint16, C.c_void_p)
@@ -233,7 +259,10 @@ class InputReader:
                 path = (self.sdl.SDL_GetGamepadPathForID(ids[index]) or b'').decode(errors='replace')
                 if self.bluetooth_address and path.casefold() != self.bluetooth_address:
                     continue
-                if 'vader5' not in name.lower().replace(' ', ''):
+                if self.virtual:
+                    if not padctl_output(path):
+                        continue
+                elif 'vader5' not in name.lower().replace(' ', ''):
                     continue
                 self.pad = self.sdl.SDL_OpenGamepad(ids[index])
                 if self.pad:
@@ -268,10 +297,13 @@ class InputReader:
         if not self.sdl.SDL_GamepadConnected(self.pad):
             self.close()
             return None
-        count = self.sdl.SDL_GetNumJoystickButtons(self.joy)
-        pressed = {k for i, k in enumerate(self.raw_keys[:count]) if self.sdl.SDL_GetJoystickButton(self.joy, i)}
-        hat = self.sdl.SDL_GetJoystickHat(self.joy, 0)
-        pressed.update(k for mask, k in [(1, 'up'), (2, 'right'), (4, 'down'), (8, 'left')] if hat & mask)
+        if self.virtual:
+            pressed = padctl_buttons(self.sdl, self.pad)
+        else:
+            count = self.sdl.SDL_GetNumJoystickButtons(self.joy)
+            pressed = {k for i, k in enumerate(self.raw_keys[:count]) if self.sdl.SDL_GetJoystickButton(self.joy, i)}
+            hat = self.sdl.SDL_GetJoystickHat(self.joy, 0)
+            pressed.update(k for mask, k in [(1, 'up'), (2, 'right'), (4, 'down'), (8, 'left')] if hat & mask)
         axes = [self.sdl.SDL_GetGamepadAxis(self.pad, i) / 32767 for i in range(6)]
         pressed.update(k for i, k in [(4, 'lt'), (5, 'rt')] if axes[i] > .1)
         percent = C.c_int(-1)

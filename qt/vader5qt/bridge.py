@@ -1,0 +1,2040 @@
+"""PySide6 QObject bridge for the Qt Quick/QML UI.
+
+No device access happens in the constructor or on page navigation.  Explicit
+read/apply buttons run daemon workers and report through queued Qt signals.
+"""
+from dataclasses import replace
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import zlib
+
+from PySide6.QtCore import QObject, Property, QTimer, QUrl, Signal, Slot
+
+from . import compat, input_service, model, service
+from .i18n import translate as _translate
+
+lighting = compat.lighting
+codec = compat.dynamic_lighting
+input_settings = compat.input_settings
+hardware_settings = compat.hardware_settings
+motors = compat.motors
+backend = compat.backend
+
+
+class Bridge(QObject):
+    draftChanged = Signal()
+    snapshotChanged = Signal()
+    presetChanged = Signal()
+    tilesChanged = Signal()
+    previewChanged = Signal()
+    statusChanged = Signal()
+    advancedChanged = Signal()
+    inputChanged = Signal()
+    hardwareChanged = Signal()
+    motorChanged = Signal()
+    testerChanged = Signal()
+    experimentalChanged = Signal()
+    languageChanged = Signal()
+
+    _readResult = Signal(object)
+    _applyResult = Signal(object)
+    _jobResult = Signal(object)
+
+    TESTER_PAGE = 4
+
+    def __init__(self, parent=None, *, prefs_path=None, backup_dir=None, reader=None):
+        super().__init__(parent)
+        self.state = model.AppState()
+        self._backup_dir = Path(backup_dir) if backup_dir is not None else None
+        self._prefs_path = (Path(prefs_path) if prefs_path is not None
+                            else self._default_prefs_path())
+        self._linux_mode = ''
+        self._library_dir = self._prefs_path.parent / 'lighting'
+        self.state.saved_presets, self._invalid_presets = model.advanced_store.read_library(self._library_dir)
+        self._prefs = {}
+        try:
+            loaded = json.loads(self._prefs_path.read_text(encoding='utf-8'))
+            if isinstance(loaded, dict):
+                self._prefs = loaded
+        except (OSError, ValueError):
+            self._prefs = {}
+        self._experimental = self._prefs.get('experimental') is True
+        self._language = 'en' if self._prefs.get('lang') == 'en' else 'ru'
+        self._page = 0
+        self._pending_job = None
+
+        # SDL tester: only an explicit start opens the reader.  Polling is
+        # driven by a Python QTimer, never by QML timers or page construction.
+        self.reader = reader if reader is not None else input_service.backend.InputReader()
+        self._tester_active = False
+        self._tester_connecting = False
+        self._tester_buttons = []
+        self._tester_axes = [0.0] * 6
+        self._tester_gyro = []
+        self._tester_accel = []
+        self._tester_battery = None
+        self._tester_firmware = ''
+        self._tester_last = '—'
+        self._tester_axis_summary = 'LS —   RS —   LT —   RT —'
+        self._tester_error = ''
+        self._tester_timer = QTimer(self)
+        self._tester_timer.setInterval(20)
+        self._tester_timer.timeout.connect(self.pollTester)
+
+        self._input_profiles = {}
+        self._input_originals = {}
+        self._sticks_draft = None
+        self._trigger_draft = None
+        self._sticks_status = 'Считайте настройки геймпада для редактирования.'
+        self._triggers_status = 'Считайте настройки геймпада для редактирования.'
+        self._hardware_state = None
+        self._hardware_flags = {}
+        self._hardware_sleep = 0
+        self._hardware_sleep_edit = False
+        self._hardware_status = 'Считайте аппаратные настройки.'
+        self._motor_config = None
+        self._motor_gains = [0, 0, 0, 0]
+        self._motor_enabled = [False, False]
+        self._motor_triggers = [
+            {'source': -1, 'fields': [0, 255, 1, 1], 'min': 0, 'max': 255,
+             'filter': 1, 'press': 1} for _ in range(2)]
+        self._motor_status = 'Считайте активный профиль, чтобы менять игровые эффекты.'
+        self._rumble_levels = [30, 30, 0, 0]
+        self._busy = False
+        self._reading = False
+        self._probe_custom = True
+        self._status = 'Устройство ещё не читалось. Нажмите «Считать с устройства».'
+        self._error = ''
+        self._preview_playing = False
+        self._preview_start = time.monotonic()
+        self._battery_preview = None
+        self._reaction_preview = 0
+        self._advanced_visible = False
+        self._preview_colors = model.preview_for(self.state, False, 0.35)
+        self._draft_before_apply = None
+        self._apply_kind = ''
+        self._advanced_step = 0
+        self._readResult.connect(self._on_read_finished)
+        self._applyResult.connect(self._on_apply_finished)
+        self._jobResult.connect(self._on_job_finished)
+        self._preview_timer = QTimer(self)
+        self._preview_timer.setInterval(50)
+        self._preview_timer.timeout.connect(self._on_preview_tick)
+
+    # -- properties -------------------------------------------------------
+    @Property(bool, notify=statusChanged)
+    def busy(self):
+        return self._busy
+
+    @Property(bool, notify=statusChanged)
+    def reading(self):
+        return self._reading
+
+    @Property(bool, notify=statusChanged)
+    def probeCustom(self):
+        return self._probe_custom
+
+    @Property(str, notify=statusChanged)
+    def status(self):
+        return self._loc(self._status)
+
+    @Property(str, notify=statusChanged)
+    def error(self):
+        return self._loc(self._error)
+
+    @Property('QVariantMap', notify=draftChanged)
+    def draft(self):
+        return self._loc(model.draft_map(self.state))
+
+    @Property(str, notify=draftChanged)
+    def selectedKind(self):
+        return self.state.selected_kind
+
+    @Property(str, notify=draftChanged)
+    def previewKind(self):
+        return self.state.preview_kind
+
+    @Property('QVariantMap', notify=draftChanged)
+    def quick(self):
+        return self._loc(self.state.quick_map())
+
+    @Property('QVariantMap', notify=draftChanged)
+    def ltcDraft(self):
+        return self._loc(model.ltc_map(self.state))
+
+    @Property('QVariantMap', notify=draftChanged)
+    def ltrxDraft(self):
+        return self._loc(model.ltrx_map(self.state))
+
+    @Property('QVariantMap', notify=draftChanged)
+    def animationDraft(self):
+        return self._loc(model.animation_map(self.state))
+
+    @Property(str, notify=draftChanged)
+    def advancedFilePath(self):
+        return self.state.advanced_file
+
+    @Property(int, notify=advancedChanged)
+    def advancedStep(self):
+        return self._advanced_step
+
+    @Property('QVariantMap', notify=snapshotChanged)
+    def snapshot(self):
+        return self._loc(model.snapshot_summary(self.state.snapshot, self.state))
+
+    @Property('QVariantList', notify=snapshotChanged)
+    def capabilities(self):
+        return self._loc(model.capability_rows(self.state.snapshot))
+
+    @Property('QVariantList', notify=tilesChanged)
+    def presetTiles(self):
+        return self._loc(model.preset_tiles(self.state))
+
+    def _tiles(self, category):
+        return self._loc([tile for tile in model.preset_tiles(self.state)
+                          if tile['category'] == category])
+
+    @Property('QVariantList', notify=tilesChanged)
+    def stockTiles(self):
+        return self._tiles('stock')
+
+    @Property('QVariantList', notify=tilesChanged)
+    def localTiles(self):
+        return self._tiles('local')
+
+    @Property('QVariantList', notify=tilesChanged)
+    def oursTiles(self):
+        return self._tiles('ours')
+
+    @Property(bool, notify=snapshotChanged)
+    def kind8Available(self):
+        return self.state._capability_available('ltc')
+
+    @Property(bool, notify=snapshotChanged)
+    def kind9Available(self):
+        return self.state._capability_available('ltrx')
+
+    @Property(bool, notify=snapshotChanged)
+    def kind10Available(self):
+        return self.state._capability_available('animation')
+
+    @Property(bool, notify=snapshotChanged)
+    def extensionsSupported(self):
+        return model.snapshot_supports_extensions(self.state.snapshot)
+
+    @Property('QVariantMap', notify=presetChanged)
+    def presetFile(self):
+        result = model.preset_file_map(self.state.preset_file)
+        result['selected'] = self.state.selected_preset or ''
+        if self._invalid_presets:
+            result['warnings'] = list(result['warnings']) + self._invalid_presets
+        return result
+
+    @Property('QVariantList', notify=previewChanged)
+    def previewColors(self):
+        return list(self._preview_colors)
+
+    @Property(int, notify=previewChanged)
+    def batteryPreview(self):
+        if self._battery_preview is not None:
+            return self._battery_preview
+        level = model.snapshot_battery(self.state)
+        return 65 if level is None else round(level * 100)
+
+    @Property(bool, notify=previewChanged)
+    def batteryEstimated(self):
+        return self._battery_preview is None and model.snapshot_battery(self.state) is not None
+
+    @Slot(int)
+    def setBatteryPreview(self, level):
+        self._battery_preview = None if level < 0 else min(100, level)
+        self._refresh_preview()
+
+    @Slot(bool)
+    def setAdvancedVisible(self, visible):
+        self._advanced_visible = visible
+        if visible and self._advanced_step:
+            self.setAdvancedStep(self._advanced_step)
+        else:
+            self.state.set_preview_kind(self.state.selected_kind)
+            self._refresh_preview()
+
+    @Slot(int)
+    def previewReaction(self, slot):
+        if 0 <= slot < codec.REACTION_SLOTS:
+            self._reaction_preview = slot
+            self._refresh_preview()
+
+    @Slot(str)
+    def setBatteryColor(self, value):
+        self._edit(lambda: self.state.set_charge_palette(value))
+
+    @Slot()
+    def resetBatteryPalette(self):
+        self._edit(self.state.set_charge_palette)
+
+    @Property(bool, notify=previewChanged)
+    def previewPlaying(self):
+        return self._preview_playing
+
+    @Property('QVariantList', notify=languageChanged)
+    def effects(self):
+        return self._loc([{'key': key, 'label': label} for key, label in model.EFFECTS])
+
+    @Property('QVariantList', notify=languageChanged)
+    def transitions(self):
+        return self._loc([{'key': key, 'label': label} for key, label in model.TRANSITIONS])
+
+    @Property('QVariantList', notify=languageChanged)
+    def chargeModes(self):
+        return self._loc([{'key': key, 'label': label} for key, label in model.CHARGE_MODES])
+
+    @Property('QVariantList', notify=languageChanged)
+    def chargeLayouts(self):
+        return self._loc([{'key': key, 'label': label} for key, label in model.CHARGE_LAYOUTS])
+
+    @Property('QVariantList', notify=languageChanged)
+    def ltcAxes(self):
+        return self._loc([{'key': key, 'label': label} for key, label in model.LTC_AXES])
+
+    @Property('QVariantList', notify=languageChanged)
+    def reactionKinds(self):
+        return self._loc([{'key': key, 'label': label} for key, label in model.REACTION_KINDS])
+
+    @Property('QVariantList', notify=languageChanged)
+    def steps(self):
+        return self._loc([{'key': key, 'label': label} for key, label in model.LTCF_STEPS])
+
+    @Property('QVariantList', constant=True)
+    def reactionButtons(self):
+        return [{'name': name, 'bit': bit} for name, bit in codec.REACTION_BUTTONS]
+
+    @Property(bool, notify=statusChanged)
+    def canApplySelected(self):
+        return not self._busy and self.state.can_apply_selected()
+
+    @Property(bool, notify=statusChanged)
+    def canApplyStandard(self):
+        return not self._busy and self.state.can_apply_for('standard')
+
+    @Property(bool, notify=statusChanged)
+    def canApplyLtc(self):
+        return not self._busy and self.state.can_apply_for('ltc')
+
+    @Property(bool, notify=statusChanged)
+    def canApplyLtrx(self):
+        return not self._busy and self.state.can_apply_for('ltrx')
+
+    @Property(bool, notify=statusChanged)
+    def canApplyAnimation(self):
+        return not self._busy and self.state.can_apply_for('animation')
+
+    @Property(bool, notify=statusChanged)
+    def canApply(self):
+        return self.canApplySelected
+
+    @Property(bool, notify=snapshotChanged)
+    def hasSnapshot(self):
+        return self.state.snapshot is not None
+
+    # -- experimental / page -------------------------------------------------
+    @staticmethod
+    def _default_prefs_path():
+        config = (os.environ.get('APPDATA') if os.name == 'nt'
+                  else os.environ.get('XDG_CONFIG_HOME'))
+        fallback = 'AppData/Roaming' if os.name == 'nt' else '.config'
+        return Path(config or Path.home() / fallback) / 'vader5-control' / 'preferences.json'
+
+    @Property(bool, notify=experimentalChanged)
+    def experimental(self):
+        return self._experimental
+
+    @Property(str, notify=languageChanged)
+    def language(self):
+        return self._language
+
+    def _save_prefs(self):
+        try:
+            self._prefs_path.parent.mkdir(parents=True, exist_ok=True)
+            temp = self._prefs_path.with_name(self._prefs_path.name + '.tmp')
+            temp.write_text(json.dumps(self._prefs, ensure_ascii=False, indent=2),
+                            encoding='utf-8')
+            temp.replace(self._prefs_path)
+        except OSError:
+            pass
+
+    def _loc(self, value):
+        if self._language != 'en':
+            return value
+        if isinstance(value, str):
+            return _translate(value, 'en')
+        if isinstance(value, dict):
+            return {key: self._loc(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [self._loc(item) for item in value]
+        if isinstance(value, tuple):
+            return tuple(self._loc(item) for item in value)
+        return value
+
+    @Slot(str)
+    def setLanguage(self, language):
+        value = 'en' if language == 'en' else 'ru'
+        if value == self._language and self._prefs.get('lang') == value:
+            return
+        self._language = value
+        self._prefs['lang'] = value
+        self._save_prefs()
+        self.languageChanged.emit()
+        # Re-read translated labels/maps in QML after switching language.
+        for signal in (self.statusChanged, self.snapshotChanged, self.draftChanged,
+                       self.presetChanged, self.tilesChanged, self.advancedChanged,
+                       self.inputChanged, self.hardwareChanged, self.motorChanged,
+                       self.testerChanged, self.experimentalChanged):
+            signal.emit()
+
+    @Slot(bool)
+    def setExperimental(self, enabled):
+        value = enabled is True
+        if value == self._experimental and self._prefs.get('experimental') is value:
+            return
+        self._experimental = value
+        self._prefs['experimental'] = value
+        self._save_prefs()
+        self.experimentalChanged.emit()
+        self.statusChanged.emit()
+
+    # -- SDL tester -----------------------------------------------------------
+    @Property(bool, notify=testerChanged)
+    def testerRunning(self):
+        return self._tester_active
+
+    @Property(bool, notify=testerChanged)
+    def testerConnecting(self):
+        return self._tester_connecting
+
+    @Property('QVariantList', notify=testerChanged)
+    def testerButtons(self):
+        return list(self._tester_buttons)
+
+    @Property('QVariantList', notify=testerChanged)
+    def testerAxes(self):
+        return list(self._tester_axes)
+
+    @Property('QVariantList', notify=testerChanged)
+    def testerTriggers(self):
+        axes = self._tester_axes
+        lt = max(0.0, float(axes[4])) * 100.0 if len(axes) > 4 else 0.0
+        rt = max(0.0, float(axes[5])) * 100.0 if len(axes) > 5 else 0.0
+        return [round(lt, 1), round(rt, 1)]
+
+    @Property('QVariantList', notify=testerChanged)
+    def testerGyro(self):
+        return list(self._tester_gyro)
+
+    @Property('QVariantList', notify=testerChanged)
+    def testerAccel(self):
+        return list(self._tester_accel)
+
+    @Property(bool, notify=testerChanged)
+    def testerHasGyro(self):
+        return len(self._tester_gyro) == 3
+
+    @Property(bool, notify=testerChanged)
+    def testerHasAccel(self):
+        return len(self._tester_accel) == 3
+
+    @Property(str, notify=testerChanged)
+    def testerBattery(self):
+        return '' if self._tester_battery is None else str(self._tester_battery) + '%'
+
+    @Property(str, notify=testerChanged)
+    def testerFirmware(self):
+        return self._tester_firmware
+
+    @Property(str, notify=testerChanged)
+    def testerLast(self):
+        return self._loc(self._tester_last)
+
+    @Property(str, notify=testerChanged)
+    def testerAxisSummary(self):
+        return self._loc(self._tester_axis_summary)
+
+    @Property(str, notify=testerChanged)
+    def testerError(self):
+        return self._loc(self._tester_error)
+
+    @Slot()
+    def toggleTester(self):
+        if self._tester_active or getattr(self.reader, 'pad', None) is not None or getattr(self.reader, 'waiting', False):
+            self.stopTester()
+        else:
+            self.startTester()
+
+    @Slot()
+    def startTester(self):
+        if self._busy:
+            return
+        self._stop_tester()
+        self._tester_error = ''
+        self._tester_last = 'Подключение…'
+        self._tester_connecting = True
+        self._tester_active = True
+        self._status = 'Подключение…'
+        self.testerChanged.emit()
+        self.statusChanged.emit()
+        try:
+            self.reader.start(wait=False)
+        except Exception as error:
+            text = model.describe_error(error)
+            self._stop_tester()
+            self._tester_error = text
+            self._set_status(text, text)
+            return
+        self._tester_timer.start()
+
+    @Slot()
+    def stopTester(self):
+        self._stop_tester()
+        self.statusChanged.emit()
+
+    def _stop_tester(self):
+        was_active = self._tester_active or self._tester_connecting
+        if getattr(self, '_tester_timer', None) is not None:
+            self._tester_timer.stop()
+        should_close = (was_active or
+                        getattr(self.reader, 'pad', None) is not None or
+                        getattr(self.reader, 'waiting', False))
+        if should_close and getattr(self, 'reader', None) is not None:
+            try:
+                self.reader.close()
+            except Exception:
+                pass
+        self._tester_active = False
+        self._tester_connecting = False
+        self._tester_buttons = []
+        self._tester_axes = [0.0] * 6
+        self._tester_gyro = []
+        self._tester_accel = []
+        self._tester_battery = None
+        self._tester_firmware = ''
+        self._tester_last = '—'
+        self._tester_axis_summary = 'LS —   RS —   LT —   RT —'
+        if was_active:
+            self.testerChanged.emit()
+
+    @Slot()
+    def reconnectTester(self):
+        if self._busy:
+            return
+        self.stopTester()
+        self.startTester()
+
+    @Property(str, notify=statusChanged)
+    def linuxMode(self):
+        return self._linux_mode
+
+    @Slot()
+    def refreshLinuxMode(self):
+        if not sys.platform.startswith("linux") or self._busy:
+            return
+        try:
+            self._linux_mode = input_service.backend.mode() or 'off'
+        except (OSError, subprocess.SubprocessError):
+            self._linux_mode = 'unknown'
+        self.statusChanged.emit()
+
+    @Slot(str)
+    def launchLinuxMode(self, mode):
+        if not sys.platform.startswith("linux") or self._busy or mode not in ('native', 'padctl'):
+            return
+        from .firmware import find_linux_terminal
+        try:
+            if input_service.backend.steam_running():
+                raise RuntimeError('Перед переключением закройте Steam.')
+            cli = Path.home() / '.local/bin/vader5'
+            if not cli.is_file() or not os.access(cli, os.X_OK):
+                raise RuntimeError('Установите Linux-драйвер через install.sh.')
+            if mode == 'padctl' and not shutil.which('padctl'):
+                raise RuntimeError('Padctl не установлен.')
+            unit = 'padctl' if mode == 'padctl' else 'vader5-rumble'
+            check = input_service.backend.run(
+                ['systemctl', '--user', 'show', '-p', 'LoadState', '--value', unit])
+            if check.returncode or check.stdout.strip() != 'loaded':
+                raise RuntimeError(f'Недоступна служба {unit}. Проверьте установку.')
+
+            terminal = (['ghostty', '--wait-after-command=true', '-e']
+                        if shutil.which('ghostty') else find_linux_terminal())
+            if not terminal:
+                raise RuntimeError('Не найден терминал. Введите vader5 ' + mode)
+            self._stop_tester()
+            subprocess.Popen([*terminal, str(cli), mode], start_new_session=True)
+            self._linux_mode = ''
+            self._set_status('После переключения переподключите геймпад и проверьте режим.')
+        except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+            self._set_status(str(error), str(error))
+
+    @Slot(int)
+    def setPage(self, page):
+        page = int(page)
+        self._page = page
+        if self._tester_active and page != self.TESTER_PAGE:
+            self._stop_tester()
+            self.statusChanged.emit()
+
+    @Slot()
+    def pollTester(self):
+        if not self._tester_active:
+            return
+        try:
+            sample = self.reader.poll()
+        except Exception as error:
+            text = model.describe_error(error)
+            self._stop_tester()
+            self._tester_error = text
+            self._set_status(text, text)
+            return
+        if sample:
+            self._tester_connecting = False
+            buttons = sorted(str(name) for name in sample.get('pressed', ()))
+            self._tester_buttons = buttons
+            raw_axes = list(sample.get('axes', [0.0] * 6))
+            if len(raw_axes) < 6:
+                raw_axes.extend([0.0] * (6 - len(raw_axes)))
+            self._tester_axes = [float(v) for v in raw_axes[:6]]
+            motion = sample.get('motion') or {}
+            gyro = motion.get('gyro')
+            accel = motion.get('accel')
+            self._tester_gyro = [float(v) for v in gyro] if gyro is not None else []
+            self._tester_accel = [float(v) for v in accel] if accel is not None else []
+            battery = sample.get('battery')
+            self._tester_battery = battery
+            self._tester_firmware = sample.get('firmware') or ''
+            axes = self._tester_axes
+            self._tester_axis_summary = (
+                'LS %.2f, %.2f   RS %.2f, %.2f   LT %.0f%%   RT %.0f%%'
+                % (axes[0], axes[1], axes[2], axes[3],
+                   max(0.0, axes[4]) * 100, max(0.0, axes[5]) * 100))
+            if buttons:
+                self._tester_last = 'Нажато: ' + ', '.join(name.upper() for name in buttons)
+            else:
+                self._tester_last = 'Подключён'
+            self._tester_error = ''
+            self.testerChanged.emit()
+        elif (getattr(self.reader, 'pad', None) is None and
+              not getattr(self.reader, 'waiting', False)):
+            self._stop_tester()
+            self._set_status('Тестер остановлен: геймпад не подключён.')
+
+    @Slot()
+    def startInputReader(self):
+        self.startTester()
+
+    @Slot()
+    def stopInputReader(self):
+        self.stopTester()
+
+    @Slot()
+    def toggleReader(self):
+        self.toggleTester()
+
+    @Slot()
+    def reconnectInput(self):
+        self.reconnectTester()
+
+    @Slot()
+    def shutdown(self):
+        self._stop_tester()
+
+    # -- input / hardware / motor settings properties ------------------------
+    @Property('QVariantMap', notify=inputChanged)
+    def sticksDraft(self):
+        if self._sticks_draft is None:
+            return {'ready': False}
+        return {
+            'ready': True,
+            'left': self._copy_stick(self._sticks_draft[0]),
+            'right': self._copy_stick(self._sticks_draft[1]),
+        }
+
+    @staticmethod
+    def _copy_stick(value):
+        return {'center': int(value.get('center', 0)),
+                'end': int(value.get('end', 0)),
+                'shape': int(value.get('shape', 0)),
+                'edge': int(value.get('edge', 0)),
+                'points': [int(v) for v in value.get('points', ())],
+                'type': int(value.get('type', 0))}
+
+    @Property('QVariantMap', notify=inputChanged)
+    def triggersDraft(self):
+        if self._trigger_draft is None:
+            return {'ready': False}
+        return {
+            'ready': True,
+            'left': {'kind': self._trigger_draft[0].get('kind', 0),
+                     'fields': list(self._trigger_draft[0].get('fields', []))},
+            'right': {'kind': self._trigger_draft[1].get('kind', 0),
+                      'fields': list(self._trigger_draft[1].get('fields', []))},
+        }
+
+    @Property('QVariantMap', notify=inputChanged)
+    def triggerDraft(self):
+        return self.triggersDraft
+
+    @Property(bool, notify=inputChanged)
+    def sticksReady(self):
+        return self._input_profiles.get('sticks') is not None
+
+    @Property(bool, notify=inputChanged)
+    def triggersReady(self):
+        return self._input_profiles.get('trigger_curves') is not None
+
+    @Property(bool, notify=inputChanged)
+    def sticksEditable(self):
+        return bool(input_service.backend.WINDOWS)
+
+    @Property(bool, notify=inputChanged)
+    def triggersEditable(self):
+        return True
+
+    @Property(str, notify=inputChanged)
+    def sticksStatus(self):
+        return self._loc(self._sticks_status)
+
+    @Property(str, notify=inputChanged)
+    def triggersStatus(self):
+        return self._loc(self._triggers_status)
+
+    @Property('QVariantList', notify=hardwareChanged)
+    def hardwareFlags(self):
+        state = self._hardware_state
+        labels = {
+            'quick_switch': 'Быстрое переключение профилей Fn + ABXY',
+            'mapping': 'Переназначения в прошивке',
+            'debounce': 'Подавление мелкого дрожания стиков',
+            'auto_center': 'Автокалибровка центра стиков',
+            'rebound': 'Подавление отскока стиков',
+        }
+        rows = []
+        for key in input_service.hardware_settings.FLAGS:
+            supported = bool(state is not None and state.supported(key))
+            checked = bool(self._hardware_flags.get(
+                key, state.enabled(key) if state is not None else False))
+            rows.append({'key': key, 'label': labels.get(key, key),
+                         'supported': supported, 'checked': checked})
+        return self._loc(rows)
+
+    @Property(bool, notify=hardwareChanged)
+    def hardwareAvailable(self):
+        return self._hardware_state is not None
+
+    @Property(int, notify=hardwareChanged)
+    def hardwareSleep(self):
+        return self._hardware_sleep
+
+    @Property(bool, notify=hardwareChanged)
+    def hardwareSleepEdit(self):
+        return self._hardware_sleep_edit
+
+    @Property(str, notify=hardwareChanged)
+    def hardwareStatus(self):
+        return self._loc(self._hardware_status)
+
+    @Property(str, notify=hardwareChanged)
+    def hardwareSleepNote(self):
+        if self._hardware_state is not None and self._hardware_state.sleep == 0:
+            return self._loc('Геймпад вернул 0: этот ответ не различает выключенный сон и '
+                             'заводской таймер. Для явной настройки включите изменение таймера.')
+        return self._loc('Таймер для обычного подключения. При потере связи прошивка может '
+                         'использовать отдельный таймер выключения.')
+
+    @Property(bool, notify=motorChanged)
+    def motorReady(self):
+        return self._motor_config is not None
+
+    @Property(int, notify=motorChanged)
+    def motorProfile(self):
+        return 0 if self._motor_config is None else self._motor_config.profile % 4 + 1
+
+    @Property('QVariantList', notify=motorChanged)
+    def motorGains(self):
+        return [int(v) for v in self._motor_gains]
+
+    @Property('QVariantList', notify=motorChanged)
+    def motorEnabled(self):
+        return [bool(v) for v in self._motor_enabled]
+
+    @Property('QVariantList', notify=motorChanged)
+    def motorTriggers(self):
+        return [{'source': int(t.get('source', -1)),
+                 'fields': [int(v) for v in t.get('fields', [])],
+                 'min': int(t.get('fields', [0])[0]) if t.get('fields') else 0,
+                 'max': int(t.get('fields', [0, 255])[1]) if len(t.get('fields', [])) > 1 else 0,
+                 'filter': int(t.get('fields', [0, 0, 1])[2]) if len(t.get('fields', [])) > 2 else 0,
+                 'press': int(t.get('fields', [0, 0, 0, 1])[3]) if len(t.get('fields', [])) > 3 else 0}
+                for t in self._motor_triggers]
+
+    @Property('QVariantList', notify=languageChanged)
+    def motorSources(self):
+        return self._loc(['Канал триггера', 'Основные моторы: левый первым',
+                          'Основные моторы: правый первым', 'Выключен'])
+
+    @Property(str, notify=motorChanged)
+    def motorStatus(self):
+        return self._loc(self._motor_status)
+
+    @Property('QVariantList', notify=motorChanged)
+    def rumbleLevels(self):
+        return [int(v) for v in self._rumble_levels]
+
+    @Property('QVariantMap', notify=inputChanged)
+    def inputState(self):
+        return {'sticksReady': self.sticksReady,
+                'triggersReady': self.triggersReady,
+                'sticksEditable': self.sticksEditable,
+                'triggersEditable': self.triggersEditable,
+                'sticksStatus': self._sticks_status,
+                'triggersStatus': self._triggers_status}
+
+    @Property('QVariantMap', notify=hardwareChanged)
+    def hardwareState(self):
+        return {'ready': self.hardwareAvailable,
+                'sleep': self._hardware_sleep,
+                'sleepEdit': self._hardware_sleep_edit,
+                'flags': {row['key']: row['checked'] for row in self.hardwareFlags}}
+
+    @Property('QVariantMap', notify=motorChanged)
+    def motorDraft(self):
+        return {'ready': self.motorReady, 'profile': self.motorProfile,
+                'gains': self.motorGains, 'enabled': self.motorEnabled,
+                'triggers': self.motorTriggers}
+
+    # -- status helpers ---------------------------------------------------
+    def _set_status(self, message, error=''):
+        self._status = message
+        self._error = error
+        self.statusChanged.emit()
+
+    def _guard(self, action, success_message=None):
+        try:
+            result = action()
+        except Exception as error:
+            text = model.describe_error(error)
+            self._set_status(f'Ошибка: {text}', text)
+            return None
+        self._error = ''
+        if success_message is not None:
+            self._status = success_message
+        self.statusChanged.emit()
+        return result
+
+    def _after_draft_change(self, *, tiles=False, preset=False):
+        self.draftChanged.emit()
+        self.snapshotChanged.emit()
+        self.statusChanged.emit()
+        if tiles:
+            self.tilesChanged.emit()
+        if preset:
+            self.presetChanged.emit()
+        self._refresh_preview()
+
+    def _edit(self, action):
+        if self._busy:
+            return False
+        self._guard(action)
+        if self._error:
+            return False
+        if self._advanced_visible and self._advanced_step == 4 and self.state.preview_kind == 'ltc':
+            self.state.preview_kind = 'ltrx'
+        self._after_draft_change()
+        return True
+
+    def _refresh_preview(self):
+        state = self.state
+        if self._preview_playing:
+            if state.preview_kind == 'standard':
+                speed = max(0.1, state.draft.period / 10.0)
+            elif state.preview_kind == 'animation':
+                speed = max(0.4, state.animation_draft.interval / 5.0)
+            elif state.preview_kind == 'ltc':
+                speed = max(0.8, state.ltc_draft.refresh_ms / 25.0)
+            else:
+                speed = 1.8
+            cycle = ((time.monotonic() - self._preview_start) / speed) % 1.0
+        else:
+            if state.preview_kind == 'standard' and state.draft.effect == 'frames':
+                cycle = 0.0
+            else:
+                cycle = 0.35
+        self._preview_colors = model.preview_for(
+            state, self._preview_playing, cycle, battery=self.batteryPreview / 100,
+            slot=self._reaction_preview if self._advanced_visible and self._advanced_step == 4 else None)
+        self.previewChanged.emit()
+
+    def _on_preview_tick(self):
+        if not self._preview_playing:
+            self._preview_timer.stop()
+            return
+        self._refresh_preview()
+
+    # -- overview / read actions -----------------------------------------
+    @Slot(bool)
+    def setProbeCustom(self, enabled):
+        if self._busy:
+            return
+        self._probe_custom = bool(enabled)
+        self.statusChanged.emit()
+
+    @Slot()
+    def readDevice(self):
+        self._stop_tester()
+        if self._busy:
+            return
+        self._busy = True
+        self._reading = True
+        self._error = ''
+        self._status = 'Чтение с устройства (только явная команда, асинхронно)…'
+        self._preview_playing = False
+        self._preview_timer.stop()
+        self.statusChanged.emit()
+        self.previewChanged.emit()
+        probe = self._probe_custom
+
+        def work():
+            try:
+                snapshot = service.read_device_snapshot(probe_custom=probe)
+                payload = {'ok': True, 'snapshot': snapshot}
+            except Exception as error:
+                payload = {'ok': False, 'error': model.describe_error(error)}
+            self._readResult.emit(payload)
+
+        threading.Thread(target=work, name='vader5-read', daemon=True).start()
+
+    @Slot(object)
+    def _on_read_finished(self, payload):
+        self._busy = False
+        self._reading = False
+        if not payload.get('ok'):
+            self._set_status(f'Не удалось считать устройство: {payload.get("error", "")}',
+                             payload.get('error', ''))
+            return
+        self._battery_preview = None
+        fresh = self.state.apply_snapshot(payload['snapshot'])
+        if fresh:
+            self._advanced_step = {'standard': 0, 'ltc': 1, 'animation': 5}[self.state.selected_kind]
+            self.advancedChanged.emit()
+        if fresh:
+            self._status = ('Снимок устройства обновлён; черновики созданы из снимка, '
+                            'исходный пресет 1 сохранён для отката.')
+        else:
+            self._status = ('Снимок устройства обновлён. Черновик и пресет 1 сохранены: '
+                            'перечитывание не затирает черновики.')
+        self._error = ''
+        self.statusChanged.emit()
+        self.snapshotChanged.emit()
+        self.draftChanged.emit()
+        self.tilesChanged.emit()
+        self._refresh_preview()
+
+    @Slot()
+    def takeSnapshotIntoDraft(self):
+        if self._busy:
+            return
+        self._guard(self.state.take_snapshot_into_draft,
+                    'Стандартный черновик заменён данными снимка устройства.')
+        if self._error:
+            return
+        self._after_draft_change(tiles=True)
+
+    @Slot(str)
+    def takeSnapshotIntoAdvanced(self, kind):
+        if self._busy:
+            return
+        actions = {
+            'ltc': (self.state.take_snapshot_into_ltc, 'Черновик LTCF заменён данными снимка.'),
+            'ltrx': (self.state.take_snapshot_into_ltrx, 'Черновик LTRX заменён данными снимка.'),
+            'animation': (self.state.take_snapshot_into_animation, 'Черновик LANT заменён данными снимка.'),
+        }
+        item = actions.get(kind)
+        if item is None:
+            return
+        self._guard(item[0], item[1])
+        if self._error:
+            return
+        self._after_draft_change(tiles=True)
+
+    @Slot()
+    def restoreOriginalPreset1(self):
+        if self._busy:
+            return
+        self._guard(self.state.restore_original_preset1,
+                    'В черновик возвращён исходный снимок профиля 1 (пресет 1).')
+        if self._error:
+            return
+        self._after_draft_change(tiles=True)
+
+    # -- Presets page -----------------------------------------------------
+    @Slot(str)
+    def selectMode(self, mode_id):
+        if self._busy:
+            return
+        self._guard(lambda: self.state.select_mode(mode_id))
+        if self._error:
+            return
+        self._advanced_step = {'standard': 0, 'ltc': 1, 'ltrx': 4, 'animation': 5}[self.state.selected_kind]
+        self.advancedChanged.emit()
+        self._status = 'Режим выбран в черновик. Применение — только по кнопке.'
+        self._error = ''
+        self._after_draft_change(tiles=True, preset=True)
+
+    @Slot(str)
+    def setQuickColor(self, value):
+        self._edit(lambda: self.state.set_quick_color(value))
+
+    @Slot(float)
+    def setQuickBrightness(self, value):
+        self._edit(lambda: self.state.set_quick_brightness(value))
+
+    @Slot(float)
+    def setQuickSpeed(self, value):
+        self._edit(lambda: self.state.set_quick_speed(value))
+
+    @Slot()
+    def prepareAdvancedForSelection(self):
+        if self._busy:
+            return
+        result = self._guard(self.state.prepare_advanced_for_selection)
+        if self._error or result is None:
+            return
+        self._advanced_step = int(result)
+        self.advancedChanged.emit()
+        self._after_draft_change()
+
+    @Slot(int)
+    def setAdvancedStep(self, step):
+        step = max(0, min(5, int(step)))
+        self._advanced_step = step
+        mapping = {1: 'ltc', 2: 'ltc', 3: 'ltc', 4: 'ltrx', 5: 'animation'}
+        if step in mapping:
+            self.state.set_preview_kind(mapping[step])
+        self.advancedChanged.emit()
+        self._after_draft_change()
+
+    @Slot(str, result=bool)
+    def hasLightingPreset(self, name):
+        try:
+            key = model.advanced_store.preset_key(name)
+            return (self._library_dir / (key + '.json')).exists()
+        except ValueError:
+            return False
+
+    @Slot(str, bool, result=bool)
+    def saveLightingPreset(self, name, overwrite):
+        if self._busy:
+            return False
+        kind = self.state.preview_kind if self._advanced_visible else self.state.selected_kind
+        self._guard(lambda: self.state.save_named(self._library_dir, name, kind, overwrite))
+        if self._error:
+            return False
+        self._status = 'Пресет сохранён на компьютере. Геймпад не изменён.'
+        self._after_draft_change(tiles=True, preset=True)
+        return True
+
+    # -- local preset files ----------------------------------------------
+    @Slot(str)
+    def loadPresetFile(self, path):
+        if self._busy:
+            return
+        try:
+            catalog = self.state.load_preset_file(path)
+        except Exception as error:
+            text = model.describe_error(error)
+            self._set_status(f'Ошибка файла пресетов: {text}', text)
+            return
+        self._error = ''
+        count = len(catalog.presets)
+        if count:
+            self._status = f'Загружен локальный файл пресетов: доступно {count}.'
+            if catalog.warnings:
+                self._status += f' Пропущено записей: {len(catalog.warnings)}.'
+        else:
+            self._status = 'В файле нет корректных пресетов.'
+        self.statusChanged.emit()
+        self.presetChanged.emit()
+        self.tilesChanged.emit()
+
+    @Slot()
+    def loadSelectedPreset(self):
+        if self._busy:
+            return
+        self._guard(lambda: self.state.load_preset(),
+                    'Пресет загружен в черновик. Снимок устройства не изменён.')
+        if self._error:
+            return
+        self._after_draft_change(tiles=True, preset=True)
+
+    @Slot(str)
+    def selectPreset(self, name):
+        if self._busy:
+            return
+        if self.state.preset_file is None:
+            return
+        if name in self.state.preset_file.presets:
+            self.state.selected_preset = name
+            self.presetChanged.emit()
+
+    @Slot(str, str)
+    def savePresetFile(self, path, name):
+        if self._busy:
+            return
+        try:
+            self.state.save_current_preset(path, name)
+        except Exception as error:
+            text = model.describe_error(error)
+            self._set_status(f'Не удалось сохранить пресет: {text}', text)
+            return
+        self._set_status(f'Черновик сохранён в локальный файл пресетов: {path}')
+        self.presetChanged.emit()
+        self.tilesChanged.emit()
+
+    @Slot(str)
+    def saveAdvancedFile(self, path):
+        if self._busy:
+            return
+        try:
+            saved = self.state.save_advanced_file(path)
+        except Exception as error:
+            text = model.describe_error(error)
+            self._set_status(f'Не удалось сохранить расширенный черновик: {text}', text)
+            return
+        self._set_status(f'Расширенный черновик сохранён локально: {saved}')
+        self.draftChanged.emit()
+        self.statusChanged.emit()
+
+    @Slot(str)
+    def loadAdvancedFile(self, path):
+        if self._busy:
+            return
+        try:
+            self.state.load_advanced_file(path)
+        except Exception as error:
+            text = model.describe_error(error)
+            self._set_status(f'Не удалось загрузить расширенный черновик: {text}', text)
+            return
+        self._error = ''
+        if self.state.selected_kind not in ('standard', 'ltc', 'ltrx', 'animation'):
+            self.state.preview_kind = 'standard'
+        self._status = 'Локальный расширенный черновик загружен; снимок устройства не изменён.'
+        self._after_draft_change(tiles=True)
+
+    @Slot(str, result=str)
+    def localPath(self, path):
+        if isinstance(path, str) and path.startswith('file:'):
+            local = QUrl(path).toLocalFile()
+            if local:
+                return local
+        return path
+
+    # -- standard draft editing ------------------------------------------
+    @Slot(str)
+    def setEffect(self, effect):
+        self._edit(lambda: self.state.set_effect(effect))
+
+    @Slot(float)
+    def setBrightness(self, value):
+        self._edit(lambda: self.state.set_brightness(value))
+
+    @Slot(float)
+    def setPeriod(self, value):
+        self._edit(lambda: self.state.set_period(value))
+
+    @Slot(str)
+    def setTransition(self, transition):
+        self._edit(lambda: self.state.set_transition(transition))
+
+    @Slot(int, str)
+    def setColor(self, index, value):
+        self._edit(lambda: self.state.set_color(index, value))
+
+    @Slot()
+    def addColor(self):
+        self._edit(self.state.add_color)
+
+    @Slot()
+    def removeColor(self):
+        self._edit(self.state.remove_color)
+
+    @Slot(int)
+    def rotateColors(self, step):
+        self._edit(lambda: self.state.rotate_colors(step))
+
+    @Slot(int)
+    def setFrameIndex(self, index):
+        self._edit(lambda: self.state.set_frame_index(index))
+
+    @Slot(int, int, str)
+    def setFrameColor(self, frame, channel, value):
+        self._edit(lambda: self.state.set_frame_color(frame, channel, value))
+
+    @Slot(str)
+    def fillFrame(self, value):
+        self._edit(lambda: self.state.fill_frame(value))
+
+    @Slot()
+    def addFrameCopy(self):
+        self._edit(self.state.add_frame_copy)
+
+    @Slot()
+    def deleteFrame(self):
+        self._edit(self.state.delete_frame)
+
+    @Slot(int)
+    def moveFrame(self, step):
+        self._edit(lambda: self.state.move_frame(step))
+
+    # -- LTCF advanced editing -------------------------------------------
+    @Slot(int, str)
+    def setLtcBackground(self, index, value):
+        self._edit(lambda: self.state.set_ltc_background(index, value))
+
+    @Slot(str)
+    def setLtcDotColor(self, value):
+        self._edit(lambda: self.state.set_ltc_dot_color(value))
+
+    @Slot(int)
+    def setLtcDotBrightness(self, value):
+        self._edit(lambda: self.state.set_ltc_dot_brightness(value))
+
+    @Slot(int, int)
+    def setLtcMask(self, index, value):
+        self._edit(lambda: self.state.set_ltc_mask(index, value))
+
+    @Slot(str, int)
+    def setLtcScalar(self, key, value):
+        self._edit(lambda: self.state.set_ltc_scalar(key, value))
+
+    @Slot(str, int)
+    def setLtcCharge(self, key, value):
+        self._edit(lambda: self.state.set_ltc_charge(key, value))
+
+    @Slot(int, int)
+    def setLtcBandMv(self, index, value):
+        self._edit(lambda: self.state.set_ltc_band_mv(index, value))
+
+    @Slot(int, str)
+    def setLtcBandColor(self, index, value):
+        self._edit(lambda: self.state.set_ltc_band_color(index, value))
+
+    @Slot(bool)
+    def setLtcChargeHasBackground(self, enabled):
+        self._edit(lambda: self.state.set_ltc_charge_has_background(enabled))
+
+    @Slot(int, str)
+    def setLtcChargeBackground(self, index, value):
+        self._edit(lambda: self.state.set_ltc_charge_background(index, value))
+
+    @Slot()
+    def ltcStaticOnly(self):
+        self._edit(self.state.ltc_static_only)
+
+    @Slot()
+    def resetLtc(self):
+        self._edit(self.state.reset_ltc)
+
+    @Slot(str)
+    def applyLtcMiniPreset(self, name):
+        self._edit(lambda: self.state.apply_ltc_mini_preset(name))
+
+    # -- LTRX advanced editing -------------------------------------------
+    @Slot(int, int)
+    def setReactionKind(self, slot, kind):
+        self._edit(lambda: self.state.set_reaction_kind(slot, kind))
+
+    @Slot(int, int)
+    def toggleReactionButton(self, slot, bit):
+        self._edit(lambda: self.state.toggle_reaction_button(slot, bit))
+
+    @Slot(int, str)
+    def setReactionColor(self, slot, value):
+        self._edit(lambda: self.state.set_reaction_color(slot, value))
+
+    @Slot(int, int)
+    def setReactionBrightness(self, slot, value):
+        self._edit(lambda: self.state.set_reaction_brightness(slot, value))
+
+    @Slot(int, int)
+    def setReactionDuration(self, slot, value):
+        self._edit(lambda: self.state.set_reaction_duration(slot, value))
+
+    @Slot(int)
+    def clearReactionSlot(self, slot):
+        self._edit(lambda: self.state.clear_reaction_slot(slot))
+
+    @Slot(int)
+    def reactionExample(self, slot):
+        self._edit(lambda: self.state.reaction_example(slot))
+
+    @Slot()
+    def resetLtrx(self):
+        self._edit(self.state.reset_ltrx)
+
+    # -- LANT advanced editing -------------------------------------------
+    @Slot(int, int)
+    def selectAnimationCell(self, frame, led):
+        if self._busy:
+            return
+        self.state.select_animation_cell(frame, led)
+        self._after_draft_change()
+
+    @Slot(int, int, str)
+    def setAnimationColor(self, frame, led, value):
+        self._edit(lambda: self.state.set_animation_color(frame, led, value))
+
+    @Slot(int)
+    def setAnimationInterval(self, value):
+        self._edit(lambda: self.state.set_animation_interval(value))
+
+    @Slot(int, int)
+    def setAnimationMask(self, index, value):
+        self._edit(lambda: self.state.set_animation_mask(index, value))
+
+    @Slot()
+    def addAnimationFrame(self):
+        self._edit(self.state.add_animation_frame)
+
+    @Slot()
+    def deleteAnimationFrame(self):
+        self._edit(self.state.delete_animation_frame)
+
+    @Slot(str)
+    def fillAnimationFrame(self, value):
+        self._edit(lambda: self.state.fill_animation_frame(value))
+
+    @Slot()
+    def resetAnimation(self):
+        self._edit(self.state.reset_animation)
+
+    # -- preview ----------------------------------------------------------
+    @Slot()
+    def togglePreview(self):
+        self._preview_playing = not self._preview_playing
+        if self._preview_playing:
+            self._preview_start = time.monotonic()
+            self._preview_timer.start()
+        else:
+            self._preview_timer.stop()
+        self._refresh_preview()
+        self.statusChanged.emit()
+
+    # -- apply ------------------------------------------------------------
+    @Slot(str)
+    def applyKind(self, kind):
+        self._stop_tester()
+        if self._busy:
+            return
+        paired = kind == 'selected' and self.state.paired_preset()
+        if kind == 'selected':
+            kind = self.state.selected_kind
+        if kind not in ('standard', 'ltc', 'ltrx', 'animation'):
+            return
+        try:
+            target = self.state.paired_targets() if paired else self.state.build_target_for(kind)
+        except Exception as error:
+            text = model.describe_error(error)
+            self._set_status(f'Применение недоступно: {text}', text)
+            return
+        snapshot = self.state.snapshot
+        self._draft_before_apply = {
+            'standard': self.state.draft,
+            'ltc': self.state.ltc_draft,
+            'ltrx': self.state.ltrx_draft,
+            'animation': self.state.animation_draft,
+        }
+        self._apply_kind = kind
+        self._busy = True
+        labels = {'standard': 'штатная LGHT v2', 'ltc': 'LTCF (kind 8)',
+                  'ltrx': 'LTRX (kind 9)', 'animation': 'LANT (kind 10)'}
+        self._status = f'Запись {labels[kind]} и проверка обратным чтением…'
+        self._error = ''
+        self._preview_playing = False
+        self._preview_timer.stop()
+        self.previewChanged.emit()
+        self.statusChanged.emit()
+
+        def work():
+            try:
+                result = service.apply_preset(snapshot, target) if paired else service.apply_target(snapshot, target)
+                payload = {'ok': True, 'result': result}
+            except Exception as error:
+                message = model.describe_error(error)
+                if paired:
+                    message += ' Перед повторной записью считайте настройки заново.'
+                payload = {'ok': False, 'error': message}
+            self._applyResult.emit(payload)
+
+        threading.Thread(target=work, name='vader5-apply', daemon=True).start()
+
+    @Slot()
+    def applyDraft(self):
+        self.applyKind('selected')
+
+    @Slot(object)
+    def _on_apply_finished(self, payload):
+        self._busy = False
+        kind = self._apply_kind
+        if not payload.get('ok'):
+            self._set_status(f'Не удалось применить: {payload.get("error", "")}',
+                             payload.get('error', ''))
+            return
+        results = payload['result']
+        paired = isinstance(results, tuple)
+        for result in results if paired else (results,):
+            snapshot = self.state.snapshot
+            if snapshot is not None:
+                updated = snapshot
+                if isinstance(result, lighting.DynamicLightingRecord):
+                    caps = snapshot.capabilities
+                    if caps is not None:
+                        caps = replace(
+                            caps, lighting=lighting.DynamicLightingCapability(True, '', result))
+                    probes = dict(snapshot.probes)
+                    probes[8] = model.DigestProbe(
+                        8, status=0, slot=result.profile, total=len(result.raw),
+                        crc=zlib.crc32(result.raw) & 0xffffffff)
+                    updated = replace(snapshot, capabilities=caps, probes=probes)
+                elif isinstance(result, lighting.DynamicReactionsRecord):
+                    caps = snapshot.capabilities
+                    if caps is not None:
+                        caps = replace(
+                            caps, reactions=lighting.DynamicReactionsCapability(True, '', result))
+                    probes = dict(snapshot.probes)
+                    probes[9] = model.DigestProbe(
+                        9, status=0, slot=result.profile, total=len(result.raw),
+                        crc=zlib.crc32(result.raw) & 0xffffffff)
+                    updated = replace(snapshot, capabilities=caps, probes=probes)
+                elif isinstance(result, lighting.CustomAnimationRecord):
+                    caps = snapshot.capabilities
+                    if caps is not None:
+                        caps = replace(
+                            caps, animation=lighting.CustomAnimationCapability(True, '', result))
+                    probes = dict(snapshot.probes)
+                    probes[10] = model.DigestProbe(
+                        10, status=0, slot=result.profile, total=len(result.raw),
+                        crc=zlib.crc32(result.raw) & 0xffffffff)
+                    updated = replace(snapshot, capabilities=caps, probes=probes)
+                elif isinstance(result, (lighting.Gpa6Config, lighting.Config)):
+                    probes = dict(snapshot.probes)
+                    probes[4] = model.DigestProbe(
+                        4, status=0, slot=result.profile, total=len(result.raw),
+                        crc=zlib.crc32(result.raw) & 0xffffffff)
+                    updated = replace(snapshot, config=result, probes=probes)
+                self.state.snapshot = updated
+        before = self._draft_before_apply or {}
+        if kind == 'standard' and self.state.draft == before.get('standard'):
+            self.state.draft_dirty = False
+        if (paired or kind == 'ltc') and self.state.ltc_draft == before.get('ltc'):
+            self.state.ltc_dirty = False
+        if (paired or kind == 'ltrx') and self.state.ltrx_draft == before.get('ltrx'):
+            self.state.ltrx_dirty = False
+        if kind == 'animation' and self.state.animation_draft == before.get('animation'):
+            self.state.animation_dirty = False
+        self._status = 'Профиль подсветки записан и проверен.' if paired else model.apply_message(kind, result)
+        self._error = ''
+        self.statusChanged.emit()
+        self.snapshotChanged.emit()
+        self.draftChanged.emit()
+        self.tilesChanged.emit()
+        self._refresh_preview()
+
+    # -- asynchronous pad operations -----------------------------------------
+    def _backup_directory(self):
+        return self._backup_dir if self._backup_dir is not None else service.backup_directory()
+
+    def _run_job(self, kind, work, done, message=''):
+        if self._busy:
+            return False
+        self._stop_tester()
+        self._busy = True
+        self._error = ''
+        if message:
+            self._status = message
+        self._pending_job = (kind, done)
+        self.statusChanged.emit()
+
+        def runner():
+            try:
+                payload = {'ok': True, 'kind': kind, 'result': work()}
+            except Exception as error:
+                payload = {'ok': False, 'kind': kind,
+                           'error': model.describe_error(error)}
+            self._jobResult.emit(payload)
+
+        threading.Thread(target=runner, name='vader5-' + kind, daemon=True).start()
+        return True
+
+    @Slot(object)
+    def _on_job_finished(self, payload):
+        self._busy = False
+        pending = self._pending_job
+        self._pending_job = None
+        if not payload.get('ok'):
+            text = payload.get('error', '')
+            self._set_status(text, text)
+            return
+        try:
+            if pending is not None and pending[1] is not None:
+                pending[1](payload.get('result'))
+        except Exception as error:
+            text = model.describe_error(error)
+            self._set_status(text, text)
+            return
+        self.statusChanged.emit()
+
+    # -- sticks / trigger curves --------------------------------------------
+    @staticmethod
+    def _normalize_input_kind(kind):
+        value = str(kind)
+        if value in ('sticks', 'stick', 'стики'):
+            return 'sticks'
+        if value in ('trigger_curves', 'triggers', 'trigger', 'триггеры'):
+            return 'trigger_curves'
+        return None
+
+    def _populate_input(self, kind, profile, message=None):
+        number = profile.profile % 4 + 1
+        if kind == 'sticks':
+            draft = []
+            for side in range(2):
+                value = profile.stick(side)
+                draft.append({'center': int(value['center']),
+                              'end': int(value['end']),
+                              'shape': int(value['shape']),
+                              'edge': int(value['edge']),
+                              'points': [int(v) for v in value['points']],
+                              'type': int(value['type'])})
+            self._sticks_draft = draft
+            self._sticks_status = message or (
+                f'Считан профиль {number}. Исходные настройки сохранены для отката.')
+        else:
+            draft = []
+            for side in range(2):
+                value = profile.trigger(side)
+                draft.append({'kind': int(value[0]),
+                              'fields': [int(v) for v in value[1:]]})
+            self._trigger_draft = draft
+            self._triggers_status = message or (
+                f'Считан профиль {number}. Исходные настройки сохранены для отката.')
+        self.inputChanged.emit()
+
+    def _rebase_motors(self, source):
+        current = self._motor_config
+        if current is None:
+            return
+        if (current.device, current.profile) != (source.device, source.profile):
+            return
+        try:
+            self._motor_config = input_service.motors.Settings(
+                current.device, current.profile, source.raw)
+        except Exception:
+            pass
+        self.motorChanged.emit()
+
+    def _rebase_input_profiles(self, source):
+        identity = (source.device, source.profile)
+        for kind, before in tuple(self._input_profiles.items()):
+            if before is not None and (before.device, before.profile) == identity:
+                try:
+                    self._input_profiles[kind] = input_service.input_settings.Profile(
+                        *identity, source.raw)
+                except Exception:
+                    pass
+        self._rebase_motors(source)
+
+    @Slot(str)
+    def readInput(self, kind):
+        normalized = self._normalize_input_kind(kind)
+        if normalized is None:
+            self._set_status('Ошибка: неизвестный раздел настроек.', 'input_format')
+            return
+        directory = self._backup_directory
+
+        def work():
+            return input_service.read_input()
+
+        def done(profile):
+            input_service.backup_input(profile, directory())
+            self._input_originals.setdefault((profile.device, profile.profile), profile)
+            self._input_profiles[normalized] = profile
+            self._populate_input(normalized, profile)
+            self._status = 'Настройки активного профиля считаны.'
+
+        self._run_job('read_input:' + normalized, work, done,
+                      'Чтение настроек активного профиля…')
+
+    @Slot()
+    def readSticks(self):
+        self.readInput('sticks')
+
+    @Slot()
+    def readTriggers(self):
+        self.readInput('trigger_curves')
+
+    @Slot()
+    def readTriggerCurves(self):
+        self.readInput('trigger_curves')
+
+    @Slot(str)
+    def applyInput(self, kind):
+        self._stop_tester()
+        if self._busy:
+            return
+        normalized = self._normalize_input_kind(kind)
+        if normalized is None:
+            self._set_status('Ошибка: неизвестный раздел настроек.', 'input_format')
+            return
+        if normalized == 'sticks' and not self.sticksEditable:
+            return
+        before = self._input_profiles.get(normalized)
+        if before is None:
+            return
+        try:
+            if normalized == 'sticks':
+                if self._sticks_draft is None:
+                    raise input_service.protocol.DeviceError('input_format')
+                values = []
+                for side in range(2):
+                    draft = self._sticks_draft[side]
+                    values.append({
+                        'center': int(draft['center']),
+                        'end': int(draft['end']),
+                        'edge': int(before.stick(side)['edge']),
+                        'shape': int(draft['shape']),
+                        'points': tuple(int(v) for v in draft['points']),
+                    })
+                after = before.changed_sticks(values)
+            else:
+                if self._trigger_draft is None:
+                    raise input_service.protocol.DeviceError('input_format')
+                values = []
+                for side in range(2):
+                    fields = tuple(int(v) for v in self._trigger_draft[side]['fields'])
+                    original = tuple(int(v) for v in before.trigger(side)[1:])
+                    kind_byte = 3 if fields != original else int(before.trigger(side)[0])
+                    values.append((kind_byte, *fields))
+                after = before.changed_triggers(values)
+        except Exception as error:
+            text = model.describe_error(error)
+            self._set_status(f'Ошибка: {text}', text)
+            return
+        if normalized == 'sticks':
+            allowed = input_service.input_settings.STICK_OFFSETS
+        else:
+            allowed = input_service.input_settings.TRIGGER_OFFSETS
+        directory = self._backup_directory
+
+        def work():
+            return input_service.apply_input(before, after, directory(), allowed)
+
+        def done(profile):
+            self._rebase_input_profiles(profile)
+            self._input_profiles[normalized] = profile
+            message = 'Применено и проверено обратным чтением.'
+            self._populate_input(normalized, profile, message)
+            self._status = 'Настройки применены и проверены обратным чтением.'
+
+        self._run_job('apply_input:' + normalized, work, done,
+                      'Запись настроек и проверка обратным чтением…')
+
+    @Slot(str)
+    def restoreInput(self, kind):
+        self._stop_tester()
+        if self._busy:
+            return
+        normalized = self._normalize_input_kind(kind)
+        if normalized is None:
+            self._set_status('Ошибка: неизвестный раздел настроек.', 'input_format')
+            return
+        if normalized == 'sticks' and not self.sticksEditable:
+            return
+        before = self._input_profiles.get(normalized)
+        if before is None:
+            return
+        original = self._input_originals.get((before.device, before.profile))
+        if original is None:
+            return
+        if normalized == 'sticks':
+            allowed = input_service.input_settings.STICK_OFFSETS
+        else:
+            allowed = input_service.input_settings.TRIGGER_OFFSETS
+        directory = self._backup_directory
+
+        def work():
+            current = input_service.read_input()
+            if (current.device, current.profile) != (original.device, original.profile):
+                raise input_service.protocol.DeviceError('rgb_profile')
+            raw = bytearray(current.raw)
+            for index in allowed:
+                raw[index] = original.raw[index]
+            target = input_service.input_settings.Profile(
+                current.device, current.profile, bytes(raw))
+            return input_service.apply_input(current, target, directory(), allowed)
+
+        def done(profile):
+            self._rebase_input_profiles(profile)
+            self._input_profiles[normalized] = profile
+            message = 'Исходные настройки возвращены и проверены обратным чтением.'
+            self._populate_input(normalized, profile, message)
+            self._status = message
+
+        self._run_job('restore_input:' + normalized, work, done,
+                      'Возврат исходных настроек и проверка обратным чтением…')
+
+    @Slot(str)
+    def applyInputSettings(self, kind):
+        self.applyInput(kind)
+
+    @Slot(str)
+    def restoreInputSettings(self, kind):
+        self.restoreInput(kind)
+
+    @Slot(str)
+    def readInputSettings(self, kind):
+        self.readInput(kind)
+
+    @Slot()
+    def applySticks(self):
+        self.applyInput('sticks')
+
+    @Slot()
+    def applyTriggers(self):
+        self.applyInput('trigger_curves')
+
+    @Slot()
+    def restoreSticks(self):
+        self.restoreInput('sticks')
+
+    @Slot()
+    def restoreTriggers(self):
+        self.restoreInput('trigger_curves')
+
+    @Slot(int, str, int)
+    def setStickField(self, side, field, value):
+        if self._sticks_draft is None or side not in (0, 1):
+            return
+        draft = self._sticks_draft[side]
+        value = int(value)
+        if field in ('center', 'end'):
+            draft[field] = max(-128, min(127, value))
+        elif field == 'shape':
+            draft['shape'] = 1 if value else 0
+        elif field == 'edge':
+            draft['edge'] = max(-128, min(127, value))
+        else:
+            return
+        self.inputChanged.emit()
+
+    @Slot(int, int, int)
+    def setStickPoint(self, side, index, value):
+        if self._sticks_draft is None or side not in (0, 1) or not 0 <= index <= 8:
+            return
+        self._sticks_draft[side]['points'][index] = max(-50, min(205, int(value)))
+        self.inputChanged.emit()
+
+    @Slot(int, int, int)
+    def setTriggerField(self, side, index, value):
+        if self._trigger_draft is None or side not in (0, 1) or not 0 <= index <= 5:
+            return
+        self._trigger_draft[side]['fields'][index] = max(0, min(255, int(value)))
+        self.inputChanged.emit()
+
+    @Slot(int, int, float, result='QVariantList')
+    def buildStickCurve(self, center, full, power=1.0):
+        try:
+            return list(input_service.build_stick_curve(int(center), int(full), float(power)))
+        except Exception as error:
+            text = model.describe_error(error)
+            self._set_status(f'Ошибка: {text}', text)
+            return []
+
+    @Slot(int, int, result='QVariantList')
+    def buildTriggerCurve(self, center, full):
+        try:
+            return list(input_service.build_trigger_curve(int(center), int(full)))
+        except Exception as error:
+            text = model.describe_error(error)
+            self._set_status(f'Ошибка: {text}', text)
+            return []
+
+    @Slot(int, int, int, float, result=bool)
+    def setStickTemplate(self, side, center, full, power=1.0):
+        if self._sticks_draft is None or side not in (0, 1):
+            return False
+        points = self.buildStickCurve(center, full, power)
+        if not points:
+            return False
+        self._sticks_draft[side]['points'] = [int(v) for v in points]
+        self.inputChanged.emit()
+        return True
+
+    @Slot(int, int, int, result=bool)
+    def setTriggerTemplate(self, side, center, full):
+        if self._trigger_draft is None or side not in (0, 1):
+            return False
+        values = self.buildTriggerCurve(center, full)
+        if not values:
+            return False
+        self._trigger_draft[side]['fields'] = [int(v) for v in values[1:]]
+        self.inputChanged.emit()
+        return True
+
+    # -- hardware settings ---------------------------------------------------
+    def _populate_hardware(self, state):
+        self._hardware_state = state
+        self._hardware_flags = {
+            key: state.enabled(key)
+            for key in input_service.hardware_settings.FLAGS}
+        self._hardware_sleep = int(state.sleep)
+        self._hardware_sleep_edit = False
+        self.hardwareChanged.emit()
+
+    @Slot()
+    def readHardware(self):
+        def work():
+            return input_service.read_hardware()
+
+        def done(state):
+            self._populate_hardware(state)
+            self._hardware_status = 'Аппаратные настройки считаны.'
+            self.hardwareChanged.emit()
+            self._status = self._hardware_status
+
+        self._run_job('read_hardware', work, done,
+                      'Чтение аппаратных настроек…')
+
+    @Slot()
+    def readHardwareSettings(self):
+        self.readHardware()
+
+    @Slot()
+    def applyHardware(self):
+        self._stop_tester()
+        if self._busy:
+            return
+        before = self._hardware_state
+        if before is None:
+            return
+        flags = {
+            key: bool(self._hardware_flags.get(key, before.enabled(key)))
+            for key in input_service.hardware_settings.FLAGS
+            if before.supported(key)
+        }
+        sleep = int(self._hardware_sleep) if self._hardware_sleep_edit else None
+        directory = self._backup_directory
+
+        def work():
+            return input_service.apply_hardware(before, flags, sleep, directory())
+
+        def done(state):
+            self._populate_hardware(state)
+            self._hardware_status = 'Применено и проверено обратным чтением.'
+            self.hardwareChanged.emit()
+            self._status = self._hardware_status
+
+        self._run_job('apply_hardware', work, done,
+                      'Запись аппаратных настроек и проверка обратным чтением…')
+
+    @Slot(str, bool)
+    def setHardwareFlag(self, key, checked):
+        state = self._hardware_state
+        if state is None or key not in input_service.hardware_settings.FLAGS:
+            return
+        if not state.supported(key):
+            return
+        self._hardware_flags[key] = bool(checked)
+        self.hardwareChanged.emit()
+
+    @Slot(int)
+    def setHardwareSleep(self, value):
+        self._hardware_sleep = max(0, min(254, int(value)))
+        self.hardwareChanged.emit()
+
+    @Slot(bool)
+    def setHardwareSleepEdit(self, enabled):
+        self._hardware_sleep_edit = bool(enabled)
+        self.hardwareChanged.emit()
+
+    # -- vibration / motors --------------------------------------------------
+    def _populate_motors(self, settings):
+        self._motor_config = settings
+        self._motor_gains = [int(v) for v in settings.gains]
+        self._motor_enabled = [bool(v) for v in settings.enabled]
+        triggers = []
+        for values in settings.trigger_settings:
+            first = int(values[0])
+            source = (0, 1, 2, 255).index(first) if first in (0, 1, 2, 255) else -1
+            fields = [int(v) for v in values[1:5]]
+            triggers.append({'source': source, 'fields': fields,
+                             'min': fields[0], 'max': fields[1],
+                             'filter': fields[2], 'press': fields[3]})
+        self._motor_triggers = triggers
+        self.motorChanged.emit()
+
+    @Slot()
+    def readMotors(self):
+        directory = self._backup_directory
+
+        def work():
+            return input_service.read_motors()
+
+        def done(settings):
+            input_service.backup_motors(settings, directory())
+            self._populate_motors(settings)
+            self._motor_status = (
+                f'Параметры активного профиля · {settings.profile % 4 + 1}')
+            self.motorChanged.emit()
+            self._status = 'Параметры моторов считаны.'
+
+        self._run_job('read_motors', work, done,
+                      'Чтение параметров моторов…')
+
+    @Slot()
+    def readMotorSettings(self):
+        self.readMotors()
+
+    @Slot()
+    def applyMotors(self):
+        self._stop_tester()
+        if self._busy:
+            return
+        before = self._motor_config
+        if before is None:
+            return
+        try:
+            triggers = []
+            for trigger in self._motor_triggers:
+                selected = int(trigger.get('source', -1))
+                if selected < 0 or selected >= 4:
+                    raise input_service.protocol.DeviceError('motor_format')
+                fields = [int(v) for v in trigger.get('fields', [])]
+                if len(fields) != 4:
+                    raise input_service.protocol.DeviceError('motor_format')
+                triggers.append(((0, 1, 2, 255)[selected], *fields))
+            after = before.changed(
+                tuple(round(v) for v in self._motor_gains),
+                tuple(bool(v) for v in self._motor_enabled),
+                triggers)
+        except Exception as error:
+            text = model.describe_error(error)
+            self._set_status(f'Ошибка: {text}', text)
+            return
+        directory = self._backup_directory
+
+        def work():
+            return input_service.apply_motors(before, after, directory())
+
+        def done(settings):
+            self._rebase_input_profiles(settings)
+            self._populate_motors(settings)
+            self._motor_status = 'Настройки моторов применены и считаны обратно.'
+            self.motorChanged.emit()
+            self._status = self._motor_status
+
+        self._run_job('apply_motors', work, done,
+                      'Запись настроек моторов и проверка обратным чтением…')
+
+    @Slot()
+    def applyMotorSettings(self):
+        self.applyMotors()
+
+    @Slot(int, int)
+    def setMotorGain(self, index, value):
+        if not 0 <= index <= 3:
+            return
+        self._motor_gains[index] = max(0, min(100, int(value)))
+        self.motorChanged.emit()
+
+    @Slot(int, bool)
+    def setMotorEnabled(self, index, value):
+        if not 0 <= index <= 1:
+            return
+        self._motor_enabled[index] = bool(value)
+        self.motorChanged.emit()
+
+    @Slot(int, str, int)
+    def setMotorTrigger(self, index, field, value):
+        if not 0 <= index <= 1:
+            return
+        trigger = self._motor_triggers[index]
+        value = int(value)
+        if field == 'source':
+            if -1 <= value <= 3:
+                trigger['source'] = value
+        elif field in ('min', 'max', 'filter', 'press'):
+            pos = ('min', 'max', 'filter', 'press').index(field)
+            value = max(0, min(255, value))
+            trigger['fields'][pos] = value
+            trigger[field] = value
+        else:
+            return
+        self.motorChanged.emit()
+
+    @Slot()
+    def linkTriggerEffects(self):
+        if self._motor_config is None:
+            return
+        self._motor_enabled = [True, True]
+        for index, trigger in enumerate(self._motor_triggers):
+            trigger['source'] = index + 1
+            fields = [0, 255, 1, 1]
+            trigger['fields'] = fields
+            trigger['min'], trigger['max'] = 0, 255
+            trigger['filter'], trigger['press'] = 1, 1
+        self.motorChanged.emit()
+
+    @Slot(int, int)
+    def setRumbleLevel(self, index, value):
+        if not 0 <= index <= 3:
+            return
+        self._rumble_levels[index] = max(0, min(100, int(value)))
+        self.motorChanged.emit()
+
+    @Slot()
+    def testGripMotors(self):
+        self._stop_tester()
+        levels = tuple(round(v * 2.55) for v in self._rumble_levels[:2])
+
+        def done(result):
+            self._status = 'Тестовый импульс моторов отправлен.'
+
+        self._run_job('test_grip_motors',
+                      lambda: input_service.rumble(*levels), done,
+                      'Тестовый импульс моторов…')
+
+    @Slot()
+    def testAllMotors(self):
+        self._stop_tester()
+        if self._busy:
+            return
+        try:
+            blocked = (input_service.backend.active('padctl') or
+                       input_service.backend.steam_running())
+        except Exception:
+            blocked = False
+        if blocked:
+            text = model.ERROR_MESSAGES['motor_hint']
+            self._set_status(text, text)
+            return
+        levels = tuple(round(v * 2.55) for v in self._rumble_levels)
+
+        def done(result):
+            self._status = 'Тестовый импульс четырёх моторов отправлен.'
+
+        self._run_job('test_all_motors',
+                      lambda: input_service.test_motors(*levels), done,
+                      'Тестовый импульс четырёх моторов…')

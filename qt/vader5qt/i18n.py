@@ -1,0 +1,691 @@
+"""Small RU -> EN translation table used by the Qt Quick UI.
+
+The UI keeps Russian strings as the source language.  Choosing English in
+About passes every literal through ``I18n.tr(text, language)``; unknown
+strings fall back to the Russian source so the interface never crashes.
+"""
+try:
+    from PySide6.QtCore import QObject, Property, Signal, Slot
+except ImportError:  # pragma: no cover - offline tests may only have PyQt6
+    from PyQt6.QtCore import (QObject, pyqtProperty as Property,
+                              pyqtSignal as Signal, pyqtSlot as Slot)
+
+
+_RAW = r'''
+Сохранить пресет|||Save preset
+Название пресета|||Preset name
+Пресет с таким именем уже есть. Заменить его?|||A preset with this name already exists. Replace it?
+Пресет появится в разделе «Локальные». Настройки на геймпаде останутся прежними.|||The preset will appear under Local. Controller settings will stay unchanged.
+Пресет сохранён на компьютере. Геймпад не изменён.|||Preset saved locally. Controller settings unchanged.
+Заменить|||Replace
+Сохранить|||Save
+Применить пресет|||Apply preset
+Режим Linux|||Linux mode
+Проверить|||Check
+Native для прямого доступа. Padctl для виртуального контроллера. Переключение откроет терминал.|||Native for direct access. Padctl for a virtual controller. Switching opens a terminal.
+Службы выключены|||Services stopped
+Перед переключением закройте Steam.|||Close Steam before switching modes.
+Установите Linux-драйвер через install.sh.|||Install the Linux driver using install.sh.
+Padctl не установлен.|||Padctl is not installed.
+После переключения переподключите геймпад и проверьте режим.|||Reconnect the controller after switching and check the mode.
+Переход 7.1.5.4 ↔ 7.2.2.8|||Switch 7.1.5.4 ↔ 7.2.2.8
+Профиль подсветки записан и проверен.|||Lighting profile saved and verified.
+Заряд от центра|||Battery from center
+Шкала заряда от центра к краям|||Battery gauge from the center to the edges
+Ледяной наклон|||Ice tilt
+Синяя точка на голубом фоне|||Blue dot on a cyan background
+База пресета|||Preset base
+Изменения остаются в черновике до сохранения.|||Edits remain in the draft until you save.
+Повторное чтение обновляет настройки без изменений. Несохранённые правки остаются в черновике.|||Reading again refreshes unmodified settings and preserves unsaved edits.
+Считайте геймпад с поддержкой реакций, чтобы сохранить настройки.|||Read a controller with reaction support to save these settings.
+Оценка по снимку|||Snapshot estimate
+Тестовый заряд|||Test charge
+Сбросить тест|||Reset preview
+Пороги и цвета заряда|||Battery thresholds and colors
+Реакции на кнопки|||Button reactions
+Сохранить реакции|||Save reactions
+Предпросмотр показывает выбранный слот. Для разных цветов LT и RT настройте два слота.|||Preview shows the selected slot. Use separate slots for different LT and RT colors.
+Шкала заполняется от края к центру по мере нажатия.|||The bar fills from the edge toward the center as pressure increases.
+Сила нажатия определяет насыщенность цвета на своей половине.|||Pressure controls the tint on that side.
+Заряд по кнопке использует общую палитру заряда. Цвета и назначение кнопки сохраняются отдельно.|||Battery on press uses the shared battery palette. Save colors and button assignments separately.
+Все уровни|||All levels
+Красный → зелёный|||Red → green
+Сохранить LTCF|||Save LTCF
+Низкий заряд|||Low charge
+От |||From
+ мВ|||mV
+«Сохранить LTCF» запишет палитру и все изменения базовой подсветки. Пороги и направление меняются на вкладке «Заряд».|||Save LTCF writes the palette and all base lighting edits. Change thresholds and direction in Battery.
+Кнопки для запуска эффекта|||Trigger buttons
+Клавиша |||Key
+W/A/S/D — дополнительные сигналы прошивки|||W/A/S/D are extra firmware signals
+Скрыть W/A/S/D|||Hide W/A/S/D
+Показать W/A/S/D|||Show W/A/S/D
+Проекты Савелия Красовского|||Savely Krasovsky’s projects
+Скачать прошивальщик|||Download flasher
+Код прошивальщика|||Flasher source
+Репозиторий прошивки|||Firmware repository
+Релизы прошивки|||Firmware releases
+Сборка .bin|||Build .bin
+Распакуйте архив для своей ОС. Если релизов прошивки нет, соберите .bin по инструкции автора.|||Extract the archive for your OS. If there are no firmware releases, follow the author’s build instructions.
+В Linux прошивальщик v0.2.0 может не обнаружить OTA. Перед записью проверьте устройство через inspect.|||On Linux, flasher v0.2.0 may miss the OTA interface. Run inspect before flashing.
+Выберите цвет|||Choose color
+Исходный цвет|||Original color
+Расширенная подсветка|||Advanced lighting
+Обновление и откат|||Update and rollback
+Выберите локальный прошивальщик и образ .bin. Проверки не изменяют устройство. Для записи потребуется подтверждение в терминале. Восстановление после сбоя не поддерживается.|||Select a local flasher and a .bin file. Checks leave the device unchanged. Confirm the write in the terminal. Recovery after a failed flash is unsupported.
+1 · Прошивальщик|||1 · Flasher
+Укажите доверенный файл flydigi-vader-5-pro-flasher (.exe для Windows). Приложение не скачивает его автоматически.|||Choose a trusted flydigi-vader-5-pro-flasher executable (.exe on Windows). The app does not download it automatically.
+Путь к прошивальщику|||Path to flasher
+Выбрать программу…|||Choose program…
+2 · Образ и компонент|||2 · Image and target
+3 · Проверки без записи|||3 · Read-only checks
+Есть изменения|||Unsaved changes
+Без изменений|||No changes
+Нет данных|||No data
+Язык|||Language
+Данные получены|||Data received
+Обновлено в |||Updated at
+Подключите геймпад и считайте настройки. Пресеты можно посмотреть без подключения.|||Connect your controller and read its settings. You can browse presets offline.
+Обновить данные|||Refresh data
+Быстрый доступ|||Quick access
+Цвета и анимация|||Colors and animation
+Кнопки и датчики|||Buttons and sensors
+Диагностика устройства|||Device diagnostics
+Проверять расширенные эффекты при чтении|||Check for extended effects when reading
+10 каналов|||10 channels
+Реакции|||Reactions
+Анимация|||Animation
+Штатный режим|||Stock mode
+Предпросмотр|||Preview
+Предпросмотр не меняет подсветку геймпада.|||Preview leaves the controller lighting unchanged.
+Подробнее|||Details
+После записи приложение проверит сохранённые настройки.|||The app will verify saved settings after writing.
+Чтобы применить пресет, сначала считайте настройки геймпада.|||Read controller settings before applying a preset.
+Библиотека пресетов|||Preset library
+Расширенные|||Advanced
+Импорт пресетов|||Import presets
+Файл пресетов (.json)|||Preset file (.json)
+Здесь пока нет пресетов.|||No presets here yet.
+AltMugen  ·  Linux и Windows|||AltMugen  ·  Linux and Windows
+Экспериментальные настройки|||Experimental settings
+Включить экспериментальные настройки|||Enable experimental settings
+Стики, триггеры и вибрация. Включайте только если понимаете, что меняете параметры в памяти геймпада.|||Sticks, triggers and vibration. Enable only if you understand that controller memory settings will be changed.
+Благодарности|||Thanks
+Спасибо <a href="https://github.com/savely-krasovsky">savely-krasovsky</a> за восстановление прошивки Vader 5 Pro, описание протокола и открытый прошивальщик.|||Thanks to <a href="https://github.com/savely-krasovsky">savely-krasovsky</a> for the Vader 5 Pro firmware reconstruction, protocol documentation and the open-source flasher.
+Прошивальщик|||Flasher
+Прошивка|||Firmware
+Язык интерфейса|||Interface language
+Русский|||Russian
+Бета|||Beta
+LGHT v2 / стандартный черновик|||LGHT v2 / standard draft
+Открыть локальный расширенный черновик|||Open local advanced draft
+JSON файлы (*.json)|||JSON files (*.json)
+Все файлы (*)|||All files (*)
+Сохранить расширенный черновик локально|||Save advanced draft locally
+Превью: |||Preview: 
+Кисть включена|||Brush enabled
+Кисть|||Brush
+Цвет кисти|||Brush color
+Кликните или проведите с зажатой кнопкой по каналам/ячейкам, чтобы закрасить их цветом кисти.|||Click or drag with the mouse button held over channels/cells to paint them with the brush color.
+Включите кисть и выберите цвет, чтобы быстро закрашивать каналы и ячейки.|||Enable the brush and choose a color to quickly paint channels and cells.
+Пошаговый редактор всех параметров LTCF/LTRX и матрицы LANT. Применение — только явной кнопкой выбранной группы, с проверкой и обратным чтением.|||Step-by-step editor for all LTCF/LTRX parameters and the LANT matrix. Applying happens only via the explicit button of the selected group, with verification and readback.
+Чтение и черновик|||Reading and draft
+Профиль |||Profile 
+Снимок ещё не получен|||Snapshot not received yet
+Владелец (LSTA): |||Owner (LSTA): 
+пресет 1 сохранён|||preset 1 saved
+Перечитывание обновляет только снимок: черновики (LGHT, LTCF, LTRX, LANT) и исходный снимок профиля 1 сохраняются. Применение kind 9 активирует LTCF; kind 10 — отдельный режим LANT.|||Re-reading updates only the snapshot: drafts (LGHT, LTCF, LTRX, LANT) and the original profile 1 snapshot are preserved. Applying kind 9 activates LTCF; kind 10 is the separate LANT mode.
+Чтение…|||Reading…
+Считать с устройства|||Read from controller
+Опрос kind 8/9/10/11|||Probe kind 8/9/10/11
+Вернуть пресет 1 в черновик|||Restore preset 1 into draft
+Черновики по группам|||Drafts by group
+Штатный LGHT v2|||Stock LGHT v2
+Из снимка|||From snapshot
+Из снимка LTCF|||From snapshot LTCF
+Из снимка LTRX|||From snapshot LTRX
+Из снимка LANT|||From snapshot LANT
+изменён|||modified
+чистый|||clean
+Локальное сохранение расширенного черновика|||Local advanced draft storage
+JSON · raw hex через реальные кодеки|||JSON · raw hex via the real codecs
+Путь к локальному JSON расширенного черновика|||Path to local advanced draft JSON
+Открыть…|||Open…
+Загрузить|||Load
+Сохранить|||Save
+Сохранение и загрузка локального файла не трогают снимок устройства; загрузка меняет только черновики.|||Saving and loading a local file does not touch the device snapshot; loading changes drafts only.
+LTCF · база и поканальный фон|||LTCF · base and per-channel background
+Применить LTCF|||Apply LTCF
+Запись LTCF v2 (kind 8, 137 байт) недоступна в снимке — применение отключено.|||LTCF v2 record (kind 8, 137 bytes) is unavailable in the snapshot — applying is disabled.
+Фон: 10 независимых каналов RGB|||Background: 10 independent RGB channels
+Канал |||Channel 
+Цвет точки|||Dot color
+Яркость точки, %|||Dot brightness, %
+Только поканальная статика|||Per-channel static only
+Сброс LTCF|||Reset LTCF
+Маска каналов 0–255|||Channel mask 0–255
+LTCF · наклон и точка|||LTCF · tilt and dot
+Ось наклона|||Tilt axis
+Направление|||Direction
+Центр, отсчёты (4096 = 1g)|||Center, counts (4096 = 1g)
+Диапазон, отсчёты|||Range, counts
+Сглаживание, мс|||Smoothing, ms
+Интервал refresh, мс|||Refresh interval, ms
+Ширина точки, Q8 (256 = 1 LED)|||Dot width, Q8 (256 = 1 LED)
+Хвост, Q8|||Tail, Q8
+Точка видна при яркости > 0 и маске канала > 0; режим заряда «Всегда при заряде» может перекрывать её в предпросмотре.|||The dot is visible when brightness > 0 and channel mask > 0; the “Always while charging” mode may override it in the preview.
+LTCF · заряд и комбинации|||LTCF · charge and combinations
+Режим заряда|||Charge mode
+Вид заряда|||Charge layout
+Длительность события, мс|||Event duration, ms
+Яркость заряда, %|||Charge brightness, %
+Пустой заряд, мВ|||Empty battery, mV
+Полный заряд, мВ|||Full battery, mV
+Направление заполнения|||Fill direction
+Число порогов (1–4)|||Number of thresholds (1–4)
+Пороги и цвета полос (4 записи)|||Thresholds and band colors (4 entries)
+Порог |||Threshold 
+Свой фон незажжённых каналов|||Custom background for unlit channels
+Фон при заряде: 10 каналов|||Charge background: 10 channels
+LTRX · реакции на кнопки (8 слотов)|||LTRX · button reactions (8 slots)
+Применить LTRX|||Apply LTRX
+Запись LTRX v1 (kind 9, 97 байт) недоступна в снимке — применение отключено.|||LTRX v1 record (kind 9, 97 bytes) is unavailable in the snapshot — applying is disabled.
+Применение kind 9 активирует LTCF. Активный слот должен иметь хотя бы одну кнопку и ненулевую длительность; яркость 0% делает реакцию невидимой.|||Applying kind 9 activates LTCF. An active slot needs at least one button and a non-zero duration; 0% brightness makes the reaction invisible.
+В прошивке реакции складываются с фоном и точкой аддитивно (с насыщением), поэтому яркий фон меняет оттенок огонька. Отдельного переключателя «поверх фона» в LTRX v1 нет — порядок слоёв задаёт прошивка; предпросмотр учитывает текущий фон.|||In firmware, reactions are added over the background and dot with saturation, so a bright background shifts the light color. LTRX v1 has no separate “above background” switch — the firmware defines the layer order; the preview accounts for the current background.
+Слот |||Slot 
+активен|||active
+выключен|||off
+Пример A → вспышка|||Example A → flash
+Очистить слот|||Clear slot
+Тип реакции|||Reaction type
+Цвет|||Color
+Яркость, %|||Brightness, %
+Длительность, мс|||Duration, ms
+Кнопки-триггеры (32 бита маски)|||Trigger buttons (32-bit mask)
+Маска 0x|||Mask 0x
+ · слоты хранятся в реальном кодексе LTRX v1 (97 байт)||| · slots are stored in the real LTRX v1 codec (97 bytes)
+Сброс LTRX|||Reset LTRX
+LANT · матрица 10 кадров × 10 LED|||LANT · 10 frames × 10 LED matrix
+Применить LANT|||Apply LANT
+Запись LANT (A3 kind 10, ровно 329 байт) отсутствует в текущем снимке — применение отключено. Кадры можно редактировать и сохранять локально.|||The LANT record (A3 kind 10, exactly 329 bytes) is missing from the current snapshot — applying is disabled. Frames can still be edited and saved locally.
+LANT — отдельный режим подсветки (owner=2 в LSTA). Кликните ячейку матрицы, чтобы выбрать кадр и LED; неактивные строки появятся после добавления кадров.|||LANT is a separate lighting mode (owner=2 in LSTA). Click a matrix cell to select a frame and LED; inactive rows appear after frames are added.
+Выбранная ячейка: кадр |||Selected cell: frame 
++ Кадр (копия)|||+ Frame (copy)
+− Кадр|||− Frame
+Интервал 1–255|||Interval 1–255
+Цвет заливки: |||Fill color: 
+Залить кадр|||Fill frame
+Маска каналов LANT 0–255|||LANT channel mask 0–255
+Кадров: |||Frames: 
+ / 10 · яркость и интервал кадров кодируются реальным AnimationConfig (329 байт)||| / 10 · frame brightness and interval are encoded by the real AnimationConfig (329 bytes)
+Сброс LANT|||Reset LANT
+main — MH2113 Main внутри геймпада. Подключите только геймпад кабелем, приёмник отключите. |||main — MH2113 Main inside the controller. Connect only the controller by cable and unplug the receiver. 
+Обновляйте main после rf, если переходите на актуальный набор. На Linux команда запускается через sudo в терминале.|||Update main after rf when moving to the current set. On Linux the command runs via sudo in the terminal.
+rf — Telink B80 радио внутри геймпада. Подключите только геймпад кабелем, приёмник отключите.|||rf — Telink B80 radio inside the controller. Connect only the controller by cable and unplug the receiver.
+dongle — Telink B80 USB-приёмник. Оставьте только приёмник; геймпад должен быть включён и спарен по 2.4 GHz.|||dongle — Telink B80 USB receiver. Leave only the receiver connected; the controller must be on and paired over 2.4 GHz.
+Выбрать доверенный локальный бинарник flydigi-vader-5-pro-flasher|||Choose a trusted local flydigi-vader-5-pro-flasher binary
+Исполняемые файлы (*.exe)|||Executable files (*.exe)
+Выбрать локальный образ прошивки .bin|||Choose a local .bin firmware image
+Образы прошивки (*.bin)|||Firmware images (*.bin)
+Подтверждение запуска реальной прошивки|||Confirm starting the real firmware flash
+Откроется видимый терминал с командой flydigi-vader-5-pro-flasher flash.|||A visible terminal will open with the flydigi-vader-5-pro-flasher flash command.
+Прошивка экспериментальная. Неудачная или прерванная запись может сделать устройство неработоспособным; восстановление после сбоя не поддерживается. Закройте Steam, игры, Flydigi Space Station и Padctl, не отключайте питание и USB.|||Firmware flashing is experimental. A failed or interrupted write can make the device unusable; recovery after a failure is not supported. Close Steam, games, Flydigi Space Station and Padctl; keep power and USB stable.
+Цель: |||Target: 
+\nБинарник: |||\nBinary: 
+\nОбраз: |||\nImage: 
+\nSHA-256 образа: |||\nImage SHA-256: 
+Приложение не вводит подтверждение за вас и не пишет прошивку в фоне. В терминале CLI сам проверит устройство и попросит ввести родную фразу подтверждения. На Linux для main sudo запросит пароль в терминале. Если закрыть терминал или не ввести точное подтверждение, запись не начнётся.|||The application does not enter confirmation for you and does not flash in the background. In the terminal the CLI rechecks the device and asks for its native confirmation phrase. On Linux sudo asks for a password for main. Closing the terminal or not entering the exact phrase starts no write.
+Я понимаю риск и хочу открыть терминал для подтверждения|||I understand the risk and want to open the terminal for confirmation
+Отмена|||Cancel
+Открыть терминал|||Open terminal
+Прошивка · экспериментально|||Firmware · experimental
+Прошивальщик не входит в приложение и не скачивается автоматически. Выберите доверенный локальный бинарник flydigi-vader-5-pro-flasher и локальный образ .bin. Проверка образа, inspect и dry run только читают данные и запускаются асинхронно. Реальная запись выполняется только по отдельной явной команде в видимом интерактивном терминале с родным подтверждением CLI; восстановление после неудачной прошивки не поддерживается.|||The flasher is not bundled and is not downloaded automatically. Choose a trusted local flydigi-vader-5-pro-flasher binary and a local .bin image. Image verification, inspect and dry run are read-only and run asynchronously. A real write happens only via a separate explicit command in a visible interactive terminal with the CLI’s native confirmation; recovery after a failed flash is not supported.
+1 · Доверенный локальный бинарник|||1 · Trusted local binary
+Нужен официальный локальный исполняемый файл flydigi-vader-5-pro-flasher (на Windows — .exe). Приложение не ищет его в PATH и не скачивает. Путь передаётся процессу отдельным аргументом, без shell.|||Use the official local executable flydigi-vader-5-pro-flasher (on Windows — .exe). The application does not search PATH or download it. The path is passed to the process as a separate argument, without a shell.
+Локальный бинарник не выбран|||Local binary not selected
+Выбрать бинарник…|||Choose binary…
+Сбросить|||Reset
+Выбран файл: |||Selected file: 
+Бинарник не выбран.|||Binary not selected.
+2 · Локальный образ и цель|||2 · Local image and target
+Образ должен соответствовать чипу: F5-Main.bin → main, F5-RF.bin → rf, F5-Dongle.bin → dongle. Telink-чипы не проверяют образ при записи, поэтому verify и dry run обязательны до реальной прошивки.|||The image must match the chip: F5-Main.bin → main, F5-RF.bin → rf, F5-Dongle.bin → dongle. Telink chips do not check which image they receive, so verify and dry run are required before a real flash.
+Локальный образ .bin не выбран|||Local .bin image not selected
+Выбрать образ…|||Choose image…
+Выбран образ: |||Selected image: 
+ байт\nSHA-256: ||| bytes\nSHA-256: 
+Образ не выбран.|||Image not selected.
+Цель прошивки|||Firmware target
+3 · Проверки без записи (асинхронно)|||3 · Read-only checks (asynchronous)
+inspect читает подключённое устройство, verify проверяет образ офлайн, dry run читает устройство и показывает план без входа в режим обновления. Команды запускаются только нажатием кнопки, без shell и без автоматического повтора.|||inspect reads the connected device, verify checks the image offline, dry run reads the device and shows the plan without entering update mode. Commands run only when a button is pressed, without a shell and without automatic retries.
+Отменить|||Cancel
+Последняя операция: |||Last operation: 
+ · код возврата: ||| · exit code: 
+Операции ещё не запускались.|||No operations have been started yet.
+Здесь появится вывод inspect / verify / dry run.|||inspect / verify / dry run output will appear here.
+4 · Реальная прошивка|||4 · Real firmware flash
+Реальная запись запускается только этой отдельной командой после успешных verify и dry run для текущих бинарника, образа и цели. Откроется видимый интерактивный терминал; CLI сам запросит родное подтверждение вводом точной фразы. Приложение не перехватывает подтверждение, не передаёт stdin и не пишет в фоне. Для Linux main используется sudo в терминале.|||A real write is started only by this separate command after successful verify and dry run for the current binary, image and target. A visible interactive terminal opens; the CLI itself asks for native confirmation by typing an exact phrase. The application does not intercept confirmation, does not feed stdin and does not write in the background. On Linux sudo is used for main in the terminal.
+Предварительные проверки пройдены. Можно открыть терминал для подтверждения.|||Preflight checks passed. You can open the terminal for confirmation.
+Прошивка заблокирована: |||Flashing is blocked: 
+Открыть терминал для прошивки…|||Open terminal for flashing…
+Сначала verify, затем dry run; после смены файла или цели проверки сбрасываются.|||Run verify, then dry run; checks reset after changing a file or target.
+Журнал|||Journal
+Очистить журнал|||Clear journal
+Новые записи сверху. В журнал попадают выбор локальных файлов, результаты команд, коды возврата и факт открытия терминала для реальной прошивки.|||Newest entries first. The journal records local file selection, command results, exit codes and terminal launches for a real flash.
+Журнал пуст.|||Journal is empty.
+код: |||code: 
+Кадр|||Frame
+Пресеты|||Presets
+Продвинутые|||Advanced
+Черновик есть|||Draft has changes
+Черновик сохранён|||Draft saved
+Обзор устройства|||Device overview
+Подсветка|||Lighting
+Прошивки|||Firmware
+О программе|||About
+Тестер ввода|||Input tester
+Стики и аппаратные настройки|||Sticks and hardware settings
+Триггеры|||Triggers
+Вибрация|||Vibration
+Обзор|||Overview
+Снимок, LSTA и A3|||Snapshot, LSTA and A3
+Пресеты и продвинутые|||Presets and advanced
+Проверка и обновление|||Checks and updates
+Тестер|||Tester
+SDL: кнопки, оси, датчики|||SDL: buttons, axes, sensors
+Стики|||Sticks
+Кривые и аппаратные фильтры|||Curves and hardware filters
+Кривые триггеров|||Trigger curves
+Моторы, эффекты и тест|||Motors, effects and test
+Авторы и GitHub|||Credits and GitHub
+Пресеты · Продвинутые|||Presets · Advanced
+SDL · только по команде|||SDL · on demand only
+Экспериментальные · стики|||Experimental · sticks
+Экспериментальные · триггеры|||Experimental · triggers
+Экспериментальные · вибрация|||Experimental · vibration
+Выполняется…|||Running…
+Снимок получен|||Snapshot received
+Устройство не читалось|||Device not read
+Снимок устройства|||Device snapshot
+ · профиль ||| · profile 
+ещё не читался|||not read yet
+прочитано |||last read 
+Подключение|||Connection
+Приёмник|||Receiver
+Заряд|||Battery
+Доступ|||Access
+Опрашивать kind 8/9/10/11 (A3 digest, только чтение)|||Probe kind 8/9/10/11 (A3 digest, read-only)
+Чтение выполняется только этой кнопкой, асинхронно и без автопроса. Снимок, черновики и исходный пресет 1 не смешиваются.|||Reading runs only via this button, asynchronously and without automatic polling. Snapshot, drafts and original preset 1 are kept separate.
+Владелец подсветки|||Lighting owner
+ошибка сохранения|||save error
+kind 9 (LTRX) активирует LTCF. kind 10 (LANT) — отдельный режим.|||kind 9 (LTRX) activates LTCF. kind 10 (LANT) is a separate mode.
+Возможности A3|||A3 capabilities
+Только чтение; запись — по явной кнопке «Применить»|||Read-only; writing requires the explicit “Apply” button
+ожидается |||expected 
+ байт||| bytes
+Выбран|||Selected
+Открыть|||Open
+LTCF · 10 каналов|||LTCF · 10 channels
+LTRX · реакции|||LTRX · reactions
+LANT · кадры|||LANT · frames
+LGHT v2 / черновик|||LGHT v2 / draft
+Выбрать локальный JSON пресетов старого GTK|||Choose a local legacy GTK presets JSON
+Живой предпросмотр|||Live preview
+Ⅱ Пауза|||Ⅱ Pause
+▶ Предпросмотр|||▶ Preview
+есть изменения|||changes present
+без изменений|||no changes
+Номера 1–10 — каналы протокола. Предпросмотр локальный и не синхронизирован с геймпадом; физический порядок LED пока не сопоставлен.|||Numbers 1–10 are protocol channels. The preview is local and not synced with the controller; the physical LED order is not mapped yet.
+Быстрая настройка|||Quick setup
+Палитра · |||Palette · 
+Для дыхания и градиента можно задать до 8 цветов; для статики используется первый.|||Breathing and gradient support up to 8 colors; solid uses the first one.
+Яркость |||Brightness 
+Скорость |||Speed 
+Применить выбранный|||Apply selected
+Детально →|||Details →
+Применение пишет только выбранный черновик: резервная копия, A4/A7 и обратное чтение.|||Applying writes only the selected draft: backup, A4/A7 and readback verification.
+Для применения сначала считайте устройство явной кнопкой. Пресеты можно изучать и сохранять автономно.|||To apply, first read the device with the explicit button. Presets can be browsed and saved offline.
+Единая сетка пресетов|||Unified preset grid
+штатные · локальные · наши готовые|||stock · local · our ready modes
+Все|||All
+Штатные|||Stock
+Локальные|||Local
+Наши|||Ours
+Локальный JSON старого GTK|||Legacy GTK local JSON
+до 10×10 · 8 цветов · скорость 0 · автономно|||up to 10×10 · 8 colors · speed 0 · offline
+загружено: |||loaded: 
+файл не загружен|||file not loaded
+Путь к локальному JSON пресетов старого GTK|||Path to legacy GTK local presets JSON
+Обзор…|||Browse…
+Пропущено: |||Skipped: 
+В этой категории пока нет пресетов. Локальные появятся после загрузки JSON-файла старого GTK — файл читается автономно, без устройства.|||No presets in this category yet. Local presets appear after loading a legacy GTK JSON file — the file is read offline, without a device.
+Экспериментальная настройка|||Experimental setting
+Считать активный профиль|||Read active profile
+Настройки записываются в память активного профиля; другие параметры профиля не меняются. Кривые встроенного профиля показаны для справки. В Linux редактирование отключено: Native SDL читает стики до применения этих кривых. Аппаратные настройки ниже доступны отдельно.|||Settings are written to active profile memory; other profile settings are not changed. Built-in profile curves are shown for reference. On Linux editing is disabled: Native SDL reads sticks before these curves are applied. Hardware settings below are available separately.
+Левый стик|||Left stick
+Правый стик|||Right stick
+Центр из профиля (справочно)|||Profile center (reference)
+Конец хода из профиля (справочно)|||Profile end (reference)
+Форма края|||Edge shape
+Квадрат|||Square
+Круг|||Circle
+Радиальная кривая: 0 — центр, 100 — полный ход. Мёртвая зона и коррекция края применяются отдельно.|||Radial curve: 0 — center, 100 — full travel. Deadzone and edge correction are applied separately.
+Точки кривой (%)|||Curve points (%)
+Центр %|||Center %
+Полный ход %|||Full travel %
+Задайте зону центра и полный ход, затем выберите шаблон. Он перестроит девять точек; границы получаются приблизительными.|||Set center zone and full travel, then choose a template. It rebuilds nine points; boundaries are approximate.
+Линейная|||Linear
+Точнее у центра|||More precise near center
+Быстрый отклик|||Fast response
+Применить настройки|||Apply settings
+Вернуть исходные|||Restore original
+В Linux кривые стиков только для чтения|||On Linux stick curves are read-only
+Аппаратные настройки|||Hardware settings
+Считать аппаратные настройки|||Read hardware settings
+Эти настройки общие для профилей. Прошивка сохраняет их отдельно. Открытие приложения ничего не переключает.|||These settings are shared across profiles. Firmware stores them separately. Opening the application changes nothing.
+Изменить таймер сна|||Change sleep timer
+Сон при бездействии (минуты, 0 — отключить)|||Idle sleep (minutes, 0 — disable)
+Применить|||Apply
+Тестер SDL|||SDL tester
+Подключение…|||Connecting…
+Тестер запущен|||Tester running
+Тестер остановлен|||Tester stopped
+Остановить тестер|||Stop tester
+Запустить тестер|||Start tester
+Переподключить|||Reconnect
+Нажатия кнопок, стики, триггеры и доступные датчики обновляются в реальном времени. SDL открывается только явной командой и останавливается при уходе с вкладки и перед настройкой геймпада.|||Buttons, sticks, triggers and available sensors update in real time. SDL opens only on explicit command and stops when leaving the tab and before controller configuration.
+Батарея: |||Battery: 
+Прошивка: |||Firmware: 
+Кнопки|||Buttons
+Нажато: |||Pressed: 
+Стики и триггеры|||Sticks and triggers
+Триггер |||Trigger 
+Датчики движения|||Motion sensors
+Гироскоп · рад/с|||Gyroscope · rad/s
+Этот режим не предоставляет датчик через SDL.|||This mode does not expose the sensor via SDL.
+Акселерометр · м/с²|||Accelerometer · m/s²
+Zero (параметр прошивки)|||Zero (firmware parameter)
+End (параметр прошивки)|||End (firmware parameter)
+Настройки записываются в память активного профиля; другие параметры профиля не меняются. Кривые триггеров попадают в общий обработанный буфер, включая расширенный ввод Native SDL.|||Settings are written to active profile memory; other profile settings are not changed. Trigger curves reach the shared processed buffer, including extended Native SDL input.
+Левый триггер · LT|||Left trigger · LT
+Правый триггер · RT|||Right trigger · RT
+Центр шаблона %|||Template center %
+Шкала профиля 0–255. Начальный порог должен быть меньше конечного; точки X — внутри диапазона, X и Y — по возрастанию. Изменённая кривая становится пользовательской.|||Profile scale 0–255. Start threshold must be less than end; X points inside the range, X and Y ascending. A changed curve becomes custom.
+Ненулевой Zero может давать скачок выходного значения в этой прошивке. Для обычной мёртвой зоны используй шаблон выше.|||Non-zero Zero may cause an output jump in this firmware. For a regular deadzone use the template above.
+Запись в память активного профиля · формат 7.1|||Write to active profile memory · 7.1 format
+Левая рукоятка|||Left grip
+Правая рукоятка|||Right grip
+Минимальный уровень (0–255)|||Minimum level (0–255)
+Максимальный уровень (0–255)|||Maximum level (0–255)
+Порог входной вибрации (0–255)|||Input vibration threshold (0–255)
+Порог нажатия триггера (0–255)|||Trigger press threshold (0–255)
+Считать параметры моторов|||Read motor settings
+Параметры активного профиля: настройки игровых эффектов. Применение меняет память геймпада; сохранение после выключения пока не гарантируется. Микроход триггеров не изменяется.|||Active profile settings for game effects. Applying changes controller memory; persistence after power-off is not guaranteed yet. Trigger microtravel is unchanged.
+Параметры активного профиля|||Active profile settings
+Основная вибрация|||Main vibration
+Вибрация триггеров|||Trigger vibration
+Источник эффекта|||Effect source
+Триггеры при нажатии + основной вибрации|||Triggers on press + main vibration
+Применить игровые настройки|||Apply game settings
+Для длинного хода: включает триггеры, выбирает основные моторы как источник и задаёт минимальные пороги. Силу настрой ползунками, затем нажми «Применить».|||For long travel: enables triggers, selects main motors as source and sets minimum thresholds. Adjust strength with sliders, then press “Apply”.
+Короткий тест моторов|||Short motor test
+Короткий импульс выбранных моторов. Ползунки задают силу проверки, а не настройки игровых эффектов.|||A short pulse of the selected motors. Sliders set test strength, not game effect settings.
+Проверить вибрацию|||Test vibration
+Проверить четыре мотора|||Test all four motors
+Для отдельной проверки триггеров нужен донгл и закрытые Steam/Padctl. Вибрация длится 0,3 с.|||A dongle and closed Steam/Padctl are required to test trigger motors separately. Vibration lasts 0.3 s.
+'''
+
+
+def _decode(value):
+    return value.replace('\\n', '\n')
+
+
+RU_EN = {}
+for _line in _RAW.splitlines():
+    if '|||' in _line:
+        _key, _value = _line.split('|||', 1)
+        RU_EN[_decode(_key)] = _decode(_value)
+
+# Common labels supplied by the Python model/bridge and shown in QML.
+RU_EN.update({
+    'Заряжается': 'Charging',
+    'Доступ разрешён': 'Access allowed',
+    'Доступ выключен': 'Access disabled',
+    'Свободен': 'Free',
+    'Доступ разрешён · Свободен': 'Access allowed · Free',
+    'Не определён': 'Not determined',
+    'Не опрошено': 'Not probed',
+    'Только GPA6': 'GPA6 only',
+    'Опрос отключён': 'Probe disabled',
+    'Ошибка': 'Error',
+    'Доступно': 'Available',
+    'Отсутствует': 'Absent',
+    'Размер не совпадает': 'Size mismatch',
+    'Формат LSTA': 'LSTA format',
+    'GPA6': 'GPA6',
+    'Legacy': 'Legacy',
+    'Статика по каналам': 'Per-channel static',
+    'Покадровая анимация': 'Frame animation',
+    'По умолчанию': 'Default',
+    'Радуга': 'Rainbow',
+    'Дыхание': 'Breathing',
+    'Градиент': 'Gradient',
+    'Статика': 'Solid',
+    'Выключить': 'Off',
+    'Плавный': 'Smooth',
+    'Новый черновик': 'New draft',
+    'Новый черновик LTCF': 'New LTCF draft',
+    'Новый черновик LTRX': 'New LTRX draft',
+    'Новый черновик LANT': 'New LANT draft',
+    'Снимок устройства': 'Device snapshot',
+    'профиль 1': 'profile 1',
+    'Неоновый наклон': 'Neon tilt',
+    'Закатный наклон': 'Sunset tilt',
+    'Заряд · полоса': 'Charge · strip',
+    'Заряд · событие': 'Charge · event',
+    'Кнопки · A — вспышка': 'Buttons · A — flash',
+    'Кнопки · волны': 'Buttons · waves',
+    'Неоновая лента': 'Neon strip',
+    'Тёплый спектр': 'Warm spectrum',
+    '10 кадров · волна': '10 frames · wave',
+    '10 кадров · пульс': '10 frames · pulse',
+    'Штатный': 'Stock',
+    'Наш режим': 'Our mode',
+    'Локальный': 'Local',
+    'Наклон': 'Tilt',
+    'Заряд': 'Charge',
+    'Кнопки': 'Buttons',
+    'Кадры': 'Frames',
+    'Нанято': 'Pressed',
+    'LGHT v2 · штатная подсветка': 'LGHT v2 · stock lighting',
+    'переменная длина': 'variable length',
+    'A3 kind 4. Длина блока зависит от эффекта и числа цветов. Режим LGHT solid не определяет владельца подсветки.': 'A3 kind 4. Block length depends on the effect and number of colors. LGHT solid mode does not determine the lighting owner.',
+    'XMUL · mapping': 'XMUL · mapping',
+    'A3 kind 5. XMUL переменной длины: фиксированный размер не проверяется, показывается фактическая длина из A3.': 'A3 kind 5. XMUL has variable length: no fixed size is checked, the actual A3 length is shown.',
+    'LTCF v2 · расширенная подсветка': 'LTCF v2 · extended lighting',
+    '137 байт': '137 bytes',
+    'A3 kind 8. 10-канальный фон, наклон, заряд и комбинации. Применение kind 8 активирует LTCF.': 'A3 kind 8. 10-channel background, tilt, charge and combinations. Applying kind 8 activates LTCF.',
+    'LTRX v1 · реакции на кнопки': 'LTRX v1 · button reactions',
+    '97 байт': '97 bytes',
+    'A3 kind 9. Восемь слотов реакций. Применение kind 9 активирует LTCF.': 'A3 kind 9. Eight reaction slots. Applying kind 9 activates LTCF.',
+    'LANT · покадровая анимация': 'LANT · frame animation',
+    '329 байт': '329 bytes',
+    'A3 kind 10. 10 кадров × 10 LED. Отдельный режим LANT; запись только при подтверждённой поддержке прошивки.': 'A3 kind 10. 10 frames × 10 LEDs. Separate LANT mode; written only when firmware support is confirmed.',
+    'LSTA · владелец и статус (read-only)': 'LSTA · owner and status (read-only)',
+    '8 байт': '8 bytes',
+    'A3 kind 11. LSTA + version=1 + owner (0 LGHT, 1 LTCF, 2 LANT) + dirty (0/1) + flags (бит 0 — ошибка сохранения). На прошивках без kind 11 владелец не угадывается.': 'A3 kind 11. LSTA + version=1 + owner (0 LGHT, 1 LTCF, 2 LANT) + dirty (0/1) + flags (bit 0 — save error). On firmware without kind 11 the owner is not guessed.',
+    'опрос расширенных записей отключён': 'extended record probing disabled',
+    'нет связи с устройством': 'no device connection',
+    'требуется GPA6': 'GPA6 required',
+    'устройство не прошло проверку GPA6': 'device did not pass GPA6 validation',
+    'прошивка не поддерживает запись': 'firmware does not support writing',
+    'запись повреждена или имеет другой размер': 'record is corrupted or has a different size',
+    'Владелец подсветки определяется только валидной LSTA (A3 kind 11, read-only). На прошивках без kind 11 владелец не угадывается; режим LGHT solid не определяет владельца подсветки.': 'The lighting owner is determined only by a valid LSTA (A3 kind 11, read-only). On firmware without kind 11 the owner is not guessed; LGHT solid mode does not determine the lighting owner.',
+    'LSTA ещё не читалась; владелец не определяется.': 'LSTA has not been read yet; owner is not determined.',
+    'Выключен': 'Off',
+    'Всегда при заряде': 'Always while charging',
+    'Событие': 'Event',
+    'Событие + заряд': 'Event + charge',
+    'Постоянный фон под точкой': 'Constant background under dot',
+    'Полоса': 'Strip',
+    'Вся подсветка': 'All LEDs',
+    'От центра к краям': 'Center to edges',
+    'Выключена': 'Off',
+    'Переключение (цвет на всё время)': 'Switch (solid for duration)',
+    'Плавно (появление и затухание)': 'Smooth (fade in/out)',
+    'Волна от края (0→9)': 'Wave from edge (0→9)',
+    'Волна от центра (край←центр)': 'Wave from center (edge←center)',
+    'Аналоговая шкала LT/RT (5 LED)': 'Analog scale LT/RT (5 LEDs)',
+    'Аналоговая заливка половины LT/RT': 'Analog half fill LT/RT',
+    'Батарея поверх (цвета LTCF)': 'Battery overlay (LTCF colors)',
+    'Триггеры': 'Triggers',
+    'Фон 00ffff · точка 0000ff': 'Background 00ffff · dot 0000ff',
+    'LTCF v2 · голубой фон, синяя точка, alpha blend 100%': 'LTCF v2 · cyan background, blue dot, 100% alpha blend',
+    'Новый заряд · центр': 'New charge · center',
+    'LTCF v2 · mode 4 фон под точкой, layout 2 центр→края': 'LTCF v2 · mode 4 background under dot, layout 2 center→edges',
+    'Триггеры · шкала LT/RT': 'Triggers · scale LT/RT',
+    'LTRX v1 · kind 5 шкала от края к центру по 5 LED': 'LTRX v1 · kind 5 scale from edge to center across 5 LEDs',
+    'Триггеры · заливка LT/RT': 'Triggers · fill LT/RT',
+    'LTRX v1 · kind 6 аналоговая заливка своей половины': 'LTRX v1 · kind 6 analog fill of own half',
+    'Триггеры · батарея (Mode)': 'Triggers · battery (Mode)',
+    'LTRX v1 · kind 7 батарея поверх, Mode 2 с, цвета LTCF': 'LTRX v1 · kind 7 battery overlay, Mode 2 s, LTCF colors',
+    'Применение LTCF/LTRX/LANT и новых режимов отключено: прошивка не подтвердила LSTA flags & 2.': 'Applying LTCF/LTRX/LANT and new modes is disabled: firmware did not confirm LSTA flags & 2.',
+    'Мини-пресет:': 'Mini preset:',
+    'Новая расширенная подсветка не подтверждена прошивкой: нужен LSTA flags & 2.': 'New extended lighting is not confirmed by firmware: LSTA flags & 2 is required.',
+    'Новый заряд · mode 4 / layout 2': 'New charge · mode 4 / layout 2',
+    'края→центр (-1)': 'edges→center (-1)',
+    'Mode 4 — постоянный фон заряда даже на батарее под точкой (режимы 0–3 прежние). Layout 2 — от центра к краям попарно с половинным последним шагом; direction -1 заполняет от краёв к центру.': 'Mode 4 is a constant charge background even on battery under the dot (modes 0–3 unchanged). Layout 2 fills center→edges in pairs with a half last step; direction -1 fills edges→center.',
+    'Применение kind 9 активирует LTCF. Обычный активный слот требует кнопку и ненулевую длительность; kind 5/6 (аналоговые LT/RT) используют только маску LT 1<<12 и/или RT 1<<13, а duration для них игнорируется. kind 7 показывает батарею поверх всего на duration_ms по любой маске (по умолчанию Mode/Turbo бит 25, 2000 мс), цвета и layout берутся из LTCF и работают даже при mode 0.': 'Applying kind 9 activates LTCF. A normal active slot needs a button and non-zero duration; kind 5/6 (LT/RT analog) allow only mask LT 1<<12 and/or RT 1<<13 and ignore duration. kind 7 shows the battery on top for duration_ms on any mask (default Mode/Turbo bit 25, 2000 ms), using LTCF colors and layout even with mode 0.',
+    'В прошивке обычные реакции складываются с фоном и точкой аддитивно (с насыщением); kind 7 заменяет кадр батареей поверх всего. Разные цвета LT и RT задаются двумя слотами.': 'In firmware, regular reactions add over background and dot with saturation; kind 7 replaces the frame with battery overlay. Use two slots for different LT and RT colors.',
+    'Kind 5: аналоговая шкала от внешнего края к центру по 5 LED для LT и/или RT; duration игнорируется.': 'Kind 5: analog scale from outer edge to center across 5 LEDs for LT and/or RT; duration is ignored.',
+    'Kind 6: аналоговая заливка своей половины (5 LED) для LT и/или RT; duration игнорируется.': 'Kind 6: analog fill of own half (5 LEDs) for LT and/or RT; duration is ignored.',
+    'Kind 7: батарея поверх всего на duration_ms; цвета, яркость и layout берутся из LTCF, работает даже при mode 0.': 'Kind 7: battery overlay for duration_ms; colors, brightness and layout come from LTCF and it works even with mode 0.',
+    'Цвет (из LTCF)': 'Color (from LTCF)',
+    'Длительность (игнор.)': 'Duration (ignored)',
+    'Точка видна при яркости > 0 и маске канала > 0; в предпросмотре точка смешивается с фоном (alpha blend) и при 100% заменяет его, хвост симметричный. Режим заряда mode 4 рисует постоянный фон заряда под точкой.': 'The dot is visible when brightness > 0 and channel mask > 0; in the preview the dot alpha-blends over the background and replaces it at 100%, with a symmetric tail. Charge mode 4 draws a constant charge background under the dot.',
+    'Для аналоговых триггеров доступны только LT и RT.': 'Only LT and RT are available for analog triggers.',
+    '1 · Черновик': '1 · Draft',
+    '2 · LTCF база': '2 · LTCF base',
+    '3 · Наклон': '3 · Tilt',
+    '4 · Заряд': '4 · Charge',
+    '6 · LANT кадры': '6 · LANT frames',
+    'Штатный заводской эффект LGHT v2': 'Stock LGHT v2 factory effect',
+    'Плавный поток цветов по 10 каналам': 'Smooth color flow across 10 channels',
+    'Плавное затухание выбранной палитры': 'Smooth fade of the selected palette',
+    'Переход между 2–8 цветами палитры': 'Transition between 2–8 palette colors',
+    'Один цвет на все каналы': 'One color for all channels',
+    'Погасить подсветку корпуса': 'Turn off body lighting',
+    'LTCF v2 · точка следует за наклоном': 'LTCF v2 · dot follows tilt',
+    'LTCF v2 · тёплый шарик по оси Y': 'LTCF v2 · warm dot along Y axis',
+    'LTCF v2 · индикатор заряда по каналам': 'LTCF v2 · per-channel charge indicator',
+    'LTCF v2 · вспышка подключения и заряд': 'LTCF v2 · connection flash and charge',
+    'LTRX v1 · красная реакция на A': 'LTRX v1 · red reaction on A',
+    'LTRX v1 · волна от края и плавный отклик': 'LTRX v1 · edge wave and smooth response',
+    'Статика по каналам · 10 независимых LED': 'Per-channel static · 10 independent LEDs',
+    'Статика по каналам · янтарь и медь': 'Per-channel static · amber and copper',
+    'LANT 329 байт · 10 кадров × 10 LED': 'LANT 329 bytes · 10 frames × 10 LEDs',
+    'LANT 329 байт · дыхание пятью кадрами': 'LANT 329 bytes · breathing with five frames',
+    'Устройство ещё не читалось. Нажмите «Считать с устройства».': 'Device has not been read yet. Press “Read from controller”.',
+    'Считайте настройки геймпада для редактирования.': 'Read controller settings to edit.',
+    'Считайте аппаратные настройки.': 'Read hardware settings.',
+    'Считайте активный профиль, чтобы менять игровые эффекты.': 'Read the active profile to change game effects.',
+    'Подключён': 'Connected',
+    'Тестер остановлен: геймпад не подключён.': 'Tester stopped: controller is not connected.',
+    'Чтение с устройства (только явная команда, асинхронно)…': 'Reading from controller (explicit command only, asynchronous)…',
+    'Режим выбран в черновик. Применение — только по кнопке.': 'Mode selected into draft. Applying only via button.',
+    'В файле нет корректных пресетов.': 'The file has no valid presets.',
+    'Локальный расширенный черновик загружен; снимок устройства не изменён.': 'Local advanced draft loaded; device snapshot unchanged.',
+    'Настройки активного профиля считаны.': 'Active profile settings read.',
+    'Настройки применены и проверены обратным чтением.': 'Settings applied and verified by readback.',
+    'Аппаратные настройки считаны.': 'Hardware settings read.',
+    'Применено и проверено обратным чтением.': 'Applied and verified by readback.',
+    'Параметры моторов считаны.': 'Motor settings read.',
+    'Настройки моторов применены и считаны обратно.': 'Motor settings applied and read back.',
+    'Тестовый импульс моторов отправлен.': 'Motor test pulse sent.',
+    'Тестовый импульс четырёх моторов отправлен.': 'Four-motor test pulse sent.',
+    'Исходные настройки возвращены и проверены обратным чтением.': 'Original settings restored and verified by readback.',
+    'Быстрое переключение профилей Fn + ABXY': 'Quick profile switching Fn + ABXY',
+    'Переназначения в прошивке': 'Firmware remapping',
+    'Подавление мелкого дрожания стиков': 'Stick jitter filtering',
+    'Автокалибровка центра стиков': 'Stick center auto-calibration',
+    'Подавление отскока стиков': 'Stick rebound suppression',
+    'Геймпад вернул 0: этот ответ не различает выключенный сон и заводской таймер. Для явной настройки включите изменение таймера.': 'The controller returned 0: this reply cannot distinguish disabled sleep from the factory timer. Enable timer editing for an explicit setting.',
+    'Таймер для обычного подключения. При потере связи прошивка может использовать отдельный таймер выключения.': 'Timer for the normal connection. On link loss the firmware may use a separate power-off timer.',
+    'Канал триггера': 'Trigger channel',
+    'Основные моторы: левый первым': 'Main motors: left first',
+    'Основные моторы: правый первым': 'Main motors: right first',
+    'Включен': 'Enabled',
+    'Выключен ': 'Off ',
+})
+
+
+import re as _re
+
+_REPLACEMENTS = [
+    ('LTCF (расширенная)', 'LTCF (extended)'),
+    ('LGHT (штатная)', 'LGHT (stock)'),
+    ('LANT (кадры)', 'LANT (frames)'),
+    ('LGHT v2 прочитан; владелец по solid не определяется.',
+     'LGHT v2 read; solid mode does not determine the owner.'),
+    (_re.compile(r'^XMUL переменной длины: (\d+) байт \(без проверки фиксированного размера\)\.$'),
+     r'XMUL variable length: \1 bytes (no fixed size check).'),
+    (_re.compile(r'^LTCF v2: фон (\d+)/10 каналов, точка (\d+)%, заряд (.+)$'),
+     r'LTCF v2: background \1/10 channels, dot \2%, charge \3'),
+    (_re.compile(r'^LTRX v1: активных слотов (\d+) из 8(.*)$'),
+     r'LTRX v1: active slots \1 of 8\2'),
+    ('(активирует LTCF)', '(activates LTCF)'),
+    (_re.compile(r'^LSTA v1: владелец (.+); dirty (\d); flags (0x[0-9a-f]+)(.*)$'),
+     r'LSTA v1: owner \1; dirty \2; flags \3\4'),
+    (_re.compile(r'^Владелец: (.+) · version (\d+) · dirty: (да|нет) · ошибка сохранения: (да|нет) · расширения: (да|нет) · flags (0x[0-9a-f]+)$'),
+     r'Owner: \1 · version \2 · dirty: \3 · save error: \4 · extensions: \5 · flags \6'),
+    (_re.compile(r'^Владелец: (.+) · version (\d+) · dirty: (да|нет) · ошибка сохранения: (да|нет) · flags (0x[0-9a-f]+)$'),
+     r'Owner: \1 · version \2 · dirty: \3 · save error: \4 · flags \5'),
+    ('LSTA (kind 11) отсутствует или не прочитана; владелец не угадывается на старых прошивках.',
+     'LSTA (kind 11) is absent or not read; the owner is not guessed on older firmware.'),
+]
+_REPLACEMENTS = [
+    (pattern, repl) for pattern, repl in _REPLACEMENTS
+]
+
+
+def translate(text, language='ru'):
+    if language != 'en' or not isinstance(text, str):
+        return text
+    direct = RU_EN.get(text)
+    if direct is not None:
+        return direct
+    result = text
+    for pattern, repl in _REPLACEMENTS:
+        if hasattr(pattern, 'sub'):
+            result = pattern.sub(repl, result)
+        else:
+            result = result.replace(pattern, repl)
+    if result != text:
+        # Translate any Russian labels embedded in a composed sentence.
+        for ru, en in RU_EN.items():
+            if len(ru) > 3 and ru in result:
+                result = result.replace(ru, en)
+        result = result.replace('да', 'yes').replace('нет', 'no')
+    return result
+
+
+class I18n(QObject):
+    languageChanged = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._language = 'ru'
+
+    @Property(str, notify=languageChanged)
+    def language(self):
+        return self._language
+
+    @Slot(str)
+    def setLanguage(self, language):
+        value = 'en' if language == 'en' else 'ru'
+        if value != self._language:
+            self._language = value
+            self.languageChanged.emit()
+
+    @Slot(str, str, result=str)
+    def tr(self, text, language='ru'):
+        return translate(text, language)

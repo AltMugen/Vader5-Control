@@ -85,11 +85,19 @@ if platform == 'windows':
         Vader5_RumbleLog("Vader 5 HID rumble selected");
         if (SDL_HIDAPI_Flydigi_UsesUnnumbered32ByteReports(device)) {
             // Report ID zero and the checksummed 0x12 command used by the motor tester.
-            const Uint8 checksum = (Uint8)(FLYDIGI_V2_HAPTIC_COMMAND + 6 + low + high);
-            const Uint8 packet[FLYDIGI_V2_RAW_PACKET_SIZE + 1] = {
-                0, FLYDIGI_V2_MAGIC1, FLYDIGI_V2_MAGIC2, FLYDIGI_V2_HAPTIC_COMMAND,
-                6, low, high, 0, 0, checksum
-            };
+            Uint8 packet[FLYDIGI_V2_RAW_PACKET_SIZE + 1];
+            Uint8 checksum = 0;
+            SDL_zeroa(packet);
+            packet[1] = FLYDIGI_V2_MAGIC1;
+            packet[2] = FLYDIGI_V2_MAGIC2;
+            packet[3] = FLYDIGI_V2_HAPTIC_COMMAND;
+            packet[4] = 6;
+            packet[5] = low;
+            packet[6] = high;
+            for (int b = 3; b <= 31; ++b) {
+                checksum = (Uint8)(checksum + packet[b]);
+            }
+            packet[32] = checksum;
             return SDL_HIDAPI_SendRumble(device, packet, sizeof(packet)) == sizeof(packet) ||
                    SDL_SetError("Couldn't send Vader 5 HID rumble packet");
         }
