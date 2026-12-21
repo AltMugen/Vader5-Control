@@ -15,6 +15,8 @@ Item {
     readonly property var currentReaction: bridge.ltrxDraft.slots[reactionSlot]
     readonly property bool batterySlot: currentReaction && currentReaction.usesLtc === true
     property bool keyboardBits: false
+    property bool ltcMaskExpanded: false
+    property bool animationMaskExpanded: false
     onReactionSlotChanged: bridge.previewReaction(reactionSlot)
     property bool brushEnabled: false
     property string brushColor: "#00d9ff"
@@ -825,6 +827,43 @@ Item {
 
                     RowLayout {
                         Layout.fillWidth: true
+                        spacing: 10
+                        Label {
+                            text: tr("Яркость всех каналов")
+                            color: theme.textDim
+                            font.pixelSize: 11
+                            Layout.preferredWidth: 150
+                        }
+                        ControlSlider {
+                            id: ltcAllBrightness
+                            Layout.fillWidth: true
+                            from: 0
+                            to: 100
+                            stepSize: 1
+                            snapMode: Slider.SnapAlways
+                            enabled: !bridge.busy
+                            onValueChanged: {
+                                if (Math.round(value) !== bridge.ltcDraft.maskPercent)
+                                    bridge.setLtcBrightnessAll(Math.round(value))
+                            }
+                        }
+                        Label {
+                            Layout.preferredWidth: 42
+                            horizontalAlignment: Text.AlignRight
+                            text: bridge.ltcDraft.maskPercent + "%"
+                            color: theme.textMain
+                            font.pixelSize: 11
+                        }
+                    }
+                    Binding {
+                        target: ltcAllBrightness
+                        property: "value"
+                        value: bridge.ltcDraft.maskPercent
+                        restoreMode: Binding.RestoreNone
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
                         spacing: 16
                         ColumnLayout {
                             spacing: 3
@@ -872,13 +911,41 @@ Item {
                         }
                     }
 
-                    Label {
-                        text: tr("Маска каналов 0–255")
-                        color: theme.textDim
-                        font.pixelSize: 12
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Button {
+                            text: pageRoot.ltcMaskExpanded
+                                  ? tr("Свернуть маску каналов")
+                                  : tr("Маска каналов 0–255")
+                            enabled: !bridge.busy
+                            onClicked: pageRoot.ltcMaskExpanded = !pageRoot.ltcMaskExpanded
+                            background: Rectangle {
+                                radius: 7
+                                color: pageRoot.ltcMaskExpanded ? theme.accentSoft : "#1c2230"
+                                border.color: pageRoot.ltcMaskExpanded ? theme.accent : theme.border
+                            }
+                            contentItem: Label {
+                                text: parent.text
+                                color: pageRoot.ltcMaskExpanded ? "#d6e8ff" : theme.textDim
+                                font.pixelSize: 11
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                leftPadding: 10
+                                rightPadding: 10
+                            }
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: tr("Ползунок выше задаёт яркость всех каналов сразу. Здесь можно задать точные значения по каналам.")
+                            color: theme.textDim
+                            font.pixelSize: 10
+                            wrapMode: Text.WordWrap
+                        }
                     }
                     GridLayout {
                         Layout.fillWidth: true
+                        visible: pageRoot.ltcMaskExpanded
                         columns: 5
                         columnSpacing: 10
                         rowSpacing: 6
@@ -1868,13 +1935,78 @@ Item {
                         }
                     }
 
-                    Label {
-                        text: tr("Маска каналов LANT 0–255")
-                        color: theme.textDim
-                        font.pixelSize: 11
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+                        Label {
+                            text: tr("Яркость всех каналов")
+                            color: theme.textDim
+                            font.pixelSize: 11
+                            Layout.preferredWidth: 150
+                        }
+                        ControlSlider {
+                            id: animationAllBrightness
+                            Layout.fillWidth: true
+                            from: 0
+                            to: 100
+                            stepSize: 1
+                            snapMode: Slider.SnapAlways
+                            enabled: !bridge.busy
+                            onValueChanged: {
+                                if (Math.round(value) !== bridge.animationDraft.maskPercent)
+                                    bridge.setAnimationBrightnessAll(Math.round(value))
+                            }
+                        }
+                        Label {
+                            Layout.preferredWidth: 42
+                            horizontalAlignment: Text.AlignRight
+                            text: bridge.animationDraft.maskPercent + "%"
+                            color: theme.textMain
+                            font.pixelSize: 11
+                        }
+                    }
+                    Binding {
+                        target: animationAllBrightness
+                        property: "value"
+                        value: bridge.animationDraft.maskPercent
+                        restoreMode: Binding.RestoreNone
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Button {
+                            text: pageRoot.animationMaskExpanded
+                                  ? tr("Свернуть маску каналов LANT")
+                                  : tr("Маска каналов LANT 0–255")
+                            enabled: !bridge.busy
+                            onClicked: pageRoot.animationMaskExpanded = !pageRoot.animationMaskExpanded
+                            background: Rectangle {
+                                radius: 7
+                                color: pageRoot.animationMaskExpanded ? theme.accentSoft : "#1c2230"
+                                border.color: pageRoot.animationMaskExpanded ? theme.accent : theme.border
+                            }
+                            contentItem: Label {
+                                text: parent.text
+                                color: pageRoot.animationMaskExpanded ? "#d6e8ff" : theme.textDim
+                                font.pixelSize: 11
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                leftPadding: 10
+                                rightPadding: 10
+                            }
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: tr("Ползунок выше задаёт яркость всех каналов сразу. Здесь можно задать точные значения по каналам.")
+                            color: theme.textDim
+                            font.pixelSize: 10
+                            wrapMode: Text.WordWrap
+                        }
                     }
                     GridLayout {
                         Layout.fillWidth: true
+                        visible: pageRoot.animationMaskExpanded
                         columns: 5
                         columnSpacing: 10
                         rowSpacing: 6

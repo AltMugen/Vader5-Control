@@ -356,7 +356,9 @@ class QmlExtensionMarkerTests(unittest.TestCase):
         for needle in ('Бета', 'applyLtcMiniPreset', 'cyan_blue',
                        'new_charge', 'extensionsSupported', 'LSTA flags & 2',
                        'slotButtons()', 'Новый заряд', 'durationIgnored',
-                       'Сохранить LTCF'):
+                       'Сохранить LTCF', 'Яркость всех каналов',
+                       'setLtcBrightnessAll', 'ltcMaskExpanded',
+                       'setAnimationBrightnessAll', 'animationMaskExpanded'):
             self.assertIn(needle, text, needle)
 
 

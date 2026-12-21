@@ -341,6 +341,21 @@ def _rgb_hex(color):
     return modes.rgb_hex(color)
 
 
+def _percent_to_mask(value):
+    """Map 0..100% to the LTCF/LANT per-channel mask value 0..255."""
+    value = max(0, min(100, int(value)))
+    return (value * 255 + 50) // 100
+
+
+def _mask_percent(mask):
+    """Average per-channel mask value as 0..100% for the master slider."""
+    values = tuple(mask)
+    if not values:
+        return 0
+    total = sum(int(value) for value in values)
+    return (total * 100 + (len(values) * 255) // 2) // (len(values) * 255)
+
+
 def _int_value(value, label):
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise UserError(f'{label}: ожидается целое число.')
@@ -904,10 +919,12 @@ class AppState:
             return {'color': 'palette', 'brightness': 'standard', 'speed': 'standard'}
         if self.selected_kind == 'ltc':
             if self.ltc_draft.charge.mode and not self.ltc_draft.dot_brightness:
-                return {'color': 'charge', 'brightness': 'charge', 'speed': 'refresh'}
-            return {'color': 'dot', 'brightness': 'dot', 'speed': 'refresh'}
+                return {'color': 'charge', 'brightness': 'all', 'speed': 'refresh'}
+            return {'color': 'dot', 'brightness': 'all', 'speed': 'refresh'}
         if self.selected_kind == 'ltrx':
             return {'color': 'reaction', 'brightness': 'reaction', 'speed': 'duration'}
+        if self.selected_kind == 'animation':
+            return {'color': 'frame', 'brightness': 'all', 'speed': 'standard'}
         return {'color': 'frame', 'brightness': 'standard', 'speed': 'standard'}
 
     def _active_reaction_slot(self):
@@ -923,10 +940,9 @@ class AppState:
             cfg = self.ltc_draft
             if target.get('color') == 'charge':
                 color = _rgb_hex(cfg.charge.band_colors[cfg.charge.band_count - 1])
-                brightness = cfg.charge.brightness if cfg.charge.mode != codec.CHARGE_OFF else 0
             else:
                 color = _rgb_hex(cfg.dot_color)
-                brightness = cfg.dot_brightness
+            brightness = _mask_percent(cfg.mask)
             speed = max(0, min(100, 100 - min(100, cfg.refresh_ms)))
             speed_max = 100
         elif kind == 'ltrx':
@@ -944,7 +960,7 @@ class AppState:
             cfg = self.animation_draft
             frame = cfg.frames[min(self.animation_frame_index, len(cfg.frames) - 1)]
             color = _rgb_hex(frame[min(self.animation_led_index, 9)])
-            brightness = 100
+            brightness = _mask_percent(cfg.mask)
             speed = max(0, min(100, (10 - cfg.interval) * 10))
             speed_max = 100
         else:
@@ -1016,14 +1032,11 @@ class AppState:
 
     def set_quick_brightness(self, value):
         value = max(0, min(100, _int_value(value, 'Яркость')))
-        target = self._quick_target().get('brightness', 'standard')
         if self.selected_kind == 'ltc':
-            cfg = self.ltc_draft
-            if target == 'charge':
-                charge = replace(cfg.charge, brightness=value)
-                self._set_ltc(replace(cfg, charge=charge), preview=False)
-            else:
-                self._set_ltc(replace(cfg, dot_brightness=value), preview=False)
+            # LTCF has no top-level brightness byte: its per-channel mask scales
+            # the whole composed frame (background, dot, charge, reactions).
+            mask = (_percent_to_mask(value),) * 10
+            self._set_ltc(replace(self.ltc_draft, mask=mask), preview=False)
             self.preview_kind = 'ltc'
             return self.ltc_draft
         if self.selected_kind == 'ltrx':
@@ -1049,6 +1062,9 @@ class AppState:
             self.preview_kind = 'ltrx'
             return self.ltrx_draft
         if self.selected_kind == 'animation':
+            mask = (_percent_to_mask(value),) * 10
+            self._set_animation(replace(self.animation_draft, mask=mask), preview=False)
+            self.preview_kind = 'animation'
             return self.animation_draft
         self.preview_kind = 'standard'
         return self.set_brightness(value)
@@ -1125,6 +1141,15 @@ class AppState:
             raise UserError('Нет такого канала маски (0–9).')
         mask[int(index)] = value
         return self._set_ltc(replace(self.ltc_draft, mask=tuple(mask)))
+
+    def set_ltc_mask_all(self, value):
+        value = _int_value(value, 'Маска')
+        if not 0 <= value <= 255:
+            raise UserError('Маска должна быть в диапазоне 0–255.')
+        return self._set_ltc(replace(self.ltc_draft, mask=(value,) * 10))
+
+    def set_ltc_brightness_all(self, value):
+        return self.set_ltc_mask_all(_percent_to_mask(_int_value(value, 'Яркость')))
 
     def set_ltc_scalar(self, key, value):
         fields = {
@@ -1373,6 +1398,15 @@ class AppState:
         mask = list(self.animation_draft.mask)
         mask[index] = value
         return self._set_animation(replace(self.animation_draft, mask=tuple(mask)))
+
+    def set_animation_mask_all(self, value):
+        value = _int_value(value, 'Маска')
+        if not 0 <= value <= 255:
+            raise UserError('Маска должна быть в диапазоне 0–255.')
+        return self._set_animation(replace(self.animation_draft, mask=(value,) * 10))
+
+    def set_animation_brightness_all(self, value):
+        return self.set_animation_mask_all(_percent_to_mask(_int_value(value, 'Яркость')))
 
     def add_animation_frame(self):
         cfg = self.animation_draft
@@ -1911,6 +1945,7 @@ def ltc_map(state):
         'dotColor': _rgb_hex(cfg.dot_color),
         'dotBrightness': cfg.dot_brightness,
         'mask': list(cfg.mask),
+        'maskPercent': _mask_percent(cfg.mask),
         'refreshMs': cfg.refresh_ms,
         'chargeMode': charge.mode,
         'chargeLayout': charge.layout,
@@ -1960,6 +1995,7 @@ def animation_map(state):
         'frameCount': len(cfg.frames),
         'interval': cfg.interval,
         'mask': list(cfg.mask),
+        'maskPercent': _mask_percent(cfg.mask),
         'frameIndex': frame_index,
         'ledIndex': led_index,
         'selectedColor': _rgb_hex(cfg.frames[frame_index][led_index]),

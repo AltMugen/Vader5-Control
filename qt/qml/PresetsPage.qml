@@ -367,7 +367,9 @@ Item {
                                 spacing: 8
                                 Label {
                                     Layout.preferredWidth: 70
-                                    text: tr("Яркость ") + bridge.quick.brightness + "%"
+                                    text: (bridge.quick.brightnessTarget === "all"
+                                           ? tr("Яркость всех каналов") : tr("Яркость"))
+                                          + " " + bridge.quick.brightness + "%"
                                     color: theme.textDim
                                     font.pixelSize: 11
                                 }

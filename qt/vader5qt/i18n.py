@@ -161,6 +161,11 @@ LTCF · база и поканальный фон|||LTCF · base and per-channel
 Канал |||Channel 
 Цвет точки|||Dot color
 Яркость точки, %|||Dot brightness, %
+Яркость всех каналов|||All-channel brightness
+Яркость |||Brightness
+Ползунок выше задаёт яркость всех каналов сразу. Здесь можно задать точные значения по каналам.|||The slider above sets brightness for all channels at once. Use this section for exact per-channel values.
+Свернуть маску каналов|||Hide channel mask
+Свернуть маску каналов LANT|||Hide LANT channel mask
 Только поканальная статика|||Per-channel static only
 Сброс LTCF|||Reset LTCF
 Маска каналов 0–255|||Channel mask 0–255

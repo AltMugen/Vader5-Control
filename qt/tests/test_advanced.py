@@ -59,7 +59,10 @@ class PresetGridTests(unittest.TestCase):
         state.set_quick_color('#112233')
         self.assertEqual(state.ltc_draft.dot_color, (0x11, 0x22, 0x33))
         state.set_quick_brightness(40)
-        self.assertEqual(state.ltc_draft.dot_brightness, 40)
+        self.assertEqual(state.ltc_draft.mask, (102,) * 10)
+        self.assertEqual(state.ltc_draft.dot_brightness, 100)
+        self.assertEqual(state.quick_map()['brightnessTarget'], 'all')
+        self.assertEqual(state.quick_map()['brightness'], 40)
         state.set_quick_speed(20)
         self.assertEqual(state.ltc_draft.refresh_ms, 80)
         preview = model.preview_for(state, False, 0.35)
@@ -71,7 +74,8 @@ class PresetGridTests(unittest.TestCase):
         state.set_quick_color('#22cc88')
         self.assertEqual(state.ltc_draft.charge.band_colors[2], (0x22, 0xcc, 0x88))
         state.set_quick_brightness(55)
-        self.assertEqual(state.ltc_draft.charge.brightness, 55)
+        self.assertEqual(state.ltc_draft.mask, (140,) * 10)
+        self.assertEqual(state.ltc_draft.charge.brightness, 100)
         state.set_quick_speed(10)
         self.assertEqual(state.ltc_draft.refresh_ms, 90)
 
@@ -97,6 +101,49 @@ class PresetGridTests(unittest.TestCase):
         self.assertEqual(state.draft.brightness, 50)
         state.set_quick_speed(0)
         self.assertEqual(state.draft.period, 0)
+
+    def test_ltc_all_channel_brightness_and_collapsible_mask_controls(self):
+        state = model.AppState()
+        state.select_mode('ours_tilt_neon')
+        full_cfg = state.ltc_draft
+        self.assertEqual(model.ltc_map(state)['maskPercent'], 100)
+        state.set_ltc_brightness_all(50)
+        self.assertEqual(state.ltc_draft.mask, (128,) * 10)
+        self.assertEqual(state.ltc_draft.dot_brightness, full_cfg.dot_brightness)
+        self.assertEqual(model.ltc_map(state)['maskPercent'], 50)
+        self.assertEqual(state.quick_map()['brightness'], 50)
+        # The mask scales the whole composed frame, not just the dot.
+        full = modes.preview_ltc(full_cfg, 0.35)
+        half = modes.preview_ltc(state.ltc_draft, 0.35)
+        for before, after in zip(full, half):
+            scaled = modes.scale_color(modes.hex_rgb(before), 128 / 255.0)
+            self.assertEqual(after, modes.rgb_hex(scaled))
+        self.assertNotEqual(full, half)
+
+        state.set_ltc_mask(0, 10)
+        self.assertEqual(state.ltc_draft.mask, (10,) + (128,) * 9)
+        self.assertEqual(model.ltc_map(state)['maskPercent'], 46)
+        state.set_ltc_mask_all(255)
+        self.assertEqual(state.ltc_draft.mask, (255,) * 10)
+        state.set_quick_brightness(0)
+        self.assertEqual(state.ltc_draft.mask, (0,) * 10)
+        self.assertEqual(state.quick_map()['brightness'], 0)
+
+    def test_animation_all_channel_brightness_and_mask_controls(self):
+        state = model.AppState()
+        state.selected_kind = 'animation'
+        self.assertEqual(state.quick_map()['brightnessTarget'], 'all')
+        self.assertEqual(model.animation_map(state)['maskPercent'], 100)
+        state.set_quick_brightness(25)
+        self.assertEqual(state.animation_draft.mask, (64,) * 10)
+        self.assertEqual(state.quick_map()['brightness'], 25)
+        self.assertEqual(model.animation_map(state)['maskPercent'], 25)
+        state.set_animation_mask(0, 10)
+        self.assertEqual(state.animation_draft.mask, (10,) + (64,) * 9)
+        self.assertEqual(model.animation_map(state)['maskPercent'], 23)
+        state.set_animation_brightness_all(50)
+        self.assertEqual(state.animation_draft.mask, (128,) * 10)
+        self.assertEqual(model.animation_map(state)['maskPercent'], 50)
 
     def test_prepare_advanced_for_selection_syncs_static_and_frames(self):
         state = model.AppState()

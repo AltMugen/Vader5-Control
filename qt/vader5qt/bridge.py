@@ -1215,6 +1215,14 @@ class Bridge(QObject):
     def setLtcMask(self, index, value):
         self._edit(lambda: self.state.set_ltc_mask(index, value))
 
+    @Slot(int)
+    def setLtcMaskAll(self, value):
+        self._edit(lambda: self.state.set_ltc_mask_all(value))
+
+    @Slot(int)
+    def setLtcBrightnessAll(self, value):
+        self._edit(lambda: self.state.set_ltc_brightness_all(value))
+
     @Slot(str, int)
     def setLtcScalar(self, key, value):
         self._edit(lambda: self.state.set_ltc_scalar(key, value))
@@ -1303,6 +1311,14 @@ class Bridge(QObject):
     @Slot(int, int)
     def setAnimationMask(self, index, value):
         self._edit(lambda: self.state.set_animation_mask(index, value))
+
+    @Slot(int)
+    def setAnimationMaskAll(self, value):
+        self._edit(lambda: self.state.set_animation_mask_all(value))
+
+    @Slot(int)
+    def setAnimationBrightnessAll(self, value):
+        self._edit(lambda: self.state.set_animation_brightness_all(value))
 
     @Slot()
     def addAnimationFrame(self):
