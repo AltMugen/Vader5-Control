@@ -149,6 +149,16 @@ args=sys.argv[1:]
 log=Path(os.environ["NATIVE_FAKE_LOG"])
 with log.open("a") as out:out.write(json.dumps(args)+"\\n")
 if args[0]=="inspect":
+ if os.environ.get("NATIVE_FAKE_REQUIRE_LOCK"):
+  import fcntl
+  loc=Path(os.environ["XDG_RUNTIME_DIR"])/("vader5-rgb-%d.lock"%os.getuid())
+  fd=os.open(loc,os.O_RDWR)
+  try:
+   fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+  except BlockingIOError:
+   pass
+  else:
+   raise SystemExit(98)
  print(Path(os.environ["NATIVE_FAKE_INSPECT"]).read_text())
 elif args[0]=="verify" or args[:2]==["flash","--dry-run"]:
  role,path=args[-2:]
@@ -173,7 +183,7 @@ class ControllerTests(FirmwareTestBase):
             log=root/"calls";pin=hashlib.sha256(binary.read_bytes()).hexdigest()
             with patch.object(native,"KNOWN",{digest:("rf","1.0.4.8",rf.stat().st_size,"24040e04","current")}), \
                  patch.object(native,"PINNED_BINARY",{"linux":pin}), \
-                 patch.dict(os.environ,{"NATIVE_FAKE_LOG":str(log),"NATIVE_FAKE_INSPECT":str(identity)}):
+                 patch.dict(os.environ,{"NATIVE_FAKE_LOG":str(log),"NATIVE_FAKE_INSPECT":str(identity),"XDG_RUNTIME_DIR":str(root)}):
                 c=firmware.FirmwareController(terminal_state_dir=root/"active")
                 c.setBinary(str(binary));c.addFirmwareFiles([str(rf)])
                 self.assertTrue(c.nativePlan["canInspect"]);self.assertFalse(c.nativePlan["canDryRun"])
@@ -203,7 +213,7 @@ class ControllerTests(FirmwareTestBase):
             rf=root/"image.bin";rf.write_bytes(b"synthetic RF");digest=hashlib.sha256(rf.read_bytes()).hexdigest()
             identity=root/"identity.txt";identity.write_text("Vader 5 Pro F5 at usb-A\nMain 7.1.5.4, SI 3.5.1.8, rf 1.0.2.4, active CRC 29fee9d3\n")
             log=root/"calls";pin=hashlib.sha256(binary.read_bytes()).hexdigest()
-            with patch.object(native,"KNOWN",{digest:("rf","1.0.4.8",rf.stat().st_size,"24040e04","current")}),patch.object(native,"PINNED_BINARY",{"linux":pin}),patch.dict(os.environ,{"NATIVE_FAKE_LOG":str(log),"NATIVE_FAKE_INSPECT":str(identity)}):
+            with patch.object(native,"KNOWN",{digest:("rf","1.0.4.8",rf.stat().st_size,"24040e04","current")}),patch.object(native,"PINNED_BINARY",{"linux":pin}),patch.dict(os.environ,{"NATIVE_FAKE_LOG":str(log),"NATIVE_FAKE_INSPECT":str(identity),"XDG_RUNTIME_DIR":str(root)}):
                 c=firmware.FirmwareController(terminal_state_dir=root/"active")
                 c.setBinary(str(binary));c.addFirmwareFiles([str(rf)])
                 c.inspectFirmwarePlan();self.wait_idle(c)
@@ -261,3 +271,30 @@ class ControllerTests(FirmwareTestBase):
             f.write_bytes(b"switched")
             with self.assertRaises(native.PlanError):
                 native.stage_command_files(binary,"rf",{"rf":image},stage)
+
+    @unittest.skipUnless(os.name=="posix","Linux lock integration")
+    def test_native_inspect_refuses_busy_and_holds_lock_during_cli(self):
+        from vader5qt import device_lock
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);binary=root/"flydigi-vader-5-pro-flasher-4af3901"
+            import sys
+            binary.write_text(FAKE_NATIVE.format(python=sys.executable));binary.chmod(0o755)
+            identity=root/"identity.txt";identity.write_text("Vader 5 Pro F5 at usb-A\nMain 7.1.5.4, SI 3.5.1.8, rf 1.0.2.4, active CRC 29fee9d3\n")
+            log=root/"calls";pin=hashlib.sha256(binary.read_bytes()).hexdigest()
+            with patch.object(native,"PINNED_BINARY",{"linux":pin}),patch.dict(os.environ,
+                    {"NATIVE_FAKE_LOG":str(log),"NATIVE_FAKE_INSPECT":str(identity),
+                     "XDG_RUNTIME_DIR":str(root),"NATIVE_FAKE_REQUIRE_LOCK":"1"}):
+                c=firmware.FirmwareController(terminal_state_dir=root/"active")
+                c.setBinary(str(binary))
+                hold=device_lock.acquire_rgb_lock()
+                try:
+                    c.inspectFirmwarePlan()
+                    self.assertFalse(c.busy)
+                    self.assertFalse(log.exists())
+                    self.assertFalse(c.nativePlan["inspected"])
+                finally:
+                    device_lock.release_rgb_lock(hold)
+                c.inspectFirmwarePlan();self.wait_idle(c)
+                self.assertTrue(c.nativePlan["inspected"])
+                fresh=device_lock.acquire_rgb_lock()
+                device_lock.release_rgb_lock(fresh)

@@ -9,6 +9,11 @@ from pathlib import Path
 import subprocess
 import sys
 
+try:
+    from .device_lock import acquire_rgb_lock, release_rgb_lock, SharedDeviceLockError
+except ImportError:  # standalone visible-terminal script
+    from device_lock import acquire_rgb_lock, release_rgb_lock, SharedDeviceLockError
+
 
 def main(argv):
     if len(argv) < 3:
@@ -19,11 +24,18 @@ def main(argv):
         active = json.loads((directory / 'active.json').read_text(encoding='utf-8'))
         if active.get('token') != token:
             return 2
+        lock = None
         try:
+            lock = acquire_rgb_lock()
             code = subprocess.call(argv[2:], shell=False)
+        except SharedDeviceLockError as error:
+            print(str(error),file=sys.stderr)
+            code = 75  # Busy; no child started or firmware write attempted.
         except OSError as error:
             print(f'Failed to start command: {error}', file=sys.stderr)
             code = 127
+        finally:
+            release_rgb_lock(lock)
         temp = directory / 'done.tmp'
         with temp.open('x', encoding='utf-8') as stream:
             json.dump({'token': token, 'exit_code': code}, stream)

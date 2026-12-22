@@ -122,6 +122,11 @@ class FirmwareTestBase(unittest.TestCase):
         holder = tempfile.TemporaryDirectory()
         self.addCleanup(holder.cleanup)
         directory = Path(holder.name)
+        runtime=directory/"runtime"
+        runtime.mkdir(mode=0o700)
+        env=mock.patch.dict(os.environ,{"XDG_RUNTIME_DIR":str(runtime)})
+        env.start()
+        self.addCleanup(env.stop)
         binary, image = _make_fake_files(
             directory, image_name=image_name, binary_name=binary_name)
         log = directory / "calls.jsonl"

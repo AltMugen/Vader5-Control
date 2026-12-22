@@ -39,7 +39,7 @@ import threading
 import tempfile
 import time
 
-from . import native_flasher as native
+from . import native_flasher as native, device_lock
 
 try:
     from PySide6.QtCore import (Property, QObject, QTimer, QUrl, QProcess,
@@ -380,6 +380,7 @@ class FirmwareController(QObject):
         self._last_action = ''
         self._journal = []
         self._process = None
+        self._process_rgb_lock = None
         self._cancel_requested = False
         self._timed_out = False
         self._start_error = ''
@@ -532,6 +533,11 @@ class FirmwareController(QObject):
         if self._busy or self._pad_busy() or self._links_only:
             raise FirmwareError('Операция недоступна.')
         self._native_check_artifacts(check_files=action!="native-inspect")
+        if action in ('native-inspect','native-dry','native-preflash'):
+            try:
+                self._process_rgb_lock=device_lock.acquire_rgb_lock()
+            except device_lock.SharedDeviceLockError as error:
+                raise FirmwareError(str(error)) from error
         self._active_action=action
         self._active_key=None
         self._active_command=[self._binary['path'],*args]
@@ -553,7 +559,11 @@ class FirmwareController(QObject):
         process.finished.connect(self._on_process_finished)
         process.errorOccurred.connect(self._on_process_error)
         self._timeout.start(120000)
-        process.start(self._binary['path'],list(args))
+        try:
+            process.start(self._binary['path'],list(args))
+        except Exception as error:
+            self._start_error=str(error)
+            self._finish_action(-1)
 
     def _native_fail(self,error,*,uncertain=False):
         self._native_chain=[]
@@ -1268,6 +1278,11 @@ class FirmwareController(QObject):
             args = build_cli_args(
                 action, self._target,
                 self._image['path'] if action != 'inspect' and self._image else '')
+            if action in ('inspect','dry-run'):
+                try:
+                    self._process_rgb_lock=device_lock.acquire_rgb_lock()
+                except device_lock.SharedDeviceLockError as error:
+                    raise FirmwareError(str(error)) from error
         except FirmwareError as error:
             self._invalidate_preflight()
             self._append_journal(
@@ -1302,7 +1317,11 @@ class FirmwareController(QObject):
         process.errorOccurred.connect(self._on_process_error)
         interval = 60000 if action == 'verify' else 120000
         self._timeout.start(interval)
-        process.start(self._binary['path'], [str(item) for item in args])
+        try:
+            process.start(self._binary['path'], [str(item) for item in args])
+        except Exception as error:
+            self._start_error=str(error)
+            self._finish_action(-1)
 
     @Slot()
     def cancelOperation(self):
@@ -1359,6 +1378,9 @@ class FirmwareController(QObject):
         self._timeout.stop()
         process = self._process
         self._process = None
+        if self._process_rgb_lock is not None:
+            device_lock.release_rgb_lock(self._process_rgb_lock)
+            self._process_rgb_lock=None
         if process is not None:
             try:
                 process.deleteLater()
