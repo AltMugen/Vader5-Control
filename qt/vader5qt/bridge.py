@@ -1062,6 +1062,13 @@ class Bridge(QObject):
         if value == self._experimental and self._prefs.get('experimental') is value:
             return
         self._experimental = value
+        if not value:
+            # Hide the beta editor without discarding its local draft. Do not
+            # carry an armed write or a listening/recording subscription across.
+            self._mapping_armed = False
+            self.stopMappingListen()
+            self.stopMacroRecording()
+            self.mappingChanged.emit()
         self._prefs['experimental'] = value
         self._save_prefs()
         self.experimentalChanged.emit()

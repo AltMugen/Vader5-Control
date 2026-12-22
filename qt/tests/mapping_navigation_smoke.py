@@ -64,7 +64,10 @@ def main(output):
             wait()
             assert bridge.mappingState['visible'] and not bridge.mappingState['detected']
             nav = find_item(window.contentItem(), 'mappingNavButton')
-            assert nav is not None and nav.isVisible() and not bridge.mappingState['writable']
+            assert nav is not None and not nav.isVisible() and not bridge.mappingState['writable']
+            bridge.setExperimental(True)
+            wait()
+            assert nav.isVisible()
             click(nav)
             assert page.isVisible()
             assert window.findChild(QQuickItem,'mappingReadButton').isEnabled()
@@ -75,7 +78,7 @@ def main(output):
             wait()
             nav = find_item(window.contentItem(), 'mappingNavButton')
             assert nav is not None and nav.isVisible() and page.isVisible() and bridge.mappingState['supported']
-            assert not bridge.mappingState['armed'] and not bridge.experimental
+            assert not bridge.mappingState['armed'] and bridge.experimental
             actual = mapping_service.read_mapping
             with patch.object(mapping_service,'read_mapping',side_effect=lambda s:actual(s,factory)):
                 click(window.findChild(QQuickItem,'mappingReadButton'))
@@ -89,16 +92,28 @@ def main(output):
             wait()
             assert window.grabWindow().save(str(output/f'macros-{language}.png'))
             assert not window.findChild(QQuickItem,'applyMappingButton').isEnabled()
+            bridge.armMapping(True)
+            assert bridge.mappingState['armed']
+            bridge.setExperimental(False)
+            wait()
+            assert not nav.isVisible() and not page.isVisible()
+            assert not bridge.mappingState['armed'] and bridge.mappingState['ready']
+            bridge.setExperimental(True)
+            wait()
+            assert nav.isVisible()
+            click(nav)
             bridge._on_read_finished({'ok':True,'snapshot':legacy})
             wait()
             assert not nav.isVisible() and not page.isVisible()
             assert not bridge.mappingState['writable']
             assert window.findChild(QQuickItem,'legacyMappingNotice').isVisible()
             assert window.grabWindow().save(str(output/f'legacy-{language}.png'))
+            bridge.setExperimental(False)
+            wait()
         assert not transport.writes and not transport.saves
         window.close()
         shiboken6.delete(engine)
-    print('6 narrow RU/EN screenshots; unknown/GPA6/legacy clicks; beta off; zero writes')
+    print('6 narrow RU/EN screenshots; unknown/GPA6/legacy clicks; beta gate and toggle; zero writes')
 
 if __name__ == '__main__':
     main(sys.argv[1])

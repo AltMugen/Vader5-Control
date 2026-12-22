@@ -12,6 +12,75 @@ except ImportError:  # pragma: no cover - offline tests may only have PyQt6
 
 
 _RAW = r'''
+Используйте актуальный совместимый инструмент обновления. Перед записью считайте версии, проверьте образ и план без записи.|||Use a current compatible update tool. Before writing, read the versions and check the image and plan without writing.
+Образ должен соответствовать чипу: F5-Main.bin → Main, F5-RF.bin → RF, F5-Dongle.bin → приёмник. Telink-чипы не проверяют образ во время записи, поэтому обязательны проверка образа и плана без записи.|||The image must match its chip: F5-Main.bin → Main, F5-RF.bin → RF, F5-Dongle.bin → receiver. Telink chips do not check images during writing; the image and plan checks without writing are mandatory.
+Будет открыт терминал только для выбранного компонента. Перед записью инструмент повторно проверит устройство и запросит подтверждение. Приложение не вводит пароль или подтверждение и не пишет в фоне.|||A terminal will open only for this component. Before writing, the tool checks the device again and asks for confirmation. The app never enters passwords or confirmations or writes in the background.
+Сначала успешно проверьте образ для выбранной цели.|||First successfully check the image for the selected target.
+Сначала успешно проверьте план без записи для выбранного инструмента, образа и цели.|||First successfully check the plan without writing for the selected tool, image and target.
+Считывание версий завершено.|||Version reading completed.
+Образ прошёл проверку без связи с устройством. Теперь проверьте план без записи.|||The image passed its offline check. Now check the plan without writing.
+План проверен без записи. Реальная запись возможна только через видимый терминал с отдельным подтверждением.|||The plan passed its check without writing. Actual writing requires separate confirmation in a visible terminal.
+План проверен без записи. Реальная запись возможна только через видимый терминал с отдельным подтверждением. Также сначала успешно проверьте образ.|||The plan passed its check without writing. Actual writing requires separate confirmation in a visible terminal. Also successfully check the image first.
+Текущие версии|||Current versions
+Если образ приёмника добавлен после завершения обновления геймпада, уберите с главной страницы уже прошитые файлы геймпада. Перед продолжением считайте версии снова.|||If you added the receiver image after the controller update completed, remove the already written controller files from the main page. Read versions again before continuing.
+Main · основная прошивка|||Main · main firmware
+RF · радиомодуль|||RF · radio module
+SI · вспомогательный контроллер|||SI · auxiliary controller
+Беспроводная связь геймпада|||Wireless communication
+Версия из metadata заявлена автором, не удостоверена CLI. Перед обновлением обязательна проверка без записи. Поддерживаемые цели и версии: Main 7.2.2.8, RF 1.0.4.8, приёмник 0.4.8.5.|||The metadata version is declared by its author, not authenticated by the update tool. Checks without writing are required. Supported targets/versions: Main 7.2.2.8, RF 1.0.4.8, receiver 0.4.8.5.
+Выберите или перетащите файлы в соответствующий раздел. Программа определяет компоненты по содержимому, а не имени файла.|||Choose or drop files into the corresponding section. Components are identified by their contents, not by filename.
+Выбрать файл…|||Choose file…
+Главный процессор геймпада|||Main controller processor
+Для обновления SI нужны исходная прошивка, новый образ и загрузчик. Если SI уже совместима, обновление не требуется.|||Updating SI requires the original firmware, new image and loader. If SI is already compatible, no update is needed.
+Для продолжения откройте окно обновления USB-приёмника.|||Open the USB receiver update window to continue.
+Закрыть|||Close
+Здесь появится результат проверок.|||Check results will appear here.
+Инструмент обновления недоступен. Восстановите встроенный инструмент.|||The update tool is unavailable. Restore the bundled tool.
+На этой платформе запись не подтверждена. Используйте ручной режим только при подтверждённой совместимости.|||Writing is unconfirmed on this platform. Only use manual mode with verified compatibility.
+Не отключайте USB и питание. Закройте Steam, Space Station и другие программы управления. После окончания нужно снова считать версии; следующий компонент не запускается автоматически.|||Keep USB and power connected. Close Steam, Space Station and other controller apps. Read versions again afterwards; the next component never starts automatically.
+Нужно считать версии|||Read versions first
+Обновление USB-приёмника|||USB receiver update
+Обновление USB-приёмника…|||Update USB receiver…
+Обновление прошивки|||Firmware update
+Ожидает проверки|||Awaiting checks
+Ожидается завершение внешней команды. Не отключайте устройство. Если терминал пропал, не продолжайте запись: после подтверждённого перезапуска ПК можно снять блокировку и заново считать версии устройства.|||Waiting for the external command. Do not disconnect the device. If the terminal disappears, do not continue writing: after a confirmed PC restart, you may clear the lock and read device versions again.
+Очистить все|||Clear all
+Переход на 7.2: совместимые RF и SI до Main. Приёмник — отдельно. Каждый запуск подтверждается вручную, после записи нужно снова считать версии.|||For 7.2, compatible RF and SI must precede Main. The receiver is separate. Confirm each update manually and read versions again after writing.
+Подключите геймпад кабелем, проверьте его и выберите нужные образы. Выбор файлов не запускает запись.|||Connect the controller by cable, check it and select the required images. Selecting files does not start writing.
+Проверить без записи|||Check without writing
+Проверить образ|||Check image
+Проверка без записи пройдена|||Check without writing passed
+Проверка…|||Checking…
+Проверка и запись|||Checks and update
+Реальная запись запускается только этой отдельной командой после успешной проверки образа и плана без записи для текущих бинарника, образа и цели. Откроется видимый интерактивный терминал; CLI сам запросит родное подтверждение вводом точной фразы. Приложение не перехватывает подтверждение, не передаёт stdin и не пишет в фоне. Для Linux main используется sudo в терминале.|||Real writing can only start through this separate action after both the image and the plan checks pass for the selected binary, image and target. The interactive terminal asks you to type the exact confirmation phrase. The app does not intercept confirmation, pass stdin or write in the background. Linux Main uses sudo in the terminal.
+Сейчас считан геймпад, а не приёмник. Переподключите устройства и считайте версии снова.|||The controller has been read, not the receiver. Reconnect as instructed and read versions again.
+Сначала завершите обновление геймпада. Затем отсоедините кабель, оставьте подключённым только USB-приёмник, включите геймпад в режиме 2.4 ГГц и убедитесь, что он спарен. Обновление выполняется отдельно.|||Finish updating the controller first. Then unplug the cable, leave only the USB receiver connected, turn on the controller in 2.4 GHz mode and ensure it is paired. The receiver is updated separately.
+Сначала проверьте образ, затем план без записи; после смены файла или цели проверки сбрасываются.|||Check the image, then check the plan without writing. Changing the file or target resets the checks.
+Спасибо|||Thanks to
+Считайте версии и добавьте нужные образы. Проверки не изменяют устройство.|||Read the versions and add the required images. Checks do not modify the device.
+Считать версии|||Read versions
+Считывание версий показывает подключённое устройство, проверка образа выполняется без связи с геймпадом, а проверка плана показывает готовность к обновлению без записи. Все действия запускаются вручную, без автоматического повтора.|||Reading versions shows the connected device. The image check runs offline, and the plan check confirms readiness without writing. All actions run manually without automatic retry.
+Считывание…|||Reading…
+Текущая → новая версия|||Current → new version
+Технические подробности|||Technical details
+Файл не выбран|||No file selected
+Файлы прошивки геймпада|||Controller firmware files
+Файлы распознаны. Считайте версии устройства.|||Files identified. Read device versions.
+Требуется проверенный встроенный инструмент обновления.|||The verified bundled update tool is required.
+Выполняется проверка…|||Checking…
+Проверка не пройдена.|||Check failed.
+Версии устройства считаны.|||Device versions read.
+Проверки пройдены. Запись только после отдельного подтверждения в терминале.|||Checks passed. Writing requires separate confirmation in the terminal.
+Подтвердите обновление в терминале. После его завершения считайте версии снова.|||Confirm the update in the terminal. Read versions again afterwards.
+После завершения терминала считайте версии снова. Автоматического повтора нет.|||Read versions again after the terminal finishes. No automatic retry.
+После завершения терминала считайте версии снова.|||Read versions again after the terminal finishes.
+Повторно считайте версии.|||Read versions again.
+Добавьте образы и считайте версии.|||Add images and read versions.
+Результат предыдущей записи неизвестен. Не повторяйте запись вслепую; считайте версии и заново выберите файлы.|||The result of the previous update is unknown. Do not retry blindly; read versions and select files again.
+Устройство изменилось во время проверки; считайте версии снова.|||The device changed during checks; read versions again.
+План изменился после проверки без записи.|||The plan changed after the check without writing.
+Устройство изменилось перед записью. Считайте версии снова.|||The device changed before writing. Read versions again.
+Встроенный инструмент обновления доступен только для Linux/Windows x86-64.|||The bundled update tool is available only for Linux/Windows x86-64.
 Подключите геймпад и считайте настройки устройства, чтобы проверить поддержку маппингов и макросов.|||Connect the controller and read its settings to check mapping and macro support.
 Текущая прошивка не подтвердила поддержку маппингов и макросов GPA6.|||The current firmware has not confirmed GPA6 mapping and macro support.
 Маппинги и макросы GPA6 недоступны на текущей прошивке.|||GPA6 mappings and macros are unavailable on the current firmware.
@@ -541,7 +610,7 @@ W/A/S/D — дополнительные сигналы прошивки|||W/A/S
 AltMugen  ·  Linux и Windows|||AltMugen  ·  Linux and Windows
 Экспериментальные настройки|||Experimental settings
 Включить экспериментальные настройки|||Enable experimental settings
-Стики, триггеры и вибрация. Включайте только если понимаете, что меняете параметры в памяти геймпада.|||Sticks, triggers and vibration. Enable only if you understand that controller memory settings will be changed.
+Стики, триггеры, вибрация, маппинги и макросы. Включайте только если понимаете, что меняете параметры в памяти геймпада.|||Sticks, triggers, vibration, mappings and macros. Enable only if you understand that controller memory settings will be changed.
 Благодарности|||Thanks
 Спасибо <a href="https://github.com/savely-krasovsky">savely-krasovsky</a> за восстановление прошивки Vader 5 Pro, описание протокола и открытый прошивальщик.|||Thanks to <a href="https://github.com/savely-krasovsky">savely-krasovsky</a> for the Vader 5 Pro firmware reconstruction, protocol documentation and the open-source flasher.
 Прошивальщик|||Flasher
@@ -1090,8 +1159,30 @@ _REPLACEMENTS = [
 ]
 
 
+# Presentation aliases for legacy status/log identifiers. Keep the actual
+# backend actions, CLI arguments and technical journal untouched.
+_FIRMWARE_STATUS_LABELS = {
+    'Native Go CLI: выполняется проверка…': 'Выполняется проверка…',
+    'Native CLI проверка не пройдена.': 'Проверка не пройдена.',
+    'Состояние считано native CLI.': 'Версии устройства считаны.',
+    'Нужен встроенный закреплённый native Go CLI.': 'Требуется проверенный встроенный инструмент обновления.',
+    'Сначала успешно выполните verify для выбранного образа и цели.': 'Сначала успешно проверьте образ для выбранной цели.',
+    'Сначала успешно выполните dry run для выбранного бинарника, образа и цели.': 'Сначала успешно проверьте план без записи для выбранного инструмента, образа и цели.',
+    'inspect завершён успешно.': 'Считывание версий завершено.',
+    'verify завершён успешно. Образ прошёл офлайн-проверку; теперь выполните dry run.': 'Образ прошёл проверку без связи с устройством. Теперь проверьте план без записи.',
+    'dry run завершён успешно. Проверьте план; реальная прошивка возможна только через видимый терминал с родным подтверждением CLI.': 'План проверен без записи. Реальная запись возможна только через видимый терминал с отдельным подтверждением.',
+    'dry run завершён успешно. Проверьте план; реальная прошивка возможна только через видимый терминал с родным подтверждением CLI. Сначала также успешно выполните verify.': 'План проверен без записи. Реальная запись возможна только через видимый терминал с отдельным подтверждением. Также сначала успешно проверьте образ.',
+    'inspect: выполняется асинхронно…': 'Считывание…',
+    'verify: выполняется асинхронно…': 'Проверка…',
+    'dry run: выполняется асинхронно…': 'Проверка…',
+}
+
+
 def translate(text, language='ru'):
-    if language != 'en' or not isinstance(text, str):
+    if not isinstance(text, str):
+        return text
+    text = _FIRMWARE_STATUS_LABELS.get(text, text)
+    if language != 'en':
         return text
     direct = RU_EN.get(text)
     if direct is not None:

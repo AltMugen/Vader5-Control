@@ -18,7 +18,7 @@ from ux_smoke import Bridge, I18n, OfflineReader, OfflineFirmware
 FILES = [
     ('main','F5-Main-7.2.2.8.bin','7.2.2.8'),('rf','F5-RF-1.0.4.8.bin','1.0.4.8'),
     ('si-source','SI_3.5.1.8.ufw','3.5.1.8'),('si-target','SI_3.6.0.5.ufw','3.6.0.5'),
-    ('loader','SI-loader.bin','—'),('dongle','F5-Dongle.bin','4.6.7'),
+    ('loader','SI-loader.bin','—'),('dongle','F5-Dongle.bin','0.4.8.5'),
 ]
 
 
@@ -36,6 +36,13 @@ class FakeNative(OfflineFirmware):
     @Property('QVariantMap',notify=nativePlanChanged)
     def nativePlan(self):
         files=[row(*f) for f in FILES if f[1] in self.chosen]
+        if len(files)==1 and files[0]['role']=='dongle':
+            inspected=self.mode=='inspected'
+            stages=[{'chip':'dongle','current':'0.4.8.4','target':'0.4.8.5','status':'ready' if inspected else 'pending','required':True,'path':files[0]['path'],'reason':''}]
+            return {'files':files,'stages':stages,'ready':inspected,'inspected':inspected,'binaryPinned':True,'busy':False,
+                    'nextChip':'dongle' if inspected else '', 'dryRunReady':inspected and self.checked,'message':'','warnings':[],'missing':[],
+                    'platformSupported':True,'platformWarning':'','canInspect':True,'canDryRun':inspected,'canFlash':inspected and self.checked,
+                    'device':{'kind':'dongle','location':'fake','main':'7.2.2.8','si':'3.6.0.5','version':'0.4.8.4','crc':'abc12345'} if inspected else {}}
         required=['rf','si-source','si-target','loader']
         missing=[kind for kind in required if not any(f['role']==kind for f in files)] if self.mode!='empty' else []
         inspected=self.mode=='inspected';valid=inspected and not missing and any(f['role']=='main' for f in files)
@@ -149,8 +156,32 @@ def main(output):
                 click('confirmNativeFlashButton');assert firmware.calls[-1]==('terminal-only-fake','si')
                 assert not find('nativeFlashButton').property('enabled')
         assert len([c for c in firmware.calls if c[0]=='terminal-only-fake'])==8
+        # The receiver has its own modal and component controls, inaccessible
+        # from the controller's main buttons even when the shared plan is ready.
+        firmware.clearFirmwareFiles();window.resize(1000,660);bridge.setLanguage('ru');wait()
+        click('openDongleFirmwareButton')
+        receiver_dialog=find('dongleFirmwareDialog',QObject)
+        assert receiver_dialog.property('visible')
+        select([FILES[-1][1]])
+        assert not find('dongleCheckButton').property('enabled')
+        click('dongleInspectButton')
+        assert find('dongleCheckButton').property('enabled')
+        assert not find('nativeDryRunButton').property('enabled')
+        click('dongleCheckButton')
+        assert find('dongleFlashButton').property('enabled')
+        assert not find('nativeFlashButton').property('enabled')
+        assert window.grabWindow().save(str(out/'1000-ru-receiver-ready.png'))
+        click('dongleFlashButton')
+        dialog=find('nativeFlashDialog',QObject);assert dialog.property('visible')
+        assert dialog.property('requestedChip')=='dongle'
+        assert not find('confirmNativeFlashButton').property('enabled')
+        find('nativeFlashAcknowledgement').setProperty('checked',True);wait()
+        click('confirmNativeFlashButton')
+        assert firmware.calls[-1]==('terminal-only-fake','dongle')
+        assert not find('dongleFlashButton').property('enabled')
+        assert QMetaObject.invokeMethod(receiver_dialog,'close');wait()
         window.close();shiboken6.delete(engine)
-    print('20 native firmware UI screenshots: file selection, blocked transition, checks, explicit confirmation; only fake terminal requests, no CLI or hardware.')
+    print('21 firmware UI screenshots: grouped files, blocked transition, separate receiver, checks, explicit confirmation; only fake terminal requests, no CLI or hardware.')
     return 0
 
 if __name__=='__main__':sys.exit(main(sys.argv[1]))

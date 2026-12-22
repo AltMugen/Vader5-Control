@@ -29,35 +29,21 @@ ColumnLayout {
             }
             Label{visible:host.mappingStatus.listening;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.warnColor;text:host.tr("Нажмите одну кнопку в течение 10 секунд. Закройте другие программы управления; назначение не изменяется.")}
 
-            GridLayout {
-                Layout.fillWidth:true;columns:parent.width>650?2:1;columnSpacing:14;rowSpacing:8
-                Repeater {
-                    model:[{title:host.tr("Передняя сторона"),cols:panel.width>850?6:4,ids:[22,4,6,7,5,23,8,10,12,13,11,9,14,2,3,0,1,15]}, {title:host.tr("Задние кнопки"),cols:3,ids:[16,17,18,19,20,21]}]
-                    delegate:ColumnLayout {
-                        id: sideGroup
-                        required property var modelData
-                        Layout.fillWidth:true;Layout.preferredWidth:1;Layout.alignment:Qt.AlignTop
-                        Label{text:modelData.title;color:panel.theme.textDim;font.pixelSize:11}
-                        Rectangle {
-                            Layout.fillWidth:true;implicitHeight:grid.implicitHeight+16;radius:18;color:"#111827";border.color:panel.theme.border
-                            GridLayout {
-                                id:grid;anchors.left:parent.left;anchors.right:parent.right;anchors.margins:8;y:8;columns:sideGroup.modelData.cols;rowSpacing:5;columnSpacing:5
-                                Repeater {
-                                    model:modelData.ids
-                                    delegate:Button {
-                                        required property int modelData
-                                        text:panel.sourceName(modelData).replace("D-pad ","")+(panel.count(modelData)>0?" · "+panel.count(modelData):"")
-                                        Accessible.name:panel.sourceName(modelData)
-                                        Layout.fillWidth:true;Layout.preferredWidth:1;Layout.preferredHeight:30
-                                        checkable:true;checked:host.sourceIndex===modelData
-                                        onClicked:host.sourceIndex=modelData
-                                        background:Rectangle{radius:6;color:parent.checked?"#25456d":panel.count(modelData)>0?"#1e3442":panel.theme.surfaceRaised;border.color:parent.checked?panel.theme.accent:panel.theme.border}
-                                    }
-                                }
-                            }
-                        }
-                    }
+            ControllerDiagram {
+                objectName:"mappingControllerDiagram"
+                Layout.minimumWidth:0
+                theme:panel.theme
+                interactive:true
+                selectedSource:host.sourceIndex
+                bindingCounts: {
+                    var counts={}
+                    for (let a of host.currentLayer.activators)
+                        counts[a.source]=(counts[a.source]||0)+a.bindings.length
+                    return counts
                 }
+                translator:host.tr
+                Layout.fillWidth:true
+                onSourceSelected:source=>host.sourceIndex=source
             }
             Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;font.pixelSize:11;text:host.tr("Лицевые кнопки, крестовина, LT/RT и C/Z/M1–M6 — источники. Снятие назначения возвращает родное поведение; дополнительные кнопки не являются выходными кнопками XInput. Отключение цифровой кнопки текущая прошивка не поддерживает.")}
         }

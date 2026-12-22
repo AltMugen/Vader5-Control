@@ -82,6 +82,16 @@ def main(output=None, interactive=False):
                 app.processEvents()
                 time.sleep(.025)
 
+        def visual_child(item, name):
+            # Repeater delegates belong to the visual, not QObject, tree.
+            if item.objectName() == name:
+                return item
+            for child in item.childItems():
+                result = visual_child(child, name)
+                if result:
+                    return result
+            return None
+
         def right(item):
             return item.mapToScene(QPointF(item.width(), 0)).x()
 
@@ -213,6 +223,17 @@ def main(output=None, interactive=False):
                     listen_button=window.findChild(QQuickItem,'mappingListenButton')
                     assert listen_button and listen_button.property('enabled') and QMetaObject.invokeMethod(listen_button,'clicked')
                     wait();assert mapping_page.property('sourceIndex')==19 and not bridge.mappingState['pending']
+                    # Shared vector schematic must select the exact GPA6 source
+                    # from the matching physical position without editing data.
+                    diagram = window.findChild(QQuickItem, 'mappingControllerDiagram')
+                    assert diagram and diagram.isVisible()
+                    for name, source in [('a',0),('right',13),('rm',21),('m1',16)]:
+                        key = visual_child(diagram,'diagramKey_'+name)
+                        assert key and key.property('enabled')
+                        assert QMetaObject.invokeMethod(key,'clicked')
+                        wait()
+                        assert mapping_page.property('sourceIndex')==source
+                        assert key.property('selected') and not bridge.mappingState['pending']
                     assert mapping_page.setProperty('sourceIndex',16);wait()
                     for tab in (1,2,3):
                         assert mapping_page.setProperty('tabIndex',tab);wait()
@@ -265,9 +286,37 @@ def main(output=None, interactive=False):
                     if page == 4:
                         sticks = window.findChild(QQuickItem, 'testerStickPanel')
                         motion = window.findChild(QQuickItem, 'testerMotionPanel')
-                        assert sticks and motion
-                        assert abs(sticks.mapToScene(QPointF()).y() - motion.mapToScene(QPointF()).y()) < 2, 'compact tester stacked'
-                        assert right(sticks) <= motion.mapToScene(QPointF()).x() + 1 and right(motion) <= window.width() - 12
+                        diagram = window.findChild(QQuickItem, 'testerDiagramPanel')
+                        assert sticks and motion and diagram
+                        assert motion.mapToScene(QPointF()).y() >= sticks.mapToScene(QPointF(0, sticks.height())).y()
+                        assert right(sticks) <= window.width() - 12 and right(motion) <= window.width() - 12
+                        assert right(diagram) <= window.width() - 12
+                        # Input is synthetic. No SDL open or controller I/O.
+                        vector=window.findChild(QQuickItem,'testerControllerDiagram')
+                        bridge._tester_buttons=['a','fn','m3','lt','rm']
+                        bridge._tester_axes=[.8,-.4,0,.7,1,.25]
+                        bridge.testerChanged.emit()
+                        wait()
+                        for name in ['a','fn','m3','lt','rm']:
+                            key=visual_child(vector,'diagramKey_'+name)
+                            assert key.property('downNow') and not key.property('enabled')
+                        assert not visual_child(vector,'diagramKey_b').property('downNow')
+                        assert visual_child(vector,'diagramKey_lt').property('travel') == 1
+                        assert visual_child(vector,'diagramKey_ls').property('analogMoved')
+                        assert window.grabWindow().save(str(output / f'active-schematic-{language}.png'))
+                        raw=window.findChild(QQuickItem,'testerRawButtons')
+                        toggle=window.findChild(QQuickItem,'testerRawButtonsToggle')
+                        assert raw and not raw.isVisible() and toggle
+                        assert QMetaObject.invokeMethod(toggle,'click')
+                        wait();assert raw.isVisible()
+                        assert QMetaObject.invokeMethod(toggle,'click')
+                        wait();assert not raw.isVisible()
+                        bridge._tester_buttons=[]
+                        bridge._tester_axes=[0.0]*6
+                        bridge.testerChanged.emit()
+                        wait()
+                        assert not visual_child(vector,'diagramKey_a').property('downNow')
+                        assert not visual_child(vector,'diagramKey_ls').property('analogMoved')
         # Show explicit demo and idle for the same synthetic blue/cyan scene.
         bridge.setLanguage('ru')
         bridge.state.selected_kind = bridge.state.preview_kind = 'ltrx'
@@ -294,7 +343,11 @@ def main(output=None, interactive=False):
             wait()
             sticks = window.findChild(QQuickItem, 'testerStickPanel')
             motion = window.findChild(QQuickItem, 'testerMotionPanel')
+            diagram = window.findChild(QQuickItem,'testerDiagramPanel')
             assert sticks.width() >= 446 and right(motion) <= window.width() - 12
+            assert right(sticks) <= diagram.mapToScene(QPointF()).x() + 1 and right(diagram) <= window.width() - 12
+            assert abs(sticks.mapToScene(QPointF()).y() - diagram.mapToScene(QPointF()).y()) < 2
+            assert diagram.mapToScene(QPointF(0,diagram.height())).y() <= window.height()-24, 'wide diagram cut off'
             assert window.grabWindow().save(str(output / f'wide-{language}-4.png'))
             assert QMetaObject.invokeMethod(window, 'navigate', Q_ARG('QVariant', 7))
             wait()

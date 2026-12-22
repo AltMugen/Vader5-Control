@@ -192,7 +192,7 @@ Item {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
                         color: firmwarePage.cWarn
-                        text: tr("Ожидается завершение внешней команды. Не отключайте устройство. Если терминал пропал, не продолжайте запись: после подтверждённого перезапуска ПК можно снять блокировку и заново выполнить inspect.")
+                        text: tr("Ожидается завершение внешней команды. Не отключайте устройство. Если терминал пропал, не продолжайте запись: после подтверждённого перезапуска ПК можно снять блокировку и заново считать версии устройства.")
                     }
                     Button {
                         visible: firmware.recoveryAvailable
@@ -271,7 +271,7 @@ Item {
                     Label {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
-                        text: tr("Используйте актуальный совместимый Go-прошивальщик. Перед записью выполните inspect, verify и dry run.")
+                        text: tr("Используйте актуальный совместимый инструмент обновления. Перед записью считайте версии, проверьте образ и план без записи.")
                         color: firmwarePage.cWarn
                         font.pixelSize: 12
                     }
@@ -437,7 +437,7 @@ Item {
                     }
                     Label {
                         Layout.fillWidth: true
-                        text: tr("Образ должен соответствовать чипу: F5-Main.bin → main, F5-RF.bin → rf, F5-Dongle.bin → dongle. Telink-чипы не проверяют образ при записи, поэтому verify и dry run обязательны до реальной прошивки.")
+                        text: tr("Образ должен соответствовать чипу: F5-Main.bin → Main, F5-RF.bin → RF, F5-Dongle.bin → приёмник. Telink-чипы не проверяют образ во время записи, поэтому обязательны проверка образа и плана без записи.")
                         color: firmwarePage.cTextDim
                         font.pixelSize: 12
                         wrapMode: Text.WordWrap
@@ -622,7 +622,7 @@ Item {
                     }
                     Label {
                         Layout.fillWidth: true
-                        text: tr("inspect читает подключённое устройство, verify проверяет образ офлайн, dry run читает устройство и показывает план без входа в режим обновления. Команды запускаются только нажатием кнопки, без shell и без автоматического повтора.")
+                        text: tr("Считывание версий показывает подключённое устройство, проверка образа выполняется без связи с геймпадом, а проверка плана показывает готовность к обновлению без записи. Все действия запускаются вручную, без автоматического повтора.")
                         color: firmwarePage.cTextDim
                         font.pixelSize: 12
                         wrapMode: Text.WordWrap
@@ -632,7 +632,7 @@ Item {
                         spacing: 10
 
                         Button {
-                            text: firmware.busy && firmware.operation === "inspect" ? "inspect…" : "inspect"
+                            text: firmware.busy && firmware.operation === "inspect" ? tr("Считывание…") : tr("Считать версии")
                             enabled: firmware.canInspect && !firmware.busy
                             highlighted: true
                             onClicked: firmware.inspectDevice()
@@ -651,7 +651,7 @@ Item {
                             }
                         }
                         Button {
-                            text: firmware.operation === "verify" && firmware.busy ? "verify…" : "verify"
+                            text: firmware.operation === "verify" && firmware.busy ? tr("Проверка…") : tr("Проверить образ")
                             enabled: firmware.canVerify && !firmware.busy
                             highlighted: true
                             onClicked: firmware.verifyImage()
@@ -670,7 +670,7 @@ Item {
                             }
                         }
                         Button {
-                            text: firmware.operation === "dry-run" && firmware.busy ? "dry run…" : "dry run"
+                            text: firmware.operation === "dry-run" && firmware.busy ? tr("Проверка…") : tr("Проверить без записи")
                             enabled: firmware.canDryRun && !firmware.busy
                             highlighted: true
                             onClicked: firmware.dryRun()
@@ -733,7 +733,7 @@ Item {
                         readOnly: true
                         selectByMouse: true
                         text: firmware.liveOutput.length > 0 ? firmware.liveOutput : firmware.lastOutput
-                        placeholderText: tr("Здесь появится вывод inspect / verify / dry run.")
+                        placeholderText: tr("Здесь появится результат проверок.")
                         color: firmwarePage.cTextMain
                         placeholderTextColor: firmwarePage.cTextDim
                         font.family: "monospace"
@@ -774,7 +774,7 @@ Item {
                     }
                     Label {
                         Layout.fillWidth: true
-                        text: tr("Реальная запись запускается только этой отдельной командой после успешных verify и dry run для текущих бинарника, образа и цели. Откроется видимый интерактивный терминал; CLI сам запросит родное подтверждение вводом точной фразы. Приложение не перехватывает подтверждение, не передаёт stdin и не пишет в фоне. Для Linux main используется sudo в терминале.")
+                        text: tr("Реальная запись запускается только этой отдельной командой после успешной проверки образа и плана без записи для текущих бинарника, образа и цели. Откроется видимый интерактивный терминал; CLI сам запросит родное подтверждение вводом точной фразы. Приложение не перехватывает подтверждение, не передаёт stdin и не пишет в фоне. Для Linux main используется sudo в терминале.")
                         color: "#e6c7c7"
                         font.pixelSize: 12
                         wrapMode: Text.WordWrap
@@ -814,7 +814,7 @@ Item {
                         }
                         Label {
                             Layout.fillWidth: true
-                            text: tr("Сначала verify, затем dry run; после смены файла или цели проверки сбрасываются.")
+                            text: tr("Сначала проверьте образ, затем план без записи; после смены файла или цели проверки сбрасываются.")
                             color: firmwarePage.cTextDim
                             font.pixelSize: 11
                             wrapMode: Text.WordWrap

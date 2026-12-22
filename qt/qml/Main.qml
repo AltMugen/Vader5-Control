@@ -35,6 +35,7 @@ ApplicationWindow {
     Connections {
         target: bridge
         function onMappingChanged() { if (stack.currentIndex === 8 && !bridge.mappingState.visible) root.navigate(0) }
+        function onExperimentalChanged() { if (!bridge.experimental && stack.currentIndex >= 5) root.navigate(0) }
     }
     ColorMenu { id: colorMenu; theme: root }
     function chooseColor(field) { colorMenu.showFor(field) }
@@ -62,7 +63,7 @@ ApplicationWindow {
     }
 
     function pageBeta(index) {
-        return [false, false, false, false, false, true, true, true, true][index] === true
+        return [false, false, true, false, false, true, true, true, true][index] === true
     }
 
     property color bg: "#0d1018"
@@ -159,9 +160,9 @@ ApplicationWindow {
                         id: nav
                         property bool active: stack.currentIndex === modelData.page
                         objectName: modelData.page === 8 ? "mappingNavButton" : ""
-                        visible: modelData.page === 8 ? bridge.mappingState.visible : modelData.page < 5 || bridge.experimental
+                        visible: (modelData.page < 5 || bridge.experimental) && (modelData.page !== 8 || bridge.mappingState.visible)
                         Layout.fillWidth: true
-                        Layout.preferredHeight: root.height < 720 && bridge.mappingState.visible ? 39 : 43
+                        Layout.preferredHeight: root.height < 720 && bridge.experimental && bridge.mappingState.visible ? 39 : 43
                         Layout.topMargin: modelData.page === 2 ? 14 : 0
                         Accessible.name: modelData.title
                         onClicked: root.navigate(modelData.page)
@@ -319,7 +320,7 @@ ApplicationWindow {
                     theme: root
                     onExperimentalToggled: {
                         bridge.setExperimental(checked)
-                        if (!checked && stack.currentIndex >= 5 && stack.currentIndex <= 7)
+                        if (!checked && stack.currentIndex >= 5)
                             stack.currentIndex = 0
                     }
                 }

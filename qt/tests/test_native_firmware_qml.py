@@ -7,16 +7,24 @@ QML=Path(__file__).resolve().parents[1]/'qml'
 class NativeFirmwareQmlTests(unittest.TestCase):
     def test_file_drop_and_select_share_passive_classifier(self):
         ui=(QML/'NativeFirmwarePlan.qml').read_text()
-        self.assertIn('FileDialog.OpenFiles',ui)
-        self.assertIn('DropArea',ui)
-        self.assertIn('onAccepted: planView.addUrls(selectedFiles)',ui)
-        self.assertIn('planView.addUrls(d.urls)',ui)
-        body=ui[ui.index('function addUrls'):ui.index('    FileDialog')]
+        section=(QML/'FirmwareFilesSection.qml').read_text()
+        self.assertIn('FileDialog.OpenFiles',section)
+        self.assertIn('DropArea',section)
+        self.assertIn('onAccepted: owner.addUrls(selectedFiles)',section)
+        self.assertIn('owner.addUrls(event.urls)',section)
+        self.assertEqual(section.count('owner.addUrls('),2)
+        for roles in ('["main"]','["rf"]','["si-source","si-target","loader"]','["dongle"]'):
+            self.assertIn('roles:'+roles,ui)
+        self.assertEqual(ui.count('FirmwareFilesSection {'),4)
+        body=ui[ui.index('function addUrls'):ui.index('    Dialog {')]
+        self.assertEqual(ui.count('firmware.addFirmwareFiles('),1)
         self.assertIn('firmware.addFirmwareFiles(',body)
         for forbidden in ('flashFirmwareComponent','dryRunFirmwarePlan','inspectFirmwarePlan','startFlash'):
             self.assertNotIn(forbidden,body)
-        self.assertNotIn('Component.onCompleted',ui)
-        self.assertNotIn('Timer {',ui)
+            self.assertNotIn(forbidden,section)
+        for source in (ui,section):
+            self.assertNotIn('Component.onCompleted',source)
+            self.assertNotIn('Timer {',source)
 
     def test_native_launch_requires_backend_gate_and_explicit_confirmation(self):
         ui=(QML/'NativeFirmwarePlan.qml').read_text()
@@ -25,6 +33,11 @@ class NativeFirmwareQmlTests(unittest.TestCase):
         self.assertIn('nativeFlashDialog.requestedChip===planView.plan.nextChip',ui)
         self.assertIn('enabled:!planView.locked&&!!planView.plan.canDryRun',ui)
         self.assertIn('enabled:!planView.locked&&!!planView.plan.canInspect',ui)
+        self.assertIn('objectName:"dongleFirmwareDialog"',ui)
+        self.assertIn('!!planView.plan.canFlash&&planView.plan.nextChip==="dongle"',ui)
+        self.assertIn('!!planView.plan.canFlash&&planView.plan.nextChip!=="dongle"',ui)
+        self.assertIn('!!planView.plan.canDryRun&&planView.plan.nextChip==="dongle"',ui)
+        self.assertIn('!!planView.plan.canDryRun&&planView.plan.nextChip!=="dongle"',ui)
         original=(QML/'FirmwarePage.qml').read_text()
         self.assertIn('NativeFirmwarePlan {',original)
         self.assertIn('property bool manualExpanded: false',original)
