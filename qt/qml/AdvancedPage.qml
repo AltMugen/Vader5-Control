@@ -11,13 +11,16 @@ Item {
         return text
     }
     property var theme
-    property int reactionSlot: 0
+    objectName: "lightingAdvancedPage"
+    readonly property int reactionSlot: bridge.reactionPreviewSlot
+    function resetScroll() {
+        Qt.callLater(function() { scroll.contentItem.contentY = 0 })
+    }
     readonly property var currentReaction: bridge.ltrxDraft.slots[reactionSlot]
     readonly property bool batterySlot: currentReaction && currentReaction.usesLtc === true
     property bool keyboardBits: false
     property bool ltcMaskExpanded: false
     property bool animationMaskExpanded: false
-    onReactionSlotChanged: bridge.previewReaction(reactionSlot)
     property bool brushEnabled: false
     property string brushColor: "#00d9ff"
     readonly property var quickPalette: [
@@ -41,10 +44,10 @@ Item {
 
     function previewLabel() {
         var kind = bridge.previewKind
-        if (kind === "ltc") return "LTCF · kind 8"
-        if (kind === "ltrx") return "LTRX · kind 9"
-        if (kind === "animation") return "LANT · kind 10"
-        return tr("LGHT v2 / стандартный черновик")
+        if (kind === "ltc") return tr("Фон и яркость")
+        if (kind === "ltrx") return tr("Реакции на кнопки")
+        if (kind === "animation") return tr("Кадры анимации")
+        return tr("Эффект")
     }
 
     function stepKind(step) {
@@ -121,6 +124,20 @@ Item {
                     width: parent.width - 32
                     spacing: 10
 
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Label {
+                            Layout.fillWidth: true
+                            text: pageRoot.tr("Настройки подсветки")
+                            color: theme.textMain
+                            font.pixelSize: 17
+                            font.bold: true
+                        }
+                        Button {
+                            text: pageRoot.tr("Файлы и восстановление") + " ⋯"
+                            onClicked: { bridge.setAdvancedStep(0); pageRoot.resetScroll() }
+                        }
+                    }
                     Flow {
                         Layout.fillWidth: true
                         spacing: 6
@@ -130,7 +147,7 @@ Item {
                             delegate: Button {
                                 text: modelData.label
                                 implicitHeight: 30
-                                onClicked: bridge.setAdvancedStep(modelData.key)
+                                onClicked: { bridge.setAdvancedStep(modelData.key); pageRoot.resetScroll() }
                                 background: Rectangle {
                                     radius: 8
                                     color: bridge.advancedStep === modelData.key
@@ -319,7 +336,7 @@ Item {
 
                     Label {
                         Layout.fillWidth: true
-                        text: tr("Изменения остаются в черновике до сохранения.")
+                        text: tr("Настройки вступают в силу после нажатия «Применить».")
                         color: theme.textDim
                         font.pixelSize: 10
                         wrapMode: Text.WordWrap
@@ -346,6 +363,12 @@ Item {
                 }
             }
 
+            StandardLightingDetails {
+                visible: bridge.advancedStep === 6
+                Layout.fillWidth: true
+                theme: pageRoot.theme
+            }
+
             // ============================================================
             // STEP 0: Read + drafts + local advanced save
             // ============================================================
@@ -365,7 +388,7 @@ Item {
                     spacing: 12
 
                     Label {
-                        text: tr("Чтение и черновик")
+                        text: tr("Файлы и восстановление")
                         color: theme.textMain
                         font.pixelSize: 17
                         font.bold: true
@@ -703,25 +726,20 @@ Item {
                         Layout.fillWidth: true
                         spacing: 10
                         Label {
-                            text: tr("LTCF · база и поканальный фон")
+                            text: tr("Фон и яркость")
                             color: theme.textMain
                             font.pixelSize: 17
                             font.bold: true
                         }
                         Label {
-                            text: "· " + bridge.ltcDraft.source
-                            color: theme.textDim
+                            text: bridge.ltcDraft.dirty ? tr("Не применено") : ""
+                            color: theme.warnColor
                             font.pixelSize: 11
                             Layout.fillWidth: true
                             elide: Text.ElideRight
                         }
-                        Label {
-                            text: bridge.ltcDraft.dirty ? tr("изменён") : tr("чистый")
-                            color: bridge.ltcDraft.dirty ? theme.warnColor : theme.okColor
-                            font.pixelSize: 11
-                        }
                         Button {
-                            text: tr("Применить LTCF")
+                            text: tr("Применить")
                             enabled: bridge.canApplyLtc
                             onClicked: bridge.applyKind("ltc")
                             background: Rectangle { radius: 8; color: parent.enabled ? theme.accent : "#22344f" }
@@ -736,7 +754,7 @@ Item {
                     Label {
                         Layout.fillWidth: true
                         visible: !bridge.kind8Available
-                        text: tr("Запись LTCF v2 (kind 8, 137 байт) недоступна в снимке — применение отключено.")
+                        text: tr("Фоновая подсветка не подтверждена текущей прошивкой. Применение недоступно.")
                         color: theme.warnColor
                         font.pixelSize: 11
                         wrapMode: Text.WordWrap
@@ -995,20 +1013,20 @@ Item {
                         Layout.fillWidth: true
                         spacing: 10
                         Label {
-                            text: tr("LTCF · наклон и точка")
+                            text: tr("Наклон")
                             color: theme.textMain
                             font.pixelSize: 17
                             font.bold: true
                         }
                         Label {
-                            text: "· " + bridge.ltcDraft.source
-                            color: theme.textDim
+                            text: bridge.ltcDraft.dirty ? tr("Не применено") : ""
+                            color: theme.warnColor
                             font.pixelSize: 11
                             Layout.fillWidth: true
                             elide: Text.ElideRight
                         }
                         Button {
-                            text: tr("Применить LTCF")
+                            text: tr("Применить")
                             enabled: bridge.canApplyLtc
                             onClicked: bridge.applyKind("ltc")
                             background: Rectangle { radius: 8; color: parent.enabled ? theme.accent : "#22344f" }
@@ -1132,20 +1150,20 @@ Item {
                         Layout.fillWidth: true
                         spacing: 10
                         Label {
-                            text: tr("LTCF · заряд и комбинации")
+                            text: tr("Заряд")
                             color: theme.textMain
                             font.pixelSize: 17
                             font.bold: true
                         }
                         Label {
-                            text: "· " + bridge.ltcDraft.source
-                            color: theme.textDim
+                            text: bridge.ltcDraft.dirty ? tr("Не применено") : ""
+                            color: theme.warnColor
                             font.pixelSize: 11
                             Layout.fillWidth: true
                             elide: Text.ElideRight
                         }
                         Button {
-                            text: tr("Применить LTCF")
+                            text: tr("Применить")
                             enabled: bridge.canApplyLtc
                             onClicked: bridge.applyKind("ltc")
                             background: Rectangle { radius: 8; color: parent.enabled ? theme.accent : "#22344f" }
@@ -1426,14 +1444,14 @@ Item {
                             font.bold: true
                         }
                         Label {
-                            text: "· " + bridge.ltrxDraft.source
-                            color: theme.textDim
+                            text: bridge.ltrxDraft.dirty ? tr("Не применено") : ""
+                            color: theme.warnColor
                             font.pixelSize: 11
                             Layout.fillWidth: true
                             elide: Text.ElideRight
                         }
                         Button {
-                            text: tr("Сохранить реакции")
+                            text: tr("Применить реакции")
                             enabled: bridge.canApplyLtrx
                             onClicked: bridge.applyKind("ltrx")
                             background: Rectangle { radius: 8; color: parent.enabled ? theme.accent : "#22344f" }
@@ -1469,7 +1487,7 @@ Item {
                             delegate: Button {
                                 text: tr("Слот ") + (index + 1)
                                 implicitHeight: 30
-                                onClicked: pageRoot.reactionSlot = index
+                                onClicked: bridge.previewReaction(index)
                                 background: Rectangle {
                                     radius: 7
                                     color: pageRoot.reactionSlot === index ? theme.accentSoft : "#141a26"
@@ -1778,20 +1796,20 @@ Item {
                         Layout.fillWidth: true
                         spacing: 10
                         Label {
-                            text: tr("LANT · матрица 10 кадров × 10 LED")
+                            text: tr("Кадры анимации")
                             color: theme.textMain
                             font.pixelSize: 17
                             font.bold: true
                         }
                         Label {
-                            text: "· " + bridge.animationDraft.source
-                            color: theme.textDim
+                            text: bridge.animationDraft.dirty ? tr("Не применено") : ""
+                            color: theme.warnColor
                             font.pixelSize: 11
                             Layout.fillWidth: true
                             elide: Text.ElideRight
                         }
                         Button {
-                            text: tr("Применить LANT")
+                            text: tr("Применить")
                             enabled: bridge.canApplyAnimation
                             onClicked: bridge.applyKind("animation")
                             background: Rectangle { radius: 8; color: parent.enabled ? theme.accent : "#22344f" }
@@ -1806,14 +1824,14 @@ Item {
                     Label {
                         Layout.fillWidth: true
                         visible: !bridge.kind10Available
-                        text: tr("Запись LANT (A3 kind 10, ровно 329 байт) отсутствует в текущем снимке — применение отключено. Кадры можно редактировать и сохранять локально.")
+                        text: tr("Текущая прошивка не подтвердила поддержку покадровой анимации. Кадры можно редактировать и сохранять локально.")
                         color: theme.warnColor
                         font.pixelSize: 11
                         wrapMode: Text.WordWrap
                     }
                     Label {
                         Layout.fillWidth: true
-                        text: tr("LANT — отдельный режим подсветки (owner=2 в LSTA). Кликните ячейку матрицы, чтобы выбрать кадр и LED; неактивные строки появятся после добавления кадров.")
+                        text: tr("Покадровая анимация — отдельный режим подсветки. Выберите кадр и канал в таблице; добавьте кадры для расширения анимации.")
                         color: theme.textDim
                         font.pixelSize: 10
                         wrapMode: Text.WordWrap

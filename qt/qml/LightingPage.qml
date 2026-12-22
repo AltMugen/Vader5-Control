@@ -11,6 +11,12 @@ Item {
     }
     property var theme
     property int subPage: 0
+    function openDetails() {
+        if (bridge.busy) return
+        bridge.prepareAdvancedForSelection()
+        subPage = 1
+        details.resetScroll()
+    }
     onSubPageChanged: {
         bridge.setAdvancedVisible(subPage === 1)
         if (visible) tabFade.restart()
@@ -169,7 +175,7 @@ Item {
                         }
                         Button {
                             text: tr("Продвинутые")
-                            onClicked: lightingRoot.subPage = 1
+                            onClicked: lightingRoot.openDetails()
                             implicitHeight: 32
                             background: Rectangle {
                                 radius: 8
@@ -271,12 +277,10 @@ Item {
             PresetsPage {
                 id: presets
                 theme: lightingRoot.theme
-                onOpenAdvanced: {
-                    bridge.prepareAdvancedForSelection()
-                    lightingRoot.subPage = 1
-                }
+                onOpenAdvanced: lightingRoot.openDetails()
             }
             AdvancedPage {
+                id: details
                 theme: lightingRoot.theme
             }
         }

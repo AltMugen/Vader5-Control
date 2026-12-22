@@ -120,13 +120,14 @@ REACTION_KINDS = (
 )
 REACTION_KIND_LABELS = dict(REACTION_KINDS)
 LTCF_STEPS = (
-    (0, '1 · Черновик'),
-    (1, '2 · LTCF база'),
-    (2, '3 · Наклон'),
-    (3, '4 · Заряд'),
-    (4, '5 · LTRX'),
-    (5, '6 · LANT кадры'),
+    (6, 'Эффект'),
+    (1, 'Фон и яркость'),
+    (2, 'Наклон'),
+    (3, 'Заряд'),
+    (4, 'Реакции на кнопки'),
+    (5, 'Кадры анимации'),
 )
+
 
 ERROR_MESSAGES = {
     "global_format": "Формат общих настроек не поддерживается.",
@@ -1525,6 +1526,16 @@ class AppState:
                                    source='Сброс LANT по умолчанию')
 
     # -- detailed setup bridge from Presets ------------------------------
+    def detail_step_for_selection(self):
+        """Resolve the editor section without converting or replacing drafts."""
+        if self.selected_kind == 'ltc':
+            if self._quick_target().get('color') == 'charge':
+                return 3
+            if self.ltc_draft.dot_brightness:
+                return 2
+            return 1
+        return {'standard': 6, 'ltrx': 4, 'animation': 5}[self.selected_kind]
+
     def prepare_advanced_for_selection(self):
         if self.selected_kind == 'ltc':
             self.preview_kind = 'ltc'

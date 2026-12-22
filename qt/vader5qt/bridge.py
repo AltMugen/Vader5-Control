@@ -1608,7 +1608,7 @@ class Bridge(QObject):
         if old_key != self.state.draft_key:
             self._clear_legacy_settings()
         if fresh:
-            self._advanced_step = {'standard': 0, 'ltc': 1, 'animation': 5}[self.state.selected_kind]
+            self._advanced_step = self.state.detail_step_for_selection()
             self.advancedChanged.emit()
         if fresh:
             self._status = ('Снимок активного профиля обновлён; черновики привязаны к этому профилю.')
@@ -1666,7 +1666,7 @@ class Bridge(QObject):
         self._guard(lambda: self.state.select_mode(mode_id))
         if self._error:
             return
-        self._advanced_step = {'standard': 0, 'ltc': 1, 'ltrx': 4, 'animation': 5}[self.state.selected_kind]
+        self._advanced_step = self.state.detail_step_for_selection()
         self.advancedChanged.emit()
         self._status = 'Режим выбран в черновик. Применение — только по кнопке.'
         self._error = ''
@@ -1684,26 +1684,37 @@ class Bridge(QObject):
     def setQuickSpeed(self, value):
         self._edit(lambda: self.state.set_quick_speed(value))
 
+    @Property(int, notify=previewChanged)
+    def reactionPreviewSlot(self):
+        return self._reaction_preview
+
     @Slot()
     def prepareAdvancedForSelection(self):
         if self.busy:
             return
+        self._reaction_preview = self.state._active_reaction_slot()[0]
+        self.setAdvancedStep(self.state.detail_step_for_selection())
+
+    @Slot()
+    def convertStandardDetails(self):
+        if self.busy or self.state.selected_kind != 'standard' or self.state.draft.effect not in ('per_led', 'frames'):
+            return
         result = self._guard(self.state.prepare_advanced_for_selection)
         if self._error or result is None:
             return
-        self._advanced_step = int(result)
-        self.advancedChanged.emit()
+        self.setAdvancedStep(int(result))
         self._after_draft_change()
 
     @Slot(int)
     def setAdvancedStep(self, step):
-        step = max(0, min(5, int(step)))
+        step = max(0, min(6, int(step)))
         self._advanced_step = step
-        mapping = {1: 'ltc', 2: 'ltc', 3: 'ltc', 4: 'ltrx', 5: 'animation'}
-        if step in mapping:
-            self.state.set_preview_kind(mapping[step])
+        mapping = {1: 'ltc', 2: 'ltc', 3: 'ltc', 4: 'ltrx',
+                   5: 'animation', 6: 'standard'}
+        self.state.set_preview_kind(mapping.get(step, self.state.selected_kind))
         self.advancedChanged.emit()
-        self._after_draft_change()
+        self.draftChanged.emit()
+        self._refresh_preview()
 
     @Slot(str, result=bool)
     def hasLightingPreset(self, name):

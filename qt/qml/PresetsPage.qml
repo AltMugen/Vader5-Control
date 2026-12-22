@@ -415,7 +415,7 @@ Item {
                                     stepSize: 1
                                     snapMode: Slider.SnapAlways
                                     enabled: !bridge.busy
-                                    onValueChanged: {
+                                    onMoved: {
                                         if (Math.round(value) !== bridge.quick.speed)
                                             bridge.setQuickSpeed(Math.round(value))
                                     }
@@ -454,6 +454,7 @@ Item {
                                     }
                                 }
                                 Button {
+                                    objectName: "lightingDetailsButton"
                                     text: tr("Подробнее")
                                     enabled: !bridge.busy
                                     onClicked: pageRoot.openAdvanced()

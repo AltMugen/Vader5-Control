@@ -184,6 +184,21 @@ ID используется ссылками в текущем слое. Изм�
 Запись кнопок макроса…|||Recording macro button events…
 Остановка записи событий…|||Stopping event recording…
 
+Не применено|||Not applied
+Настройки вступают в силу после нажатия «Применить».|||Settings take effect after clicking Apply.
+Фоновая подсветка не подтверждена текущей прошивкой. Применение недоступно.|||Background lighting is not confirmed by the current firmware. Apply is unavailable.
+Текущая прошивка не подтвердила поддержку покадровой анимации. Кадры можно редактировать и сохранять локально.|||Frame animation is not confirmed by the current firmware. Frames can be edited and saved locally.
+Покадровая анимация — отдельный режим подсветки. Выберите кадр и канал в таблице; добавьте кадры для расширения анимации.|||Frame animation is a separate lighting mode. Select a frame and channel in the table; add frames to extend the animation.
+Эффект|||Effect
+Фон и яркость|||Background and brightness
+Кадры анимации|||Animation frames
+Настройки подсветки|||Lighting settings
+Файлы и восстановление|||Files and recovery
+Применить реакции|||Apply reactions
+Цвета каналов|||Channel colors
+Перенести в расширенную подсветку?|||Move to advanced lighting?
+Это заменит настройки соответствующего расширенного эффекта. Исходный эффект останется без изменений.|||This replaces the corresponding advanced effect settings. The original effect stays unchanged.
+Перенести в расширенную подсветку…|||Move to advanced lighting…
 Общие настройки|||Global settings
 Применить общие настройки?|||Apply global settings?
 Настройки общие для всех профилей. Изменения вступают в силу только после применения.|||Settings apply to all profiles. Changes take effect only after Apply.
