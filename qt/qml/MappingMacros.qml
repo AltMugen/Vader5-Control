@@ -23,7 +23,37 @@ ColumnLayout {
         let max=insert?(index<macro.steps.length?macro.steps[index].time:65535):(index+1<macro.steps.length?macro.steps[index+1].time:65535)
         let time=old?old.time:Math.min(max,min+100)
         let l=host.layerIndex,m=macroIndex
-        host.editAction("step",old?old.action:{type:0,code:0,value:0,extra:0},0,old?old.event:0,time,min,max,false,(action,when,event,at)=>host.op({op:insert?"add_step":"set_step",layer:l,macro:m,step:index,event:event,time:at,action:action}))
+        host.editAction(macro.mode===3?"step_hold":"step",old?old.action:{type:0,code:0,value:0,extra:0},0,old?old.event:0,time,min,max,false,(action,when,event,at)=>host.op({op:insert?"add_step":"set_step",layer:l,macro:m,step:index,event:event,time:at,action:action}))
+    }
+    Dialog {
+        id: modeConfirm
+        objectName:"macroModeConversionDialog"
+        property int requestedMode:0
+        property int requestedLayer:0
+        property int requestedMacro:0
+        property int spacingMs:50
+        property var preview:({valid:false,before:[],after:[],error:"",token:""})
+        width:570;height:Math.min(540,Overlay.overlay.height-70);modal:true;anchors.centerIn:Overlay.overlay;standardButtons:Dialog.Ok|Dialog.Cancel
+        title:host.tr("Преобразовать последовательность?")
+        function refresh(){preview=bridge.previewMacroMode(requestedLayer,requestedMacro,requestedMode,spacingMs);let button=standardButton(Dialog.Ok);if(button)button.enabled=preview.valid}
+        function start(mode){requestedMode=mode;requestedLayer=host.layerIndex;requestedMacro=panel.macroIndex;spacingMs=50;refresh();open()}
+        onOpened:refresh()
+        onAccepted:if(preview.valid)bridge.applyMacroModeConversion(requestedLayer,requestedMacro,requestedMode,spacingMs,preview.token)
+        contentItem:ColumnLayout {
+            spacing:8
+            Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textMain;text:modeConfirm.requestedMode===3?host.tr("Удержание сохраняет только уникальные нажатия и убирает отпускания. Симуляция стиков недоступна."):host.tr("При выходе из удержания каждое нажатие станет парой нажатие/отпускание. Имена и ID сохраняются.")}
+            RowLayout{Layout.fillWidth:true;Label{text:host.tr("Шаг преобразования, мс");Layout.fillWidth:true;color:panel.theme.textDim}SpinBox{from:1;to:65535;value:modeConfirm.spacingMs;editable:true;onValueModified:{modeConfirm.spacingMs=value;modeConfirm.refresh()}}}
+            Label{visible:!modeConfirm.preview.valid;Layout.fillWidth:true;color:panel.theme.warnColor;wrapMode:Text.WordWrap;text:modeConfirm.preview.error||""}
+            ScrollView{
+                Layout.fillWidth:true;Layout.fillHeight:true;clip:true;contentWidth:availableWidth
+                RowLayout{
+                    width:parent.width
+                    ColumnLayout{Layout.fillWidth:true;Layout.preferredWidth:1;Layout.alignment:Qt.AlignTop;Label{text:host.tr("До")+" · "+modeConfirm.preview.before.length; font.bold:true;color:panel.theme.textMain}Repeater{model:modeConfirm.preview.before;delegate:Label{required property var modelData;Layout.fillWidth:true;wrapMode:Text.WordWrap;text:modelData.time+" ms · "+(modelData.event===0?host.tr("Нажать"):host.tr("Отпустить"))+" · "+modelData.label;color:panel.theme.textDim}}}
+                    ColumnLayout{Layout.fillWidth:true;Layout.preferredWidth:1;Layout.alignment:Qt.AlignTop;Label{text:host.tr("После")+" · "+modeConfirm.preview.after.length;font.bold:true;color:panel.theme.textMain}Repeater{model:modeConfirm.preview.after;delegate:Label{required property var modelData;Layout.fillWidth:true;wrapMode:Text.WordWrap;text:modelData.time+" ms · "+(modelData.event===0?host.tr("Нажать"):host.tr("Отпустить"))+" · "+modelData.label;color:panel.theme.okColor}}}
+                }
+            }
+            Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;font.pixelSize:11;text:host.tr("Подтверждение меняет только черновик. До записи можно отменить изменения.")}
+        }
     }
     Dialog {
         id:removeConfirm;title:host.tr("Удалить макрос?");width:410;height:170;modal:true;anchors.centerIn:Overlay.overlay;standardButtons:Dialog.Ok|Dialog.Cancel
@@ -73,7 +103,7 @@ ColumnLayout {
             RowLayout {
                 Layout.fillWidth:true
                 Label{text:host.tr("Режим");color:panel.theme.textDim;Layout.fillWidth:true}
-                ComboBox{Layout.preferredWidth:260;model:host.catalog.modes||[];textRole:"label";valueRole:"id";currentIndex:panel.macro.mode;enabled:host.writable;onActivated:host.op({op:"set_macro",layer:host.layerIndex,macro:panel.macroIndex,mode:currentValue})}
+                ComboBox{id:modeSelector;objectName:"macroModeSelector";Layout.preferredWidth:260;model:host.catalog.modes||[];textRole:"label";valueRole:"id";currentIndex:panel.macro.mode;enabled:host.writable;onActivated:{let selected=currentValue;if((panel.macro.mode===3)!==(selected===3)){currentIndex=panel.macro.mode;modeConfirm.start(selected)}else host.op({op:"set_macro",layer:host.layerIndex,macro:panel.macroIndex,mode:selected})}}
             }
             RowLayout {
                 Layout.fillWidth:true
@@ -105,7 +135,7 @@ ColumnLayout {
             RowLayout {
                 Layout.fillWidth:true
                 Button{text:host.mappingStatus.recording?host.tr("Остановить запись"):host.tr("Записать с геймпада");enabled:host.mappingStatus.recording||host.writable&&host.mappingStatus.recordAvailable&&panel.macro.steps.length<32;onClicked:host.mappingStatus.recording?bridge.stopMacroRecording():bridge.startMacroRecording(host.layerIndex,panel.macroIndex)}
-                Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;font.pixelSize:11;text:host.tr("Запись до 20 секунд, добавляет полные пары в конец макроса. Закройте другие программы управления. Время приблизительное, возможны пропуски; LT/RT — полный ход, C/Z/M не являются выходами. Только черновик.")}
+                Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;font.pixelSize:11;text:host.tr("Запись до 20 секунд. В удержании сохраняются уникальные нажатия, в других режимах — полные пары. Закройте другие программы управления. Время приблизительное, возможны пропуски; LT/RT — полный ход, C/Z/M не являются выходами. Только черновик.")}
             }
             Label{visible:!!panel.macro.timelineWarning;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.warnColor;text:host.tr("В таймлайне есть непарные или повторные события нажатия. Проверьте отпускания перед записью.")}
             Label{visible:!panel.macro.steps.length;text:host.tr("Добавьте действия нажатия и отпускания.");color:panel.theme.textDim;Layout.fillWidth:true;wrapMode:Text.WordWrap}

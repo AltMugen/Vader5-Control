@@ -242,3 +242,35 @@ class RecorderTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class SourceListenTests(unittest.TestCase):
+    def run_listen(self,t,f,s,**kwargs):
+        return rec.listen(s,duration=kwargs.pop('duration',.3),receiver_factory=f,monotonic=t.clock,sleep=t.clock.sleep,**kwargs)
+
+    def assert_no_writes(self,t):
+        self.assertFalse(t.writes);self.assertFalse(t.saves)
+        self.assertNotIn(0xa4,[c for c,_ in t.commands]);self.assertNotIn(0xa7,[c for c,_ in t.commands])
+
+    def test_all_physical_source_ids_and_early_ack(self):
+        names=(*rec._BUTTONS,'GP_C','GP_Z','GP_M1','GP_M2','GP_M3','GP_M4','GP_M5','GP_M6','GP_LT','GP_RT')
+        for code,name in enumerate(names):
+            t,f,s=prepare([notice('KEY_UP GP_B'),notice('KEY_DOWN '+name),notice('KEY_DOWN GP_Y')],early=True,stale=True)
+            with self.subTest(name=name):
+                self.assertEqual(self.run_listen(t,f,s),code)
+                self.assertEqual(t.event_commands,[rec.DISABLE,rec.ENABLE,rec.DISABLE]);self.assertFalse(t.recording);self.assert_no_writes(t)
+
+    def test_cancel_timeout_and_held_release_never_select(self):
+        t,f,s=prepare([notice('KEY_UP GP_M6')]);self.assertIsNone(self.run_listen(t,f,s));self.assertFalse(t.recording)
+        t,f,s=prepare([],stop_when_empty=True);self.assertIsNone(self.run_listen(t,f,s,cancel=t.stop_event,duration=10));self.assertTrue(t.stop_event.is_set());self.assertEqual(t.event_commands[-1],rec.DISABLE)
+        t,f,s=prepare();cancel=Event();cancel.set();self.assertIsNone(self.run_listen(t,f,s,cancel=cancel));self.assertFalse(t.event_commands)
+
+    def test_malformed_unsupported_stale_ack_and_claim_fail_closed(self):
+        cases=[([notice('KEY_DOWN GP_HOME')],{}),([notice('KEY_DOWN  GP_A')],{}),([altered(notice('KEY_DOWN GP_A'),31,0,False)],{}),([],{'enable_timeout':True}),([notice('KEY_DOWN GP_C')],{'stop_timeout':True}),([notice('KEY_DOWN GP_Z')],{'slot_after':True}),([],{'claim':True})]
+        for frames,kwargs in cases:
+            with self.subTest(kwargs=kwargs,frames=frames):
+                t,f,s=prepare(frames,**kwargs)
+                with self.assertRaises(DeviceError):self.run_listen(t,f,s)
+                if kwargs.get('claim'):self.assertFalse(t.event_commands)
+                else:self.assertEqual(t.event_commands[-1],rec.DISABLE)
+                self.assert_no_writes(t)

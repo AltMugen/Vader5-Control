@@ -12,6 +12,30 @@ except ImportError:  # pragma: no cover - offline tests may only have PyQt6
 
 
 _RAW = r'''
+Прослушать кнопку|||Listen for button
+Остановить прослушивание|||Stop listening
+Нажмите одну кнопку в течение 10 секунд. Закройте другие программы управления; назначение не изменяется.|||Press one button within 10 seconds. Close other controller apps; the binding does not change.
+Нажмите кнопку геймпада в течение 10 секунд…|||Press a controller button within 10 seconds…
+Кнопка выбрана; маппинги не изменены.|||Button selected; mappings unchanged.
+Прослушивание завершено без выбора.|||Listening ended without a selection.
+Остановка прослушивания…|||Stopping listen…
+Преобразовать последовательность?|||Convert sequence?
+Удержание сохраняет только уникальные нажатия и убирает отпускания. Симуляция стиков недоступна.|||Hold retains unique presses and removes releases. Stick simulation is unavailable.
+При выходе из удержания каждое нажатие станет парой нажатие/отпускание. Имена и ID сохраняются.|||Leaving Hold turns each press into a press/release pair. Names and IDs remain.
+Шаг преобразования, мс|||Conversion spacing, ms
+После|||After
+Подтверждение меняет только черновик. До записи можно отменить изменения.|||Confirmation changes only the draft; discard it before writing if needed.
+Смена режима удержания требует подтверждения преобразования.|||Changing Hold mode requires conversion confirmation.
+Режим удержания допускает только нажатия без симуляции стиков.|||Hold mode permits presses only, without stick simulation.
+Интервал преобразования должен быть от 1 до 65535 мс.|||Conversion interval must be 1–65535 ms.
+Режим удержания не поддерживает симуляцию стиков.|||Hold mode does not support stick simulation.
+Преобразование превышает лимит 32 шагов или 65535 мс.|||Conversion exceeds 32 steps or 65535 ms.
+Некорректный макрос.|||Invalid macro.
+Преобразование не требуется.|||No conversion is needed.
+Черновик изменился. Откройте предпросмотр заново.|||The draft changed. Reopen the preview.
+Режим и последовательность изменены в черновике.|||Mode and sequence changed in the draft.
+Запись до 20 секунд. В удержании сохраняются уникальные нажатия, в других режимах — полные пары. Закройте другие программы управления. Время приблизительное, возможны пропуски; LT/RT — полный ход, C/Z/M не являются выходами. Только черновик.|||Record up to 20 seconds. Hold retains unique presses; other modes append complete pairs. Close other controller apps. Timing is approximate; events may be lost. LT/RT are full threshold only, C/Z/M are not outputs. Draft only.
+
 Слой|||Layer
 Выключено|||Disabled
 Изменить|||Edit

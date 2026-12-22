@@ -17,7 +17,18 @@ ColumnLayout {
         Layout.fillWidth:true;implicitHeight:layout.implicitHeight+24;radius:13;color:panel.theme.surface;border.color:panel.theme.border
         ColumnLayout {
             id:layout;anchors.left:parent.left;anchors.right:parent.right;anchors.margins:12;y:12;spacing:7
-            Label{text:host.tr("Выберите кнопку контроллера");font.bold:true;color:panel.theme.textMain}
+            RowLayout {
+                Layout.fillWidth:true
+                Label{text:host.tr("Выберите кнопку контроллера");font.bold:true;color:panel.theme.textMain;Layout.fillWidth:true}
+                Button {
+                    objectName:"mappingListenButton"
+                    text:host.mappingStatus.listening?host.tr("Остановить прослушивание"):host.tr("Прослушать кнопку")
+                    enabled:host.mappingStatus.listening||host.writable&&host.mappingStatus.listenAvailable
+                    onClicked:host.mappingStatus.listening?bridge.stopMappingListen():bridge.startMappingListen()
+                }
+            }
+            Label{visible:host.mappingStatus.listening;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.warnColor;text:host.tr("Нажмите одну кнопку в течение 10 секунд. Закройте другие программы управления; назначение не изменяется.")}
+
             GridLayout {
                 Layout.fillWidth:true;columns:parent.width>650?2:1;columnSpacing:14;rowSpacing:8
                 Repeater {

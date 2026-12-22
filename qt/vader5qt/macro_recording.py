@@ -30,6 +30,9 @@ _BUTTONS = (
 )
 _ACTIONS = {name: (0, code) for code, name in enumerate(_BUTTONS)}
 _ACTIONS.update({'GP_LT': (44, 255), 'GP_RT': (45, 255)})
+# Physical source IDs from mapping/pad_keys.h and protocol/key_events.c.
+_SOURCES = {name: index for index, name in enumerate((*_BUTTONS, 'GP_C', 'GP_Z',
+            'GP_M1', 'GP_M2', 'GP_M3', 'GP_M4', 'GP_M5', 'GP_M6', 'GP_LT', 'GP_RT'))}
 
 
 def _error(detail):
@@ -55,7 +58,7 @@ def _event_body(report):
     return data
 
 
-def _notice(body):
+def _notice(body, accepted=_ACTIONS):
     if body[3:5] != b'\x01\x00':
         raise _error('Invalid key-event notice status')
     text = body[5:31].rstrip(b'\0')
@@ -67,8 +70,8 @@ def _notice(body):
     if len(parts) != 2 or parts[0] not in ('KEY_DOWN', 'KEY_UP'):
         raise _error('Invalid key-event notice')
     event, name = (0 if parts[0] == 'KEY_DOWN' else 1), parts[1]
-    if name not in _ACTIONS:
-        raise _error('Unsupported recording button: ' + name)
+    if name not in accepted:
+        raise _error('Unsupported key-event button: ' + name)
     return event, name
 
 
@@ -248,3 +251,68 @@ def record(snapshot, cancel=None, duration=20.0, receiver_factory=None,
                 raise _error('Could not confirm recording disabled; reconnect the controller before retrying') from error
         _scope(receiver, snapshot)
         return timeline.finish()
+
+
+class _SourceSelection:
+    def __init__(self):
+        self.steps = []  # _ack() accepts this same bounded capture interface
+
+    def add(self, body, now):
+        if self.steps:
+            return
+        result = _notice(body, _SOURCES)
+        if result is None:
+            return
+        event, name = result
+        # A release alone may be the enabled stream's initial held baseline.
+        # Never choose it; wait for an explicit new press.
+        if event == 0:
+            self.steps.append(_SOURCES[name])
+
+
+def listen(snapshot, cancel=None, duration=10.0, receiver_factory=None,
+           monotonic=time.monotonic, sleep=time.sleep):
+    """Return one new physical source ID 0..23 or None. No mapping is edited.
+
+    This is the same exclusive, bounded CMD20/21 channel as macro recording;
+    C/Z/M1..M6 are valid sources even though they are not digital outputs.
+    Initial held releases never choose a target, cancellation/timeouts return
+    None, malformed notices/stale slot/failed DISABLE refuse the selection.
+    """
+    if (type(duration) not in (float,int) or not math.isfinite(duration)
+            or not 0 < duration <= 10.0):
+        raise ValueError('Listen duration must be in (0, 10] seconds')
+    if not input_service.gpa6_input_available(snapshot):
+        raise protocol.DeviceError('input_format')
+    if cancel is not None and cancel.is_set():
+        return None
+    factory=receiver_factory or compat.lighting.Receiver
+    with factory(snapshot.config.device) as receiver:
+        _scope(receiver,snapshot)
+        _command(receiver,DISABLE,monotonic,sleep)
+        _drain(receiver,monotonic,sleep)
+        if cancel is not None and cancel.is_set():
+            return None
+        selection=_SourceSelection(); enabled_ack=False
+        try:
+            deadline=monotonic()+duration
+            _command(receiver,ENABLE,monotonic,sleep,selection,capture_until=deadline,cancel=cancel)
+            enabled_ack=True
+            while monotonic()<deadline and not selection.steps and not (cancel is not None and cancel.is_set()):
+                report=_read(receiver,min(deadline,monotonic()+POLL),monotonic,sleep)
+                if monotonic()>=deadline or (cancel is not None and cancel.is_set()):
+                    break
+                if report is None:continue
+                body=_event_body(report)
+                if body is None:continue
+                if body[2]==CMD_EVENTS:raise _error('Unexpected listen acknowledgement')
+                selection.add(body,monotonic())
+        finally:
+            if not enabled_ack:
+                try:receiver.gpa6_state()
+                except Exception:pass
+            try:_command(receiver,DISABLE,monotonic,sleep)
+            except Exception as error:
+                raise _error('Could not confirm listen disabled; reconnect the controller before retrying') from error
+        _scope(receiver,snapshot)
+        return selection.steps[0] if selection.steps and not (cancel is not None and cancel.is_set()) else None

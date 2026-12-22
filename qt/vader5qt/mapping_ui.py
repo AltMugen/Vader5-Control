@@ -126,3 +126,39 @@ def normalize_qml(value):
         return [normalize_qml(item) for item in value]
     if value is None or type(value) in (str,int,bool):return value
     raise ValueError('Invalid mapping field type')
+
+
+def action_identity(action):
+    """Semantic target identity, not unused bytes. Keep first raw action.
+    XMUL action payload layouts are from mapping/action.h/held_actions.c.
+    """
+    t,c,v,e=(action[k] for k in ('type','code','value','extra'))
+    if t in (0,2,3,20,21,30,41,44,45):return (t,c)
+    if t in (1,40,42,43,46):return (t,c,v)
+    return (t,c,v,e)
+
+
+def convert_hold_steps(steps, to_hold, interval=50):
+    """Space Station's mode-conversion semantics, independently encoded.
+
+    Entering hold retains unique press targets, dropping releases; leaving
+    hold expands each press into a press/release pair. Official default is
+    50 ms; an explicitly chosen interval is supported in the host preview.
+    The first raw action is preserved, including reserved bytes. No name or
+    macro ID is changed; never truncate or silently convert joystick actions.
+    """
+    if type(interval) is not int or not 1<=interval<=65535:
+        raise ValueError('Интервал преобразования должен быть от 1 до 65535 мс.')
+    if to_hold and any(step['action']['type'] in (42,43) for step in steps):
+        raise ValueError('Режим удержания не поддерживает симуляцию стиков.')
+    result=[];seen=set()
+    for step in steps:
+        if step['event']!=0:continue
+        action=dict(step['action']); key=action_identity(action)
+        if to_hold and key in seen:continue
+        seen.add(key)
+        result.append({'event':0,'time':len(result)*interval,'action':action})
+        if not to_hold:result.append({'event':1,'time':len(result)*interval,'action':dict(action)})
+    if len(result)>32 or (result and result[-1]['time']>65535):
+        raise ValueError('Преобразование превышает лимит 32 шагов или 65535 мс.')
+    return result

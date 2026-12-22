@@ -27,6 +27,7 @@ ScrollView {
     Connections {
         target:bridge
         function onMappingChanged(){if(page.layerIndex>=page.layers.length)page.layerIndex=Math.max(0,page.layers.length-1)}
+        function onMappingSourceSelected(source){page.sourceIndex=source}
     }
     MappingActionDialog { id:actionDialog;theme:page.theme;translator:page.tr;catalog:page.catalog }
     Dialog {

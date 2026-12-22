@@ -26,7 +26,8 @@ Dialog {
     readonly property bool signedPair: [40,42,43].indexOf(selectedType)>=0
     readonly property bool signedCode: signedPair || selectedType===41
     readonly property var typeChoices: (catalog.types||[]).filter(t=>{
-        if (context==="step" && [10,20,21,30].indexOf(t.id)>=0) return false
+        if ((context==="step" || context==="step_hold") && [10,20,21,30].indexOf(t.id)>=0) return false
+        if (context==="step_hold" && [42,43].indexOf(t.id)>=0) return false
         if (context==="zone" && [20,21].indexOf(t.id)>=0) return false
         if ([20,21].indexOf(t.id)>=0 && (layerIndex!==0 || layerList.length<2 || selectedWhen!==0)) return false
         if (t.id===30 && !macroList.some(m=>context!=="binding" || [1,4,5].indexOf(selectedWhen)<0 || m.mode===0)) return false
@@ -46,7 +47,7 @@ Dialog {
     function signed(v){return v>127?v-256:v}
     function openFor(kind, action, when, event, time, min, max, layer, layers, macros, basic, cb){
         context=kind; layerIndex=layer; layerList=layers; macroList=macros; simple=basic
-        selectedWhen=when; selectedEvent=event; selectedTime=time; minTime=min; maxTime=max
+        selectedWhen=when; selectedEvent=kind==="step_hold"?0:event; selectedTime=time; minTime=min; maxTime=max
         selectedType=action.type; rawCode=action.code;rawValue=action.value;rawExtra=action.extra
         callback=cb; open()
     }
@@ -63,7 +64,7 @@ Dialog {
     width: 580
     height: Math.min(540,Overlay.overlay.height-70)
     anchors.centerIn: Overlay.overlay
-    title: context==="step"?tr("Действие макроса"):context==="zone"?tr("Действие зоны"):tr("Назначение кнопки")
+    title: context==="step"||context==="step_hold"?tr("Действие макроса"):context==="zone"?tr("Действие зоны"):tr("Назначение кнопки")
     standardButtons: Dialog.Ok|Dialog.Cancel
     onAccepted: deliver()
     contentItem: ScrollView {
@@ -79,10 +80,10 @@ Dialog {
                 ComboBox {model:editor.catalog.events||[];textRole:"label";valueRole:"id";Layout.preferredWidth:290;currentIndex:editor.selectedWhen;onActivated:editor.selectedWhen=currentValue}
             }
             RowLayout {
-                visible:editor.context==="step"
+                visible:editor.context==="step"||editor.context==="step_hold"
                 Layout.fillWidth:true
                 Label{text:editor.tr("Край события");color:editor.theme.textDim;Layout.fillWidth:true}
-                ComboBox {model:[editor.tr("Нажать"),editor.tr("Отпустить")];currentIndex:editor.selectedEvent;onActivated:editor.selectedEvent=currentIndex}
+                ComboBox {model:editor.context==="step_hold"?[editor.tr("Нажать")]:[editor.tr("Нажать"),editor.tr("Отпустить")];currentIndex:editor.selectedEvent;enabled:editor.context!=="step_hold";onActivated:editor.selectedEvent=currentIndex}
                 Label{text:editor.tr("Время, мс");color:editor.theme.textDim}
                 SpinBox{from:editor.minTime;to:editor.maxTime;value:editor.selectedTime;editable:true;onValueModified:editor.selectedTime=value}
             }

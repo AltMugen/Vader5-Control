@@ -101,3 +101,55 @@ class MappingUiTests(unittest.TestCase):
         self.assertTrue(mapping_ui.action_allowed(action(30,2),'binding',1,0,{2:0}))
         self.assertFalse(mapping_ui.action_allowed(action(30,2),'binding',1,0,{2:1}))
         self.assertFalse(mapping_ui.action_allowed(action(2,7),'binding',0,0,{}))
+
+
+    def test_hold_conversion_preview_confirmation_and_stale_token(self):
+        b=self.bridge
+        original=b._mapping_draft.raw
+        b.editMapping({'op':'set_macro','layer':0,'macro':0,'mode':3})
+        self.assertEqual(b._mapping_draft.raw,original)
+        plan=b.previewMacroMode(0,0,3,50)
+        self.assertTrue(plan['valid']);self.assertEqual(len(plan['before']),2);self.assertEqual(len(plan['after']),1)
+        self.assertEqual(b._mapping_draft.raw,original)
+        b.applyMacroModeConversion(0,0,3,51,plan['token']);self.assertEqual(b._mapping_draft.raw,original)
+        b.applyMacroModeConversion(0,0,3,50,plan['token'])
+        macro=b.mappingData['layers'][0]['macros'][0]
+        self.assertEqual(macro['mode'],3);self.assertEqual(macro['name'],'Synthetic macro');self.assertEqual(len(macro['steps']),1)
+        self.assertEqual(macro['steps'][0]['event'],0);self.assertFalse(b.mappingState['armed']);self.assertFalse(self.t.writes)
+        rejected=b._mapping_draft.raw
+        b.editMapping({'op':'add_step','layer':0,'macro':0,'event':1,'time':50,'action':action(0,1)})
+        self.assertEqual(rejected,b._mapping_draft.raw)
+        back=b.previewMacroMode(0,0,0,80)
+        self.assertEqual([x['time'] for x in back['after']],[0,80]);self.assertEqual([x['event'] for x in back['after']],[0,1])
+        b.editMapping({'op':'set_profile_name','name':'Changed elsewhere'})
+        changed=b._mapping_draft.raw
+        b.applyMacroModeConversion(0,0,0,80,back['token']);self.assertEqual(changed,b._mapping_draft.raw)
+        back=b.previewMacroMode(0,0,0,80);b.applyMacroModeConversion(0,0,0,80,back['token'])
+        self.assertEqual([x['time'] for x in b.mappingData['layers'][0]['macros'][0]['steps']],[0,80]);self.assertFalse(self.t.writes)
+
+    def test_hold_conversion_semantic_dedup_and_limits(self):
+        buttons=[{'event':0,'time':1,'action':action(0,0,0x33,0x44)},{'event':1,'time':2,'action':action(0,0)},
+                 {'event':0,'time':3,'action':action(0,0,0x55,0x66)},{'event':0,'time':4,'action':action(0,1)}]
+        out=mapping_ui.convert_hold_steps(buttons,True)
+        self.assertEqual([x['time'] for x in out],[0,50]);self.assertEqual(out[0]['action'],buttons[0]['action'])
+        self.assertEqual([x['event'] for x in mapping_ui.convert_hold_steps(out,False)],[0,1,0,1])
+        for steps,to_hold,interval in [([{'event':0,'time':0,'action':action(42,1)}],True,50),
+                                        ([{'event':0,'time':i,'action':action(0,i%14)} for i in range(17)],False,50),
+                                        (out,False,65535),(out,True,0)]:
+            with self.assertRaises(ValueError):mapping_ui.convert_hold_steps(steps,to_hold,interval)
+
+    def test_listen_only_selects_source_and_never_arms(self):
+        b=self.bridge;raw=b._mapping_draft.raw;selected=[]
+        b.mappingSourceSelected.connect(selected.append)
+        with patch.object(macro_recording,'listen',return_value=21) as listen:
+            b.startMappingListen();self.wait();listen.assert_called_once()
+            self.assertEqual(listen.call_args.kwargs['duration'],10.0)
+        self.assertEqual(selected,[21]);self.assertEqual(b._mapping_draft.raw,raw);self.assertFalse(b.mappingState['pending']);self.assertFalse(b.mappingState['armed']);self.assertFalse(self.t.writes)
+        self.assertFalse(b.mappingState['listening'])
+
+    def test_hold_recording_retains_unique_presses_draft_only(self):
+        b=self.bridge;preview=b.previewMacroMode(0,0,3,50);b.applyMacroModeConversion(0,0,3,50,preview['token'])
+        recorded=({'event':0,'time':0,'action':action(0,0)},{'event':1,'time':50,'action':action(0,0)},
+                  {'event':0,'time':100,'action':action(0,0)},{'event':1,'time':150,'action':action(0,0)})
+        with patch.object(macro_recording,'record',return_value=recorded):b.startMacroRecording(0,0);self.wait()
+        rows=b.mappingData['layers'][0]['macros'][0]['steps'];self.assertEqual(len(rows),2);self.assertTrue(all(x['event']==0 for x in rows));self.assertFalse(self.t.writes)

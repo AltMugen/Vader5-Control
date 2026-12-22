@@ -157,7 +157,7 @@ def main(output=None, interactive=False):
                 synthetic.make_session(transport), probe_custom=probe_custom)
             service.apply_target = service.apply_preset = access_service.apply = global_options.apply = disabled
             gpa6_vibration.apply_motors = gpa6_vibration.pulse = gpa6_vibration.apply_axes = disabled
-            mapping_service.apply_mapping = macro_recording.record = disabled
+            mapping_service.apply_mapping = macro_recording.record = macro_recording.listen = disabled
             for name in ('read_input', 'apply_input', 'read_hardware', 'apply_hardware',
                          'read_motors', 'apply_motors', 'rumble', 'test_motors'):
                 setattr(input_service, name, disabled)
@@ -202,6 +202,12 @@ def main(output=None, interactive=False):
                 if page == 8:
                     mapping_page=window.findChild(QQuickItem,'mappingPage')
                     assert mapping_page and mapping_page.isVisible()
+                    # No real event subscription: explicit fake source selection.
+                    macro_recording.listen=lambda *args,**kwargs:19
+                    listen_button=window.findChild(QQuickItem,'mappingListenButton')
+                    assert listen_button and listen_button.property('enabled') and QMetaObject.invokeMethod(listen_button,'clicked')
+                    wait();assert mapping_page.property('sourceIndex')==19 and not bridge.mappingState['pending']
+                    assert mapping_page.setProperty('sourceIndex',16);wait()
                     for tab in (1,2,3):
                         assert mapping_page.setProperty('tabIndex',tab);wait()
                         assert window.grabWindow().save(str(output/f'mapping-{language}-{tab}.png'))
@@ -216,6 +222,18 @@ def main(output=None, interactive=False):
                             assert QMetaObject.invokeMethod(dialog,'accept');wait()
                             assert bridge.mappingState['pending'] and not transport.writes, (bridge.status, bridge.error, bridge.mappingState)
                             assert len(bridge.mappingData['layers'][0]['activators'][0]['bindings'])==3
+                            bridge.resetMappingDraft();wait()
+                        if tab==2:
+                            selector=window.findChild(QQuickItem,'macroModeSelector')
+                            assert selector and selector.setProperty('currentIndex',3)
+                            assert QMetaObject.invokeMethod(selector,'activated',Q_ARG('int',3));wait()
+                            dialog=window.findChild(QObject,'macroModeConversionDialog')
+                            assert dialog and dialog.property('visible')
+                            assert not bridge.mappingState['pending']
+                            assert window.grabWindow().save(str(output/f'mapping-hold-{language}.png'))
+                            assert QMetaObject.invokeMethod(dialog,'accept');wait()
+                            assert bridge.mappingData['layers'][0]['macros'][0]['mode']==3,bridge.status
+                            assert len(bridge.mappingData['layers'][0]['macros'][0]['steps'])==2 and bridge.mappingState['pending']
                             bridge.resetMappingDraft();wait()
 
                     assert mapping_page.setProperty('tabIndex',0);wait()
@@ -330,7 +348,7 @@ def main(output=None, interactive=False):
         window.close()
         # Destroy QML before its referenced context objects (no null bindings).
         shiboken6.delete(engine)
-    print('56 screenshots: RU/EN GPA6 mappings/macros/zones, globals and legacy hardware, sticks/triggers, testers/motors + explicit idle/demo; zero writes.')
+    print('58 screenshots: RU/EN GPA6 mappings/macros/zones, globals and legacy hardware, sticks/triggers, testers/motors + explicit idle/demo; zero writes.')
     return 0
 
 

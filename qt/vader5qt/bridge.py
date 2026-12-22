@@ -32,6 +32,7 @@ class Bridge(QObject):
     snapshotChanged = Signal()
     globalChanged = Signal()
     mappingChanged = Signal()
+    mappingSourceSelected = Signal(int)
     presetChanged = Signal()
     tilesChanged = Signal()
     previewChanged = Signal()
@@ -60,6 +61,7 @@ class Bridge(QObject):
         self._mapping_draft = None
         self._mapping_armed = False
         self._mapping_record_cancel = None
+        self._mapping_listen_cancel = None
         self.snapshotChanged.connect(self.mappingChanged.emit)
         self.snapshotChanged.connect(self.globalChanged.emit)
         self._backup_dir = Path(backup_dir) if backup_dir is not None else None
@@ -368,6 +370,8 @@ class Bridge(QObject):
         return gpa6_mapping, mapping_service
 
     def _clear_mapping(self):
+        if self._mapping_listen_cancel is not None:
+            self._mapping_listen_cancel.set()
         if self._mapping_record_cancel is not None:
             self._mapping_record_cancel.set()
         self._mapping_source = self._mapping_original = self._mapping_draft = None
@@ -390,7 +394,8 @@ class Bridge(QObject):
         return {'visible':visible,'supported':supported,'ready':ready,'writable':writable,
                 'pending': bool(ready and self._mapping_draft.raw != self._mapping_original.raw),
                 'armed':bool(writable and self._mapping_armed),'length':len(self._mapping_draft.raw) if ready else 0,
-                'recordAvailable':record_available,'recording':self._mapping_record_cancel is not None}
+                'recordAvailable':record_available,'recording':self._mapping_record_cancel is not None,
+                'listenAvailable':record_available,'listening':self._mapping_listen_cancel is not None}
 
     @Property('QVariantMap', notify=mappingChanged)
     def mappingData(self):
@@ -424,11 +429,17 @@ class Bridge(QObject):
         codec_module, _ = self._mapping_modules()
         try:
             operation = mapping_ui.normalize_qml(dict(operation))
+            if operation.get('op')=='set_macro' and 'mode' in operation:
+                current=self._mapping_draft.view()['layers'][operation['layer']]['macros'][operation['macro']]
+                if (current['mode']==3)!=(operation['mode']==3):
+                    raise model.UserError('Смена режима удержания требует подтверждения преобразования.')
             if operation.get('op') in ('add_activator','set_binding','add_binding','set_step','add_step'):
                 layer = operation['layer']
                 source_layer = self._mapping_draft.view()['layers'][layer]
                 modes = {macro['id']:macro['mode'] for macro in source_layer['macros']}
                 kind = 'step' if operation['op'] in ('set_step','add_step') else 'binding'
+                if kind=='step' and source_layer['macros'][operation['macro']]['mode']==3 and (operation['event']!=0 or operation['action']['type'] in (42,43)):
+                    raise model.UserError('Режим удержания допускает только нажатия без симуляции стиков.')
                 if not mapping_ui.action_allowed(operation['action'],kind,operation.get('when',0),layer,modes):
                     raise model.UserError('Эта цель недоступна с выбранным событием.')
                 # Current runtime handles only the first gesture of a kind in
@@ -463,6 +474,77 @@ class Bridge(QObject):
         except Exception as error:
             self._set_status(model.describe_error(error),model.describe_error(error))
 
+    @Slot()
+    def startMappingListen(self):
+        if self.busy or not self.mappingState['listenAvailable']:
+            return
+        from . import macro_recording
+        snapshot, document=self._mapping_source,self._mapping_draft
+        event=threading.Event()
+        self._mapping_listen_cancel=event
+        self.mappingChanged.emit()
+        def done(source):
+            if not self.state.snapshot_fresh or self.state.snapshot!=snapshot or self._mapping_draft is not document:
+                raise input_service.protocol.DeviceError('rgb_stale')
+            if source is not None and type(source) is int and 0<=source<24:
+                self.mappingSourceSelected.emit(source)
+                self._status='Кнопка выбрана; маппинги не изменены.'
+            else:
+                self._status='Прослушивание завершено без выбора.'
+        if not self._run_job('listen_mapping_source',lambda:macro_recording.listen(snapshot,cancel=event,duration=10.0),done,'Нажмите кнопку геймпада в течение 10 секунд…'):
+            self._mapping_listen_cancel=None
+            self.mappingChanged.emit()
+
+    @Slot()
+    def stopMappingListen(self):
+        if self._mapping_listen_cancel is not None:
+            self._mapping_listen_cancel.set()
+            self._set_status('Остановка прослушивания…')
+
+    def _macro_conversion(self, layer_index, macro_index, mode, interval):
+        import hashlib
+        if self.busy or not self.mappingState['writable']:
+            raise model.UserError('Снимок устарел. Считайте устройство перед записью.')
+        layers=self._mapping_draft.view()['layers']
+        if not (0<=layer_index<len(layers) and 0<=macro_index<len(layers[layer_index]['macros']) and 0<=mode<=3):
+            raise model.UserError('Некорректный макрос.')
+        macro=layers[layer_index]['macros'][macro_index]
+        if (macro['mode']==3)==(mode==3):
+            raise model.UserError('Преобразование не требуется.')
+        steps=mapping_ui.convert_hold_steps(macro['steps'],mode==3,interval)
+        token=hashlib.sha256(self._mapping_draft.raw+f'{layer_index}:{macro_index}:{mode}:{interval}'.encode()).hexdigest()
+        return macro,steps,token
+
+    @Slot(int,int,int,int,result='QVariantMap')
+    def previewMacroMode(self, layer_index, macro_index, mode, interval):
+        try:
+            macro,steps,token=self._macro_conversion(layer_index,macro_index,mode,interval)
+            def rows(items):return [dict(step,label=mapping_ui.action_label(step['action'],self._loc)) for step in items]
+            return {'valid':True,'token':token,'before':rows(macro['steps']),'after':rows(steps),'error':''}
+        except Exception as error:
+            return {'valid':False,'token':'','before':[],'after':[],'error':self._loc(str(error))}
+
+    @Slot(int,int,int,int,str)
+    def applyMacroModeConversion(self, layer_index, macro_index, mode, interval, token):
+        try:
+            macro,steps,expected=self._macro_conversion(layer_index,macro_index,mode,interval)
+            if token!=expected:
+                raise model.UserError('Черновик изменился. Откройте предпросмотр заново.')
+            codec_module,_=self._mapping_modules()
+            draft=self._mapping_draft
+            for i in reversed(range(len(macro['steps']))):
+                draft=codec_module.edit_mapping(draft,{'op':'remove_step','layer':layer_index,'macro':macro_index,'step':i})
+            for i,step in enumerate(steps):
+                draft=codec_module.edit_mapping(draft,{'op':'add_step','layer':layer_index,'macro':macro_index,'step':i,**step})
+            draft=codec_module.edit_mapping(draft,{'op':'set_macro','layer':layer_index,'macro':macro_index,'mode':mode})
+            self._mapping_draft=draft
+            self._mapping_armed=False
+            self.mappingChanged.emit()
+            self._set_status('Режим и последовательность изменены в черновике.')
+        except Exception as error:
+            self._set_status(model.describe_error(error),model.describe_error(error))
+            self.mappingChanged.emit()
+
     @Slot(int,int)
     def startMacroRecording(self, layer_index, macro_index):
         if self.busy or not self.mappingState['recordAvailable']:
@@ -473,7 +555,8 @@ class Bridge(QObject):
         layers = document.view()['layers']
         if not (0 <= layer_index < len(layers) and 0 <= macro_index < len(layers[layer_index]['macros'])):
             return
-        current = layers[layer_index]['macros'][macro_index]['steps']
+        macro=layers[layer_index]['macros'][macro_index]
+        current = macro['steps']
         if len(current) >= 32:
             return
         event = threading.Event()
@@ -486,9 +569,14 @@ class Bridge(QObject):
             if not steps:
                 self._status = 'Запись завершена: нет полных событий.'
                 return
+            if macro['mode']==3:
+                # Official hold recordings retain unique press targets only.
+                known={mapping_ui.action_identity(step['action']) for step in current if step['event']==0}
+                steps=tuple(step for step in mapping_ui.convert_hold_steps(steps,True,50) if mapping_ui.action_identity(step['action']) not in known)
+                steps=tuple(dict(step,time=i*50) for i,step in enumerate(steps))
             if len(current) + len(steps) > 32:
                 raise model.UserError('Запись не добавлена: превышен лимит 32 шагов.')
-            base = current[-1]['time'] if current else 0
+            base = (current[-1]['time']+(50 if macro['mode']==3 else 0)) if current else 0
             draft = document
             for i, step in enumerate(steps):
                 draft = codec_module.edit_mapping(draft, {'op':'add_step','layer':layer_index,'macro':macro_index,
@@ -1218,6 +1306,8 @@ class Bridge(QObject):
 
     @Slot()
     def shutdown(self):
+        if self._mapping_listen_cancel is not None:
+            self._mapping_listen_cancel.set()
         if self._mapping_record_cancel is not None:
             self._mapping_record_cancel.set()
         self._stop_tester()
@@ -2064,6 +2154,9 @@ class Bridge(QObject):
         self._pending_job = None
         if pending and pending[0] == 'record_mapping_macro':
             self._mapping_record_cancel = None
+            self.mappingChanged.emit()
+        if pending and pending[0] == 'listen_mapping_source':
+            self._mapping_listen_cancel = None
             self.mappingChanged.emit()
         if not payload.get('ok'):
             self.invalidate_snapshot()
