@@ -308,7 +308,9 @@ class ControllerTests(FirmwareTestBase):
     def new_controller(self):
         state = tempfile.TemporaryDirectory()
         self.addCleanup(state.cleanup)
-        controller = firmware.FirmwareController(terminal_state_dir=Path(state.name) / 'active')
+        # Unit tests never even select a packaged production CLI.
+        with mock.patch.object(firmware.native, 'bundled_binary_path', return_value=Path(state.name)/'absent'):
+            controller = firmware.FirmwareController(terminal_state_dir=Path(state.name) / 'active')
         self.addCleanup(controller.cancelOperation)
         self.addCleanup(controller._external_timer.stop)
         return controller
