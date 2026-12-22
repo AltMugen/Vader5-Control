@@ -36,7 +36,10 @@ import stat
 import subprocess
 import sys
 import threading
+import tempfile
 import time
+
+from . import native_flasher as native
 
 try:
     from PySide6.QtCore import (Property, QObject, QTimer, QUrl, QProcess,
@@ -319,6 +322,7 @@ class FirmwareController(QObject):
     selectionChanged = Signal()
     journalChanged = Signal()
     outputChanged = Signal()
+    nativePlanChanged = Signal()
 
     def __init__(self, parent=None, *, terminal_state_dir=None):
         super().__init__(parent)
@@ -329,6 +333,33 @@ class FirmwareController(QObject):
         self._bridge = None
         self._external = False
         self._binary = None
+        self._native_files = {}
+        self._native_identity = None
+        self._native_inspected_at = 0.0
+        self._native_dry = None
+        self._native_chain = []
+        self._native_stage = None
+        self._native_completed = {}
+        self._native_verified_hashes = set()
+        self._native_pending_flash = None
+        self._native_postflight = None
+        self._native_uncertain = False
+        self._native_message = ''
+        self._native_staging = None
+        self._native_fresh_timer = QTimer(self)
+        self._native_fresh_timer.setSingleShot(True)
+        self._native_fresh_timer.timeout.connect(self.nativePlanChanged.emit)
+        self.stateChanged.connect(self.nativePlanChanged.emit)
+        self.selectionChanged.connect(self._native_selection_changed)
+        # Auto-select only the exactly pinned, locally installed artifact.
+        candidate = native.bundled_binary_path(_platform_name())
+        if candidate.is_file():
+            try:
+                binary = validate_binary(str(candidate), _platform_name())
+                if native.binary_pinned(binary, _platform_name()):
+                    self._binary = binary
+            except FirmwareError:
+                pass
         self._image = None
         self._target = 'main'
         self._links_only = False
@@ -364,6 +395,376 @@ class FirmwareController(QObject):
             self._status = 'Внешняя операция ещё не подтверждена. Настройки заблокированы.'
             self._external_timer.start()
             self._poll_external()
+
+    def _native_selection_changed(self):
+        self._native_identity = None
+        self._native_dry = None
+        self._native_completed.clear()
+        self._native_verified_hashes.clear()
+        self._native_message = 'Повторно выполните inspect.'
+        self.nativePlanChanged.emit()
+
+    def _native_fresh_identity(self):
+        if self._native_identity is None or time.monotonic() - self._native_inspected_at > native.FRESH_SECONDS:
+            return None
+        return self._native_identity
+
+    @Property('QVariantMap', notify=nativePlanChanged)
+    def nativePlan(self):
+        identity = self._native_fresh_identity()
+        stages, missing, warnings = native.make_plan(
+            self._native_files, identity, self._native_completed)
+        if identity and identity.kind == 'dongle' and self._native_completed:
+            # Show prior verified stages even after changing attachments.
+            old = []
+            for chip in ('rf','si','main'):
+                role = 'si-target' if chip == 'si' else chip
+                f = self._native_files.get(role)
+                if f and chip in self._native_completed and not any(s['chip']==chip for s in stages):
+                    old.append({'chip':chip,'current':f.version,'target':f.version,'status':self._native_completed[chip][2],
+                                'path':f.path,'required':True,'reason':'Previous wired inspect or native completion; SI match means reported version only'})
+            stages = old + stages
+        stage = native.next_stage(stages)
+        pinned = native.binary_pinned(self._binary,_platform_name())
+        supported = native.platform_supported(_platform_name())
+        busy = self._busy or self._pad_busy() or bool(self._native_chain)
+        can_inspect = bool(pinned and supported and not busy and not self._links_only)
+        ready = bool(stage and not missing and not any(s["status"]=="blocked" for s in stages)
+                     and not self._native_uncertain and not self._native_postflight)
+        dry = bool(ready and self._native_dry == self._native_key(identity,stage))
+        warning = ('Windows SI: аппаратная проверка не проводилась; запуск от администратора.'
+                   if _platform_name().startswith('win') else
+                   'Linux SI/Main: sudo в видимом терминале; SI требует изолированную USB-шину.')
+        if not supported:
+            warning = 'Встроенный native Go CLI доступен только для Linux/Windows x86-64.'
+        if self._native_uncertain:
+            warnings.append('Предыдущая операция завершилась неоднозначно. Не повторяйте запись вслепую; inspect и новая осознанная группировка обязательны.')
+        if self._native_postflight:
+            warnings.append('После терминала требуется повторный inspect до следующего этапа.')
+        return {'files':[dict(self._native_files[r].view(),verified=(self._native_files[r].family!='custom-local' or self._native_files[r].sha256 in self._native_verified_hashes))
+                         for r in native.ROLE_ORDER if r in self._native_files],
+                'stages':stages,'missing':missing,'warnings':warnings,
+                'ready':ready,'inspected':identity is not None,'binaryPinned':pinned,
+                'platformSupported':supported,'platformWarning':warning,
+                'nextChip':stage['chip'] if stage else '',
+                'dryRunReady':dry,'canInspect':can_inspect,
+                'canDryRun':bool(can_inspect and ready),'canFlash':bool(can_inspect and dry),
+                'busy':busy,'message':self._native_message,
+                'selectionLocked':bool(self._native_postflight),
+                'device':({'location':identity.location,'kind':identity.kind,'main':identity.main,
+                           'si':identity.si,'version':identity.version,'crc':identity.crc} if identity else {})}
+
+    def _native_key(self, identity, stage):
+        if not identity or not stage or not self._binary:
+            return None
+        return (self._binary['sha256'],identity.key(),stage['chip'],
+                tuple((r,f.sha256,f.path) for r,f in sorted(self._native_files.items())))
+
+    def _native_reset(self, *, files=False):
+        self._native_identity = None
+        self._native_dry = None
+        self._native_stage = None
+        self._native_chain = []
+        self._native_completed.clear()
+        self._native_verified_hashes.clear()
+        self._native_postflight = None
+        if files:
+            self._native_uncertain = False
+
+    @Slot('QVariantList')
+    def addFirmwareFiles(self, paths):
+        if self._busy or self._pad_busy() or self._links_only or self._native_postflight:
+            return
+        try:
+            self._native_files = native.group_files(self._native_files,[self.localPath(p) for p in paths])
+        except (native.PlanError,FirmwareError,TypeError) as error:
+            self._native_message = str(error)
+            self._set_status(str(error),str(error))
+            return
+        self._native_reset()
+        self._native_message = 'Файлы распознаны по SHA-256. Выполните inspect.'
+        self.nativePlanChanged.emit()
+
+    @Slot(str)
+    def removeFirmwareFile(self,path):
+        if self._busy or self._pad_busy() or self._native_postflight:
+            return
+        roles=[r for r,f in self._native_files.items() if f.path==path]
+        for role in roles:
+            del self._native_files[role]
+        self._native_reset()
+        self.nativePlanChanged.emit()
+
+    @Slot()
+    def clearFirmwareFiles(self):
+        if self._busy or self._pad_busy() or self._native_postflight:
+            return
+        self._native_files.clear()
+        self._native_reset(files=True)
+        self._native_message = ''
+        self.nativePlanChanged.emit()
+
+    @Slot()
+    def usePinnedNativeBinary(self):
+        if self._busy or self._pad_busy():
+            return
+        candidate=native.bundled_binary_path(_platform_name())
+        try:
+            binary=validate_binary(str(candidate),_platform_name())
+            if not native.binary_pinned(binary,_platform_name()):
+                raise FirmwareError('Встроенный бинарник не совпадает с закреплённым SHA-256.')
+        except FirmwareError as error:
+            self._native_message=str(error)
+            self.nativePlanChanged.emit()
+            return
+        self.setBinary(str(candidate))
+
+    def _native_check_artifacts(self, *, check_files=True):
+        if not native.binary_pinned(self._binary,_platform_name()):
+            raise FirmwareError('Нужен встроенный закреплённый native Go CLI.')
+        binary=validate_binary(self._binary['path'],_platform_name())
+        if not native.binary_pinned(binary,_platform_name()):
+            raise FirmwareError('Бинарник изменился после выбора.')
+        if check_files:
+            native.verify_files(self._native_files)
+
+    def _native_process(self, action, args):
+        if self._busy or self._pad_busy() or self._links_only:
+            raise FirmwareError('Операция недоступна.')
+        self._native_check_artifacts(check_files=action!="native-inspect")
+        self._active_action=action
+        self._active_key=None
+        self._active_command=[self._binary['path'],*args]
+        self._live_output=''
+        self._cancel_requested=self._timed_out=False
+        self._start_error=''
+        self._last_exit_code=-1
+        self._last_action=action
+        self._busy=True
+        self._operation=action
+        self._error=''
+        self._status='Native Go CLI: выполняется проверка…'
+        self.outputChanged.emit()
+        self.stateChanged.emit()
+        process=QProcess(self)
+        self._process=process
+        process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+        process.readyReadStandardOutput.connect(self._on_ready_read)
+        process.finished.connect(self._on_process_finished)
+        process.errorOccurred.connect(self._on_process_error)
+        self._timeout.start(120000)
+        process.start(self._binary['path'],list(args))
+
+    def _native_fail(self,error,*,uncertain=False):
+        self._native_chain=[]
+        self._native_dry=None
+        self._native_stage=None
+        self._native_identity=None
+        self._native_message=str(error)
+        if uncertain:
+            self._native_uncertain=True
+        self._set_status(self._native_message,self._native_message)
+        self.nativePlanChanged.emit()
+
+    @Slot()
+    def inspectFirmwarePlan(self):
+        if not self.nativePlan['canInspect']:
+            return
+        self._native_dry=None
+        self._native_identity=None
+        try:
+            self._native_process('native-inspect',['inspect'])
+        except (FirmwareError,native.PlanError) as error:
+            self._native_fail(error)
+
+    @Slot()
+    def dryRunFirmwarePlan(self):
+        view=self.nativePlan
+        if not view['canDryRun']:
+            return
+        stage=native.next_stage(view['stages'])
+        chip=stage['chip']
+        role='si-target' if chip=='si' else chip
+        f=self._native_files[role]
+        self._native_dry=None
+        self._native_stage=(chip,self._native_key(self._native_identity,stage))
+        roles=['si-source',role] if chip=='si' else [role]
+        self._native_chain=[(f'native-verify:{r}',native.verify_args(self._native_files[r])) for r in roles]
+        self._native_chain.append(('native-dry',native.dry_args(chip,f)))
+        try:
+            self._native_next()
+        except (FirmwareError,native.PlanError) as error:
+            self._native_fail(error)
+
+    def _native_next(self):
+        if self._native_chain:
+            action,args=self._native_chain.pop(0)
+            self._native_process(action,args)
+
+    def _native_verified_identity(self,identity):
+        self._native_identity=identity
+        self._native_inspected_at=time.monotonic()
+        self._native_fresh_timer.start(native.FRESH_SECONDS*1000)
+        # Pending terminal success must be physically inspected before continuing.
+        if self._native_postflight:
+            chip,digest,old=self._native_postflight
+            role='si-target' if chip=='si' else chip
+            f=self._native_files.get(role)
+            good=bool(f and f.sha256==digest and identity.location==old.location and identity.kind==old.kind)
+            if good:
+                if chip=='main':
+                    good=(identity.main==f.version and identity.version==old.version and identity.si==old.si and identity.crc==old.crc)
+                elif chip=='si':
+                    good=(identity.si==f.version and identity.main==old.main and identity.version==old.version and identity.crc==old.crc)
+                else:
+                    good=(identity.version==f.version and identity.crc==f.crc and identity.main==old.main)
+            self._native_postflight=None
+            if not good:
+                self._native_fail('Не подтверждено состояние после прошивки. Не повторяйте запись.',uncertain=True)
+                return
+            self._native_completed[chip]=(digest,identity.location,"done")
+        stages,_,_=native.make_plan(self._native_files,identity,self._native_completed)
+        # Mark fresh matched prerequisites so a subsequent receiver inspect
+        # can distinguish a verified wired stage from an unseen one.
+        for stage in stages:
+            chip=stage['chip']
+            role='si-target' if chip=='si' else chip
+            f=self._native_files.get(role)
+            if f and stage['status']=='matched':
+                if self._native_completed.get(chip)!=(f.sha256,identity.location,"done"):
+                    self._native_completed[chip]=(f.sha256,identity.location,"matched")
+            elif identity.kind=='rf' and chip in ('rf','si') and stage['status'] not in ('matched','done'):
+                self._native_completed.pop(chip,None)
+        self._native_message='Состояние считано native CLI.'
+
+    def _native_after(self,action,success,output):
+        if not success:
+            self._native_fail(self._error or 'Native CLI проверка не пройдена.')
+            return
+        try:
+            if action=='native-inspect':
+                self._native_verified_identity(native.parse_inspect(output))
+            elif action.startswith('native-verify:'):
+                role=action.split(':',1)[1]
+                native.parse_verify(output,self._native_files[role])
+                self._native_verified_hashes.add(self._native_files[role].sha256)
+                self._native_next()
+            elif action=='native-dry':
+                chip,key=self._native_stage
+                role='si-target' if chip=='si' else chip
+                native.parse_verify(output,self._native_files[role])
+                identity=native.parse_inspect(output)
+                if identity.key()!=self._native_identity.key():
+                    raise native.PlanError('Устройство изменилось во время dry run; выполните inspect снова.')
+                if 'Warning: SI ' in output:
+                    raise native.PlanError('SI несовместим с выбранным Main; завершите SI первым.')
+                stages,missing,_=native.make_plan(self._native_files,identity,self._native_completed)
+                stage=native.next_stage(stages)
+                if missing or not stage or stage['chip']!=chip or self._native_key(identity,stage)!=key:
+                    raise native.PlanError('План изменился после dry run.')
+                self._native_inspected_at=time.monotonic()
+                self._native_fresh_timer.start(native.FRESH_SECONDS*1000)
+                self._native_dry=key
+                self._native_stage=None
+                self._native_message='Verify и dry run пройдены. Запись только через отдельный терминал.'
+            elif action=='native-preflash':
+                chip,key=self._native_stage
+                identity=native.parse_inspect(output)
+                if not self._native_identity or identity.key()!=self._native_identity.key():
+                    raise native.PlanError('Устройство изменилось перед записью. Повторите inspect.')
+                stages,missing,_=native.make_plan(self._native_files,identity,self._native_completed)
+                stage=native.next_stage(stages)
+                if missing or not stage or stage['chip']!=chip or self._native_key(identity,stage)!=key:
+                    raise native.PlanError('План изменился перед записью.')
+                self._native_launch_flash(chip,identity)
+            self.nativePlanChanged.emit()
+        except (FirmwareError,native.PlanError,TypeError,KeyError,AttributeError) as error:
+            self._native_fail(error)
+
+    @Slot(str)
+    def flashFirmwareComponent(self,chip):
+        view=self.nativePlan
+        if not view['canFlash'] or view['nextChip']!=chip:
+            return
+        stage=native.next_stage(view['stages'])
+        self._native_stage=(chip,self._native_key(self._native_identity,stage))
+        try:
+            self._native_process('native-preflash',['inspect'])
+        except (FirmwareError,native.PlanError) as error:
+            self._native_fail(error)
+
+    def _native_launch_flash(self,chip,identity):
+        self._native_check_artifacts()
+        role='si-target' if chip=='si' else chip
+        f=self._native_files[role]
+        name=_platform_name()
+        backup=None
+        if chip=='si':
+            if name.startswith('win'):
+                try:
+                    import ctypes
+                    if not ctypes.windll.shell32.IsUserAnAdmin():
+                        raise FirmwareError('SI требует запуска приложения с правами администратора.')
+                except AttributeError as error:
+                    raise FirmwareError('Не удалось проверить права администратора.') from error
+            directory=self._terminal_dir.parent/'si-backups'
+            directory.mkdir(mode=0o700,parents=True,exist_ok=True)
+            backup=directory/('si-before-'+secrets.token_hex(8)+'.bin')
+        sudo=None
+        if name.startswith('linux') and chip in ('main','si'):
+            sudo=_which('sudo')
+            if not sudo:
+                raise FirmwareError('Для Main/SI необходим sudo.')
+        if name.startswith('win'):
+            terminal=[];console=True;start=0
+        elif name.startswith('linux'):
+            terminal=find_linux_terminal()
+            if not terminal:
+                raise FirmwareError('Видимый терминал не найден.')
+            console=False;start=len(terminal)
+        else:
+            raise FirmwareError('Unsupported native platform')
+        self._terminal_dir.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+        self._native_staging=Path(tempfile.mkdtemp(prefix='native-stage-',dir=self._terminal_dir.parent))
+        try:
+            executable,staged=native.stage_command_files(self._binary,chip,self._native_files,self._native_staging)
+            args=native.flash_args(chip,staged[role],staged,backup)
+            command=[executable,*args]
+            if sudo:
+                command=[sudo,'--',*command]
+            argv=terminal+command
+        except (OSError,native.PlanError,KeyError) as error:
+            self._cleanup_native_staging()
+            raise FirmwareError(f'Не удалось подготовить проверенные копии: {error}') from error
+        self._native_pending_flash=(chip,f.sha256,identity)
+        self._native_dry=None
+        self._native_stage=None
+        try:
+            self._launch_external(argv,console,start)
+        except Exception as error:
+            self._native_pending_flash=None
+            self._cleanup_native_staging()
+            raise FirmwareError(f'Терминал не запущен: {error}') from error
+        self._native_identity=None
+        self._native_message='Ввод подтверждения только в native CLI. После его выхода обязательно inspect.'
+        if backup is not None:
+            self._native_message += f' SI backup: {backup}'
+        self._append_journal('flash',f'Native Go {chip}: открыт терминал',command=format_command(argv),
+                             text=self._native_message)
+        self.nativePlanChanged.emit()
+
+    def _cleanup_native_staging(self):
+        directory=self._native_staging
+        self._native_staging=None
+        if directory is not None:
+            # Remove only our own private directory once terminal completion
+            # has been verified, never while a detached process may use it.
+            try:
+                for file in directory.iterdir():
+                    file.chmod(0o600)
+                shutil.rmtree(directory)
+            except OSError:
+                pass
 
     def bind_bridge(self, bridge):
         self._bridge = bridge
@@ -432,6 +833,17 @@ class FirmwareController(QObject):
         self._external_timer.stop()
         self._external = self._busy = False
         self._operation = ''
+        if self._native_pending_flash:
+            self._cleanup_native_staging()
+            pending=self._native_pending_flash
+            self._native_pending_flash=None
+            self._native_identity=None
+            self._native_dry=None
+            if code==0:
+                self._native_postflight=pending
+            else:
+                self._native_uncertain=True
+            self._native_message='Требуется inspect после терминала; автоматического повтора нет.'
         self._last_exit_code = int(code) if code is not None else -1
         self._invalidate_preflight()
         if code is None:
@@ -965,6 +1377,30 @@ class FirmwareController(QObject):
         success = (exit_code == 0 and not cancelled and not timed_out
                    and not start_error)
         key = self._active_key
+        if action == 'dry-run' and self._target == 'main' and 'Warning: SI ' in output:
+            success = False
+            start_error = 'SI несовместим с Main 7.2; выберите групповой native план и завершите SI до Main.'
+        if action == 'dry-run' and success and self._image:
+            known = native.KNOWN.get(self._image['sha256'])
+            if known and known[0] in ('rf','dongle') and known[-1]=='legacy':
+                success=False
+                start_error='Непроверенный откат RF/приёмника заблокирован.'
+            if self._target=='main':
+                try:
+                    identity=native.parse_inspect(output)
+                except native.PlanError:
+                    identity=None
+                legacy_target=bool(known and known[0]=='main' and known[-1]=='legacy')
+                if not identity or identity.kind!='rf' or identity.main not in ('7.1.5.4','7.2.2.8'):
+                    success=False
+                    start_error='Не подтверждены проводное устройство и исходная версия Main.'
+                elif not legacy_target and (native._version(identity.si)<native._version('3.6.0.5')
+                                            or native._version(identity.version)<native._version('1.0.4.8')):
+                    success=False
+                    start_error='Нужны совместимые RF и SI. Используйте групповой native план.'
+                elif not legacy_target and not known and identity.main=='7.1.5.4':
+                    success=False
+                    start_error='Неподтверждённая версия Main: переход с 7.1 требует группового плана и локального манифеста.'
         if action == 'verify':
             self._verify_key = key if success else None
             if not success:
@@ -1038,6 +1474,8 @@ class FirmwareController(QObject):
             self._error = error_text
         self.outputChanged.emit()
         self.stateChanged.emit()
+        if action.startswith('native-'):
+            self._native_after(action,success,output)
 
     @Slot()
     def factoryMenu(self):

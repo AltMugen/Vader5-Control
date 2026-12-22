@@ -53,6 +53,9 @@ if mode == "fail":
     print("flydigi-vader-5-pro-flasher: simulated failure", file=sys.stderr, flush=True)
     sys.exit(2)
 print("FAKE OUTPUT " + " ".join(args), flush=True)
+if args[:3] == ["flash", "--dry-run", "main"]:
+    print("Vader 5 Pro F5 at fake-test-port")
+    print("Main 7.2.2.8, SI 3.6.0.5, rf 1.0.4.8, active CRC 24040e04")
 '''
 
 
