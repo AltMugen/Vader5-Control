@@ -12,6 +12,154 @@ except ImportError:  # pragma: no cover - offline tests may only have PyQt6
 
 
 _RAW = r'''
+Слой|||Layer
+Выключено|||Disabled
+Изменить|||Edit
+По умолчанию|||Default
+Удалить|||Delete
+
+Запись до 20 секунд, добавляет полные пары в конец макроса. Закройте другие программы управления. Время приблизительное, возможны пропуски; LT/RT — полный ход, C/Z/M не являются выходами. Только черновик.|||Record up to 20 seconds, append complete pairs. Close other controller apps. Timing is approximate; events may be lost. LT/RT are full threshold only, C/Z/M are not outputs. Draft only.
+Неизвестный формат имён сохранён без изменений; смена ID и удаление слоёв могут быть недоступны.|||Unknown name metadata is preserved; changing IDs or removing layers may be unavailable.
+
+Имя профиля|||Profile name
+Имя макроса|||Macro name
+Для кнопки уже есть активатор; добавьте событие к нему.|||This button already has an activator; add an event to it.
+Повтор этого события на одной кнопке не поддерживается текущей прошивкой.|||Current firmware does not support repeating this event on one button.
+В таймлайне есть непарные или повторные события нажатия. Проверьте отпускания перед записью.|||Timeline contains unmatched or repeated press events. Check releases before writing.
+До 32 активаторов на слой, до 5 событий на активатор. Shift выбирается как цель основной кнопки. Долгое нажатие использует фиксированный порог прошивки. Повтор одного жеста или Toggle на кнопке не поддерживается.|||Up to 32 activators per layer and 5 events each. Set Shift as a main-layer target. Long press uses a fixed threshold. Repeating a gesture or Toggle on one button is unsupported.
+Запись до 20 секунд, добавляет полные пары в конец макроса. Время приблизительное, возможны пропуски; LT/RT — только полный ход, C/Z/M не являются выходами. Только черновик.|||Record up to 20 seconds, append complete pairs. Timing is approximate; events may be lost. LT/RT are full threshold only, C/Z/M are not outputs. Draft only.
+
+Маппинги|||Mappings
+Маппинги и макросы|||Mappings and macros
+Макросы|||Macros
+Макрос|||Macro
+Макросы слоя|||Layer macros
+Основной|||Main
+Расширенные|||Advanced
+Зоны и оси|||Zones and axes
+Выберите кнопку контроллера|||Choose a controller button
+Передняя сторона|||Front controls
+Задние кнопки|||Rear buttons
+Лицевые кнопки, крестовина, LT/RT и C/Z/M1–M6 — источники. Снятие назначения возвращает родное поведение; дополнительные кнопки не являются выходными кнопками XInput. Отключение цифровой кнопки текущая прошивка не поддерживает.|||Face buttons, D-pad, LT/RT and C/Z/M1–M6 are sources. Removing a binding restores native behavior; extra buttons are not XInput output buttons. This firmware does not support digital button disable.
+Назначение кнопки|||Button binding
+Добавить назначение|||Add binding
+Восстановить штатное назначение / удалить событие|||Restore native assignment / remove event
+Нет назначения — родной вывод сохраняется.|||No binding — native output remains.
+У кнопки расширенные события. Изменяйте их в режиме «Расширенные».|||This button has advanced events. Edit them in Advanced.
+До 32 активаторов на слой, до 5 событий на активатор. Shift выбирается как цель основной кнопки. Долгое нажатие использует фиксированный порог прошивки.|||Up to 32 activators per layer and 5 events per activator. Set Shift as a main-layer target. Long press uses a fixed firmware threshold.
+Окно двойного нажатия, мс|||Double-press window, ms
+Событие|||Event
+Цель|||Target
+Выбор цели|||Select target
+Недоступная текущая цель|||Current target unavailable
+Удержание|||Hold
+Короткое нажатие|||Tap
+Долгое нажатие|||Long press
+Двойное нажатие|||Double press
+Нажатие (импульс)|||Press pulse
+Отпускание (импульс)|||Release pulse
+Переключение|||Toggle
+Кнопка геймпада|||Gamepad button
+Клавиатура|||Keyboard
+Кнопка мыши|||Mouse button
+Медиа|||Media
+Shift (удержание)|||Shift (hold)
+Shift (переключение)|||Shift (toggle)
+Движение мыши|||Mouse move
+Колесо мыши|||Mouse wheel
+Левый стик (симуляция)|||Left stick (simulate)
+Правый стик (симуляция)|||Right stick (simulate)
+LT (симуляция)|||LT (simulate)
+RT (симуляция)|||RT (simulate)
+Моторы (симуляция)|||Motors (simulate)
+USB HID код клавиши|||USB HID key code
+Только модификаторы|||Modifiers only
+Левая кнопка|||Left button
+Правая кнопка|||Right button
+Средняя кнопка|||Middle button
+Назад|||Back
+Вперёд|||Forward
+Громкость +|||Volume +
+Громкость −|||Volume −
+Воспроизведение / пауза|||Play / pause
+Следующий трек|||Next track
+Предыдущий трек|||Previous track
+Стоп|||Stop
+Без звука|||Mute
+Сон|||Sleep
+Пробуждение|||Wake
+Интервал Turbo (×10 мс)|||Turbo interval (×10 ms)
+Прокрутка|||Scroll
+Сила, 0–255|||Strength, 0–255
+Изменяется только черновик. Цели и события ограничены поддерживаемым форматом прошивки.|||Only the draft changes. Targets and events are limited by the firmware format.
+Создать|||Create
+В этом слое пока нет макросов.|||No macros in this layer yet.
+Дублировать|||Duplicate
+Копировать|||Copy
+Копировать в слой|||Copy to layer
+Удалить макрос?|||Delete macro?
+Макрос с назначениями удалить нельзя. Сначала удалите ссылки на него.|||A referenced macro cannot be deleted. Remove its bindings first.
+Режим|||Mode
+Один раз|||Once
+Повтор (остановить сразу)|||Repeat (stop immediately)
+Повтор (закончить цикл)|||Repeat (finish cycle)
+Удержание последнего состояния|||Hold final state
+Интервал цикла, мс|||Loop interval, ms
+ID используется ссылками в текущем слое. Изменение ID обновляет ссылки, удаление связанного макроса блокируется.|||ID is referenced in this layer. Changing ID updates references; deleting a referenced macro is blocked.
+Последовательность|||Sequence
+шагов|||steps
+Добавить шаг|||Add step
+Вставить перед|||Insert before
+Добавьте действия нажатия и отпускания.|||Add press and release actions.
+Действие макроса|||Macro action
+Край события|||Event edge
+Время, мс|||Time, ms
+Нажать|||Press
+Отпустить|||Release
+Предпросмотр|||Preview
+Записать с геймпада|||Record from controller
+Остановить запись|||Stop recording
+Запись до 20 секунд, добавляет полные пары в конец макроса. Время приблизительное, возможны пропуски; LT/RT — только полный ход. Только черновик.|||Record up to 20 seconds, append complete pairs to the macro. Timing is approximate; events may be lost. LT/RT are full threshold only. Draft only.
+Предпросмотр воспроизводит только временную шкалу на экране. Ни кнопки, ни моторы, ни клавиатура устройства не активируются. Пересечение макросов в текущей прошивке экспериментально.|||Preview plays the timeline on screen only. It never activates the controller, motors or keyboard. Overlapping macros are experimental on current firmware.
+Импорт и экспорт файлов макросов недоступны и в проверенном web-интерфейсе. Копирование между слоями доступно.|||Macro file import/export is also unavailable in the verified web UI. Copy between layers is available.
+Аналоговые зоны|||Analog zones
+Добавить зону|||Add zone
+Зоны не заданы — родной вывод сохраняется, если не подавлен маской.|||No zones — native output remains unless suppressed by the mask.
+4 направления|||4 directions
+8 направлений|||8 directions
+4 направления с перекрытием|||4 overlapping directions
+Действие зоны|||Zone action
+От|||From
+До|||To
+Границы 0–255. Зона активирует цель, пока ось находится в её диапазоне. Смена слоёв из зоны не поддерживается.|||Bounds are 0–255. A zone activates its target while the axis remains in range. Zone layer switching is unsupported.
+Родной вывод осей|||Native axis output
+Разрешить|||Allow
+Подавить|||Suppress
+Маска относится только к четырём аналоговым осям в выбранном слое.|||The mask applies only to the four analog axes in the selected layer.
+Стик как мышь|||Stick as mouse
+Подавить родной стик|||Suppress native stick
+Нативная кривая скорости, 9 байт:|||Native speed curve, 9 bytes:
+Настройка мыши общая для маппинга профиля. Остальные непроверенные записи XMUL сохраняются без изменений.|||Mouse mapping applies to the whole profile. Other unverified XMUL records are preserved.
+Экспериментально: текущая прошивка может неправильно обрабатывать пересекающиеся макросы. Предпросмотр не проверяет фактический отклик устройства.|||Experimental: current firmware may mishandle overlapping macros. Preview does not verify physical behavior.
+Редактор доступен только на поддерживаемой GPA6 прошивке.|||Editor is available only on supported GPA6 firmware.
+Сначала считайте актуальный снимок поддерживаемой GPA6 прошивки.|||Read a current snapshot of supported GPA6 firmware first.
+Считайте маппинги активного профиля.|||Read mappings from the active profile.
+Только чтение: требуется подтверждённая прошивка, чистая LSTA и свободный сторонний доступ.|||Read-only: qualified firmware, clean LSTA and unclaimed third-party access are required.
+Черновик XMUL v10 • активный профиль •|||XMUL v10 draft • active profile •
+Применить маппинги и макросы?|||Apply mappings and macros?
+Полный XMUL активного профиля будет проверен, сохранена резервная копия. НЕ переключайте профиль и не нажимайте кнопки смены профиля во время записи: в текущей прошивке возможна гонка A4. При ошибке перечитайте устройство, не повторяйте запись вслепую. A7 запрашивает сохранение; Flash не проверяется.|||The entire active-profile XMUL will be verified and backed up. DO NOT switch profiles or press profile-switching buttons during write: current firmware has an A4 race. Read again on error and do not retry blindly. A7 requests a save; flash is not verified.
+Маппинги и макросы считаны.|||Mappings and macros read.
+Чтение маппингов активного профиля…|||Reading active-profile mappings…
+Черновик изменён; запись на устройство не выполнялась.|||Draft changed; no controller write occurred.
+Эта цель недоступна с выбранным событием.|||This target is unavailable with the selected event.
+Маппинги записаны и проверены в RAM. Запрошено сохранение; Flash не проверена.|||Mappings written and verified in RAM. Save requested; flash not verified.
+Запись маппингов с резервной копией и проверкой…|||Writing mappings with backup and verification…
+Запись завершена: нет полных событий.|||Recording ended: no complete events.
+Запись не добавлена: превышен лимит 32 шагов.|||Recording not added: the 32-step limit was exceeded.
+Запись добавлена в черновик; время приблизительное. Ничего не прошито.|||Recording added to the draft; timing is approximate. No controller write occurred.
+Запись кнопок макроса…|||Recording macro button events…
+Остановка записи событий…|||Stopping event recording…
+
 Общие настройки|||Global settings
 Применить общие настройки?|||Apply global settings?
 Настройки общие для всех профилей. Изменения вступают в силу только после применения.|||Settings apply to all profiles. Changes take effect only after Apply.

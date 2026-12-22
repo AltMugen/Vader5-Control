@@ -32,6 +32,10 @@ ApplicationWindow {
     palette.disabled.buttonText: "#96a1b8"
     onClosing: function(close) { close.accepted = bridge.requestClose(firmwareController.externalPending) }
 
+    Connections {
+        target: bridge
+        function onMappingChanged() { if (stack.currentIndex === 8 && !bridge.mappingState.visible) root.navigate(0) }
+    }
     ColorMenu { id: colorMenu; theme: root }
     function chooseColor(field) { colorMenu.showFor(field) }
     function navigate(page) {
@@ -53,12 +57,12 @@ ApplicationWindow {
         return [
             tr("Обзор устройства"), tr("Подсветка"), tr("Прошивки"), tr("О программе"),
             tr("Тестер ввода"), root.width < 1100 ? tr("Стики и настройки") : tr("Стики и аппаратные настройки"),
-            tr("Триггеры"), tr("Вибрация")
+            tr("Триггеры"), tr("Вибрация"), tr("Маппинги и макросы")
         ][index] || ""
     }
 
     function pageBeta(index) {
-        return [false, false, false, false, false, true, true, true][index] === true
+        return [false, false, false, false, false, true, true, true, true][index] === true
     }
 
     property color bg: "#0d1018"
@@ -147,15 +151,16 @@ ApplicationWindow {
                         {"title": tr("Стики"), "page": 5},
                         {"title": tr("Триггеры"), "page": 6},
                         {"title": tr("Вибрация"), "page": 7},
+                        {"title": tr("Маппинги"), "page": 8},
                         {"title": tr("Прошивки"), "page": 2},
                         {"title": tr("О программе"), "page": 3}
                     ]
                     delegate: Button {
                         id: nav
                         property bool active: stack.currentIndex === modelData.page
-                        visible: modelData.page < 5 || bridge.experimental
+                        visible: modelData.page < 5 || (bridge.experimental && (modelData.page !== 8 || bridge.mappingState.visible))
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 43
+                        Layout.preferredHeight: root.height < 720 && bridge.mappingState.visible ? 39 : 43
                         Layout.topMargin: modelData.page === 2 ? 14 : 0
                         Accessible.name: modelData.title
                         onClicked: root.navigate(modelData.page)
@@ -313,7 +318,7 @@ ApplicationWindow {
                     theme: root
                     onExperimentalToggled: {
                         bridge.setExperimental(checked)
-                        if (!checked && stack.currentIndex >= 5 && stack.currentIndex <= 7)
+                        if (!checked && stack.currentIndex >= 5 && stack.currentIndex <= 8)
                             stack.currentIndex = 0
                     }
                 }
@@ -321,6 +326,7 @@ ApplicationWindow {
                 SticksPage { theme: root }
                 TriggersPage { theme: root }
                 VibrationPage { theme: root }
+                MappingPage { theme: root }
             }
 
             Rectangle {

@@ -16,7 +16,7 @@ if '--interactive' not in sys.argv:
     os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 os.environ.setdefault('QT_QUICK_BACKEND', 'software')
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from PySide6.QtCore import QMetaObject, Q_ARG, QUrl, QPointF
+from PySide6.QtCore import QMetaObject, Q_ARG, QUrl, QPointF, QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow, QQuickItem  # register concrete wrappers
 from PySide6.QtQml import QQmlApplicationEngine
@@ -24,12 +24,13 @@ import shiboken6
 from vader5qt.bridge import Bridge
 from vader5qt.firmware import FirmwareController
 from vader5qt.i18n import I18n
-from vader5qt import service, input_service, compat, model, access_service, gpa6_vibration, global_options
+from vader5qt import service, input_service, compat, model, access_service, gpa6_vibration, global_options, gpa6_mapping, mapping_service, macro_recording
 import synthetic
 from test_gpa6_input import envelope
 from test_gpa6_vibration import FeedbackTransport, feedback_fixture, haptic_fixture
 from test_tester_settings import stick_profile, hardware_state
 from test_global_options import GlobalTransport, global_fixture
+from test_gpa6_mapping import action, edit
 
 
 class OfflineReader:
@@ -83,6 +84,23 @@ def main(output=None, interactive=False):
         blocks = synthetic.make_blocks(lsta=synthetic.lsta_bytes(owner=1, flags=2))
         right_curve = bytes([0, 0, 255, 255, 2, 60, 38, 196, 209, 0, 0])
         blocks[5] = envelope(feedback_fixture()[4:-2] + bytes([2, 12]) + right_curve + bytes([4, 4, 11]) + right_curve + bytes([255, 0]))
+        # Invented mappings, macros and analog zones; remove intentionally
+        # malformed metadata from the unrelated read-only fixture first.
+        doc = gpa6_mapping.parse_xmul(envelope(blocks[5][4:-2].replace(bytes([32,2,0xaa,0x55]),b'',1)+bytes([255,0])))
+        doc = edit(doc,'add_layer',mode=1)
+        doc = edit(doc,'set_profile_name',name='Synthetic profile')
+        doc = edit(doc,'add_macro',layer=0,id=7,name='Jump combo',mode=0,interval=180,steps=[
+            {'event':0,'time':0,'action':action(0,0)}, {'event':1,'time':60,'action':action(0,0)},
+            {'event':0,'time':120,'action':action(0,1)}, {'event':1,'time':200,'action':action(0,1)}])
+        doc = edit(doc,'add_activator',layer=0,source=16,when=0,action=action(30,7))
+        doc = edit(doc,'add_binding',layer=0,activator=0,when=4,action=action(1,4,0))
+        doc = edit(doc,'add_activator',layer=0,source=17,when=0,action=action(10,2,12))
+        doc = edit(doc,'add_activator',layer=0,source=18,when=0,action=action(20,1))
+        doc = edit(doc,'add_activator',layer=1,source=16,when=0,action=action(0,3))
+        doc = edit(doc,'set_trigger',layer=0,side=0,enabled=True,zones=[{'low':160,'high':255,'action':action(0,4)}])
+        doc = edit(doc,'set_stick',layer=0,side=0,enabled=True,mode=1,zones=[{'low':100,'high':255,'sector':0,'action':action(1,26)}])
+        doc = edit(doc,'set_layer_mask',layer=0,known=4,suppressed=4)
+        blocks[5] = doc.raw
         blocks[6] = haptic_fixture()
         codec = compat.dynamic_lighting
         base = codec.default_config()
@@ -121,6 +139,13 @@ def main(output=None, interactive=False):
             time.sleep(.005)
         assert len(bridge.gpa6MotorRows) == 4 and all(row['available'] for row in bridge.gpa6MotorRows)
         assert not bridge.gpa6MotorWriteEnabled
+        actual_mapping_read = mapping_service.read_mapping
+        mapping_service.read_mapping = lambda snap: actual_mapping_read(snap, receiver_factory=factory)
+        bridge.readMapping()
+        deadline=time.monotonic()+5
+        while bridge.busy and time.monotonic()<deadline:
+            app.processEvents();time.sleep(.005)
+        assert bridge.mappingState['ready'] and not bridge.mappingState['armed']
         bridge.setExperimental(True)
         if interactive:
             # Even deliberate clicks can only use the synthetic transport or
@@ -132,6 +157,7 @@ def main(output=None, interactive=False):
                 synthetic.make_session(transport), probe_custom=probe_custom)
             service.apply_target = service.apply_preset = access_service.apply = global_options.apply = disabled
             gpa6_vibration.apply_motors = gpa6_vibration.pulse = gpa6_vibration.apply_axes = disabled
+            mapping_service.apply_mapping = macro_recording.record = disabled
             for name in ('read_input', 'apply_input', 'read_hardware', 'apply_hardware',
                          'read_motors', 'apply_motors', 'rumble', 'test_motors'):
                 setattr(input_service, name, disabled)
@@ -169,10 +195,30 @@ def main(output=None, interactive=False):
 
         for language in ('ru', 'en'):
             bridge.setLanguage(language)
-            for page in (0, 1, 2, 4, 5, 6, 7):
+            for page in (0, 1, 2, 4, 5, 6, 7, 8):
                 assert QMetaObject.invokeMethod(window, 'navigate', Q_ARG('QVariant', page))
                 wait()
                 assert window.grabWindow().save(str(output / f'{language}-{page}.png'))
+                if page == 8:
+                    mapping_page=window.findChild(QQuickItem,'mappingPage')
+                    assert mapping_page and mapping_page.isVisible()
+                    for tab in (1,2,3):
+                        assert mapping_page.setProperty('tabIndex',tab);wait()
+                        assert window.grabWindow().save(str(output/f'mapping-{language}-{tab}.png'))
+                        if tab==1:
+                            add=window.findChild(QQuickItem,'addMappingBindingButton')
+                            assert add and add.property('enabled') and QMetaObject.invokeMethod(add,'clicked')
+                            wait()
+                            dialog=window.findChild(QObject,'mappingActionDialog')
+                            assert dialog and dialog.property('visible')
+                            assert dialog.setProperty('selectedWhen',5)
+                            assert window.grabWindow().save(str(output/f'mapping-target-{language}.png'))
+                            assert QMetaObject.invokeMethod(dialog,'accept');wait()
+                            assert bridge.mappingState['pending'] and not transport.writes, (bridge.status, bridge.error, bridge.mappingState)
+                            assert len(bridge.mappingData['layers'][0]['activators'][0]['bindings'])==3
+                            bridge.resetMappingDraft();wait()
+
+                    assert mapping_page.setProperty('tabIndex',0);wait()
                 if page == 0:
                     assert bridge.globalOptions['visible'] and not bridge.globalOptions['pending']
                     capture_global(f'global-{language}.png')
@@ -229,10 +275,25 @@ def main(output=None, interactive=False):
             assert QMetaObject.invokeMethod(window, 'navigate', Q_ARG('QVariant', 7))
             wait()
             assert window.grabWindow().save(str(output / f'wide-{language}-7.png'))
-            for page in (5, 6):
+            for page in (5, 6, 8):
                 assert QMetaObject.invokeMethod(window, 'navigate', Q_ARG('QVariant', page))
                 wait()
                 assert window.grabWindow().save(str(output / f'wide-{language}-{page}.png'))
+                if page == 8:
+                    mapping_page=window.findChild(QQuickItem,'mappingPage')
+                    assert mapping_page and mapping_page.isVisible()
+                    for tab in (1,2,3):
+                        assert mapping_page.setProperty('tabIndex',tab);wait()
+                        assert window.grabWindow().save(str(output/f'wide-mapping-{language}-{tab}.png'))
+                        if tab==2:
+                            timeline=window.findChild(QQuickItem,'mappingTimelineCard')
+                            flick=mapping_page.property('contentItem')
+                            y=timeline.mapToScene(QPointF()).y()-88+flick.property('contentY')
+                            assert flick.setProperty('contentY',min(max(0,y),max(0,flick.property('contentHeight')-flick.height())));wait()
+                            assert window.grabWindow().save(str(output/f'wide-timeline-{language}.png'))
+                            assert flick.setProperty('contentY',0);wait()
+
+                    assert mapping_page.setProperty('tabIndex',0);wait()
                 if page == 5:
                     mode = window.findChild(QQuickItem, 'gpa6StickMode')
                     assert mode and mode.setProperty('advanced', True)
@@ -249,7 +310,7 @@ def main(output=None, interactive=False):
         bridge._input_profiles['sticks'] = record
         bridge._populate_input('sticks', record)
         bridge._populate_hardware(hardware_state())
-        assert not bridge.globalOptions['visible']
+        assert not bridge.globalOptions['visible'] and not bridge.mappingState['visible']
         for language in ('ru','en'):
             bridge.setLanguage(language)
             assert QMetaObject.invokeMethod(window, 'navigate', Q_ARG('QVariant', 5))
@@ -269,7 +330,7 @@ def main(output=None, interactive=False):
         window.close()
         # Destroy QML before its referenced context objects (no null bindings).
         shiboken6.delete(engine)
-    print('36 screenshots: RU/EN GPA6 globals and legacy hardware, sticks/triggers, testers/motors + explicit idle/demo; zero writes.')
+    print('56 screenshots: RU/EN GPA6 mappings/macros/zones, globals and legacy hardware, sticks/triggers, testers/motors + explicit idle/demo; zero writes.')
     return 0
 
 

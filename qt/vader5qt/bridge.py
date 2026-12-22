@@ -14,7 +14,7 @@ import time
 
 from PySide6.QtCore import QObject, Property, QTimer, QUrl, Signal, Slot
 
-from . import global_options, access_service, compat, input_service, model, service, gpa6_vibration
+from . import mapping_ui, global_options, access_service, compat, input_service, model, service, gpa6_vibration
 from .i18n import translate as _translate
 from .gpa6_input import edit_axes
 from . import gpa6_stick_basic
@@ -31,6 +31,7 @@ class Bridge(QObject):
     draftChanged = Signal()
     snapshotChanged = Signal()
     globalChanged = Signal()
+    mappingChanged = Signal()
     presetChanged = Signal()
     tilesChanged = Signal()
     previewChanged = Signal()
@@ -54,6 +55,12 @@ class Bridge(QObject):
         self.state = model.AppState()
         self._global_draft_source = None
         self._global_draft = {}
+        self._mapping_source = None
+        self._mapping_original = None
+        self._mapping_draft = None
+        self._mapping_armed = False
+        self._mapping_record_cancel = None
+        self.snapshotChanged.connect(self.mappingChanged.emit)
         self.snapshotChanged.connect(self.globalChanged.emit)
         self._backup_dir = Path(backup_dir) if backup_dir is not None else None
         self._prefs_path = (Path(prefs_path) if prefs_path is not None
@@ -351,7 +358,189 @@ class Bridge(QObject):
         self._run_job('write_gpa6_axes', lambda: gpa6_vibration.apply_axes(snapshot, before, changes, self._backup_dir),
                       done, 'Запись кривых с резервной копией и проверкой…')
 
+    @staticmethod
+    def _mapping_modules():
+        # Core codec/transport is independently implemented in its branch.
+        try:
+            from . import gpa6_mapping, mapping_service
+        except ImportError:
+            return None, None
+        return gpa6_mapping, mapping_service
+
+    def _clear_mapping(self):
+        if self._mapping_record_cancel is not None:
+            self._mapping_record_cancel.set()
+        self._mapping_source = self._mapping_original = self._mapping_draft = None
+        self._mapping_armed = False
+        self.mappingChanged.emit()
+
+    @Property('QVariantMap', notify=mappingChanged)
+    def mappingState(self):
+        snapshot = self.state.snapshot
+        _, service_module = self._mapping_modules()
+        visible = bool(snapshot and snapshot.dialect == 'gpa6')
+        supported = bool(service_module and self.state.snapshot_fresh and service_module.mapping_available(snapshot))
+        ready = bool(supported and self._mapping_source == snapshot and self._mapping_draft)
+        writable = bool(ready and service_module.mapping_writable(snapshot))
+        try:
+            from . import macro_recording  # noqa: F401
+            record_available = writable
+        except ImportError:
+            record_available = False
+        return {'visible':visible,'supported':supported,'ready':ready,'writable':writable,
+                'pending': bool(ready and self._mapping_draft.raw != self._mapping_original.raw),
+                'armed':bool(writable and self._mapping_armed),'length':len(self._mapping_draft.raw) if ready else 0,
+                'recordAvailable':record_available,'recording':self._mapping_record_cancel is not None}
+
+    @Property('QVariantMap', notify=mappingChanged)
+    def mappingData(self):
+        if not self.mappingState['ready']:
+            return {}
+        return mapping_ui.decorate(self._mapping_draft.view(), self._loc)
+
+    @Property('QVariantMap', notify=mappingChanged)
+    def mappingCatalog(self):
+        return self._loc(mapping_ui.catalog())
+
+    @Slot()
+    def readMapping(self):
+        if self.busy or not self.mappingState['supported']:
+            return
+        _, service_module = self._mapping_modules()
+        snapshot = self.state.snapshot
+        self._clear_mapping()
+        def done(document):
+            if not self.state.snapshot_fresh or self.state.snapshot != snapshot:
+                raise input_service.protocol.DeviceError('rgb_stale')
+            self._mapping_source, self._mapping_original, self._mapping_draft = snapshot, document, document
+            self.mappingChanged.emit()
+            self._status = 'Маппинги и макросы считаны.'
+        self._run_job('read_mapping', lambda:service_module.read_mapping(snapshot), done, 'Чтение маппингов активного профиля…')
+
+    @Slot('QVariantMap')
+    def editMapping(self, operation):
+        if self.busy or not self.mappingState['writable']:
+            return
+        codec_module, _ = self._mapping_modules()
+        try:
+            operation = mapping_ui.normalize_qml(dict(operation))
+            if operation.get('op') in ('add_activator','set_binding','add_binding','set_step','add_step'):
+                layer = operation['layer']
+                source_layer = self._mapping_draft.view()['layers'][layer]
+                modes = {macro['id']:macro['mode'] for macro in source_layer['macros']}
+                kind = 'step' if operation['op'] in ('set_step','add_step') else 'binding'
+                if not mapping_ui.action_allowed(operation['action'],kind,operation.get('when',0),layer,modes):
+                    raise model.UserError('Эта цель недоступна с выбранным событием.')
+                # Current runtime handles only the first gesture of a kind in
+                # one activator and shares one toggle latch across the source.
+                if kind == 'binding':
+                    acts=source_layer['activators']; event=operation['when']; op=operation['op']
+                    if op=='add_activator' and any(a['source']==operation['source'] for a in acts):
+                        raise model.UserError('Для кнопки уже есть активатор; добавьте событие к нему.')
+                    if op in ('add_binding','set_binding'):
+                        ai=operation['activator']; a=acts[ai]; bi=operation.get('binding',-1) if op=='set_binding' else -1
+                        unchanged_event=bi>=0 and a['bindings'][bi]['when']==event
+                        if not unchanged_event:
+                            duplicate=(event in (1,2,3) and any(i!=bi and b['when']==event for i,b in enumerate(a['bindings'])))
+                            duplicate=duplicate or (event==6 and any(b['when']==6 for j,other in enumerate(acts) if other['source']==a['source'] for i,b in enumerate(other['bindings']) if not(j==ai and i==bi)))
+                            if duplicate: raise model.UserError('Повтор этого события на одной кнопке не поддерживается текущей прошивкой.')
+            self._mapping_draft = codec_module.edit_mapping(self._mapping_draft, operation)
+            self.mappingChanged.emit()
+            self._set_status('Черновик изменён; запись на устройство не выполнялась.')
+        except Exception as error:
+            self._set_status(model.describe_error(error),model.describe_error(error))
+            self.mappingChanged.emit()
+
+    @Slot(int,int,int)
+    def duplicateMappingMacro(self, source_layer, macro_index, target_layer):
+        if self.busy or not self.mappingState['writable']:
+            return
+        try:
+            layers = self._mapping_draft.view()['layers']
+            if not(0<=source_layer<len(layers) and 0<=target_layer<len(layers) and 0<=macro_index<len(layers[source_layer]['macros'])):
+                return
+            self.editMapping(mapping_ui.copy_macro_operation(layers[source_layer]['macros'][macro_index],layers[target_layer],target_layer))
+        except Exception as error:
+            self._set_status(model.describe_error(error),model.describe_error(error))
+
+    @Slot(int,int)
+    def startMacroRecording(self, layer_index, macro_index):
+        if self.busy or not self.mappingState['recordAvailable']:
+            return
+        from . import macro_recording
+        codec_module, _ = self._mapping_modules()
+        snapshot, document = self._mapping_source, self._mapping_draft
+        layers = document.view()['layers']
+        if not (0 <= layer_index < len(layers) and 0 <= macro_index < len(layers[layer_index]['macros'])):
+            return
+        current = layers[layer_index]['macros'][macro_index]['steps']
+        if len(current) >= 32:
+            return
+        event = threading.Event()
+        self._mapping_record_cancel = event
+        self._mapping_armed = False
+        self.mappingChanged.emit()
+        def done(steps):
+            if not self.state.snapshot_fresh or self.state.snapshot != snapshot or self._mapping_draft is not document:
+                raise input_service.protocol.DeviceError('rgb_stale')
+            if not steps:
+                self._status = 'Запись завершена: нет полных событий.'
+                return
+            if len(current) + len(steps) > 32:
+                raise model.UserError('Запись не добавлена: превышен лимит 32 шагов.')
+            base = current[-1]['time'] if current else 0
+            draft = document
+            for i, step in enumerate(steps):
+                draft = codec_module.edit_mapping(draft, {'op':'add_step','layer':layer_index,'macro':macro_index,
+                    'step':len(current)+i,'event':step['event'],'time':base+step['time'],'action':step['action']})
+            self._mapping_draft = draft
+            self.mappingChanged.emit()
+            self._status = 'Запись добавлена в черновик; время приблизительное. Ничего не прошито.'
+        if not self._run_job('record_mapping_macro',lambda:macro_recording.record(snapshot,cancel=event,duration=20.0),done,'Запись кнопок макроса…'):
+            self._mapping_record_cancel = None
+            self.mappingChanged.emit()
+
+    @Slot()
+    def stopMacroRecording(self):
+        if self._mapping_record_cancel is not None:
+            self._mapping_record_cancel.set()
+            self._set_status('Остановка записи событий…')
+
+    @Slot(bool)
+    def armMapping(self, enabled):
+        if not self.busy and self.mappingState['writable']:
+            self._mapping_armed=bool(enabled)
+            self.mappingChanged.emit()
+
+    @Slot()
+    def resetMappingDraft(self):
+        if not self.busy and self.mappingState['ready']:
+            self._mapping_draft=self._mapping_original
+            self._mapping_armed=False
+            self.mappingChanged.emit()
+
+    @Slot()
+    def applyMapping(self):
+        state=self.mappingState
+        if self.busy or not state['writable'] or not state['pending'] or not state['armed']:
+            return
+        snapshot,before,after=self._mapping_source,self._mapping_original,self._mapping_draft
+        self._mapping_armed=False
+        self.mappingChanged.emit()
+        _, service_module=self._mapping_modules()
+        def done(written):
+            if self.state.snapshot != snapshot or not self.state.snapshot_fresh:
+                self.invalidate_snapshot()
+                raise input_service.protocol.DeviceError('rgb_stale')
+            self._on_read_finished({'ok':True,'snapshot':written.snapshot})
+            self._mapping_source,self._mapping_original,self._mapping_draft=written.snapshot,written.document,written.document
+            self.mappingChanged.emit()
+            self._status='Маппинги записаны и проверены в RAM. Запрошено сохранение; Flash не проверена.'
+            self.statusChanged.emit()
+        self._run_job('apply_mapping',lambda:service_module.apply_mapping(snapshot,before,after,self._backup_dir,allow_unpatched=True), done,'Запись маппингов с резервной копией и проверкой…')
+
     def _clear_legacy_settings(self):
+        self._clear_mapping()
         self._global_draft_source = None
         self._global_draft = {}
         self._input_profiles.clear()
@@ -1029,6 +1218,8 @@ class Bridge(QObject):
 
     @Slot()
     def shutdown(self):
+        if self._mapping_record_cancel is not None:
+            self._mapping_record_cancel.set()
         self._stop_tester()
 
     # -- input / hardware / motor settings properties ------------------------
@@ -1313,6 +1504,7 @@ class Bridge(QObject):
             return
         self._battery_preview = None
         old_key = self.state.draft_key
+        self._clear_mapping()
         self._global_draft_source = None
         self._global_draft = {}
         fresh = self.state.apply_snapshot(payload['snapshot'])
@@ -1870,6 +2062,9 @@ class Bridge(QObject):
         self._busy = False
         pending = self._pending_job
         self._pending_job = None
+        if pending and pending[0] == 'record_mapping_macro':
+            self._mapping_record_cancel = None
+            self.mappingChanged.emit()
         if not payload.get('ok'):
             self.invalidate_snapshot()
             text = payload.get('error', '')
