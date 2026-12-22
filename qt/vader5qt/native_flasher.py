@@ -305,7 +305,7 @@ def make_plan(files,identity=None,completed=None):
                 missing.extend(absent)
                 if identity.main!="7.1.5.4" or identity.si!="3.5.1.8" or _version(identity.version)>_version("1.0.4.8"):
                     stages.append(_stage("si",identity.si,"3.6.0.5","blocked",f.path if f else "",
-                        reason="Native SI only supports Main 7.1.5.4, SI 3.5.1.8, RF exactly 1.0.4.8"))
+                        reason="SI reported an invalid version; do not write until normal communication is restored" if identity.si=="0.0.0.1" else "Native SI only supports Main 7.1.5.4, SI 3.5.1.8, RF exactly 1.0.4.8"))
                 elif absent:
                     stages.append(_stage("si",identity.si,"3.6.0.5","missing",f.path if f else "",
                         reason="Select target SI 3.6.0.5" if f is None else "Prepare the verified SI service loader"))

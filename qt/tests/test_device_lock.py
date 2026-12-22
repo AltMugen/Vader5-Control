@@ -37,13 +37,13 @@ class SharedLockTests(unittest.TestCase):
 
     def test_terminal_owns_lock_for_child_lifetime_and_releases(self):
         directory=self._marker("active")
-        def child(argv, shell):
-            self.assertFalse(shell)
+        def child(argv, directory_arg):
+            self.assertEqual(directory_arg,directory)
             self.assertEqual(argv,["fake-cli","flash"])
             with self.assertRaises(device_lock.SharedDeviceLockError):
                 device_lock.acquire_rgb_lock()
             return 0
-        with patch.object(terminal_worker.subprocess,"call",side_effect=child) as invoke:
+        with patch.object(terminal_worker,"run_visible",side_effect=child) as invoke:
             self.assertEqual(terminal_worker.main([str(directory),"test","fake-cli","flash"]),0)
             invoke.assert_called_once()
         self.assertEqual(json.loads((directory/"done.json").read_text())["exit_code"],0)
@@ -54,7 +54,7 @@ class SharedLockTests(unittest.TestCase):
         directory=self._marker("active")
         fd=device_lock.acquire_rgb_lock()
         try:
-            with patch.object(terminal_worker.subprocess,"call") as invoke:
+            with patch.object(terminal_worker,"run_visible") as invoke:
                 self.assertEqual(terminal_worker.main([str(directory),"test","fake-cli","flash"]),75)
                 invoke.assert_not_called()
             self.assertEqual(json.loads((directory/"done.json").read_text())["exit_code"],75)

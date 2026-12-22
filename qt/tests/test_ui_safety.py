@@ -173,7 +173,7 @@ class TerminalSafetyTests(unittest.TestCase):
         self.bridge._on_read_finished({'ok': True, 'snapshot': snapshot(synthetic.FakeGpa6Transport())})
         self.bridge.state.set_brightness(33)
         with mock.patch.object(firmware, '_spawn_detached') as spawn:
-            self.controller._launch_external((sys.executable, '-c', 'pass'), True, 0)
+            self.controller._launch_external((sys.executable, '-c', 'print("safe progress output")'), True, 0)
         self.assertTrue(self.controller.externalPending)
         self.assertTrue(self.bridge.busy)
         self.assertFalse(self.bridge.snapshotFresh)
@@ -193,6 +193,7 @@ class TerminalSafetyTests(unittest.TestCase):
         argv, _ = spawn.call_args.args
         self.assertEqual(terminal_worker.main(list(argv[3:])), 0)
         self.controller._poll_external()
+        self.assertIn('safe progress output',self.controller.lastOutput)
         self.assertFalse(self.bridge.busy)
         self.assertFalse(self.bridge.snapshotFresh)
 

@@ -351,6 +351,7 @@ class FirmwareController(QObject):
         self._native_uncertain = False
         self._native_message = ''
         self._native_staging = None
+        self._external_output = ''
         self._native_fresh_timer = QTimer(self)
         self._native_fresh_timer.setSingleShot(True)
         self._native_fresh_timer.timeout.connect(self.nativePlanChanged.emit)
@@ -430,6 +431,7 @@ class FirmwareController(QObject):
                     old.append({'chip':chip,'current':f.version,'target':f.version,'status':self._native_completed[chip][2],
                                 'path':f.path,'required':True,'reason':'Previous wired inspect or native completion; SI match means reported version only'})
             stages = old + stages
+        warnings=[w for w in warnings if w!='SI: isolated USB bus on Linux; Windows hardware not yet tested. No automatic retry.']
         stage = native.next_stage(stages)
         pinned = native.binary_pinned(self._binary,_platform_name())
         supported = native.platform_supported(_platform_name())
@@ -620,6 +622,8 @@ class FirmwareController(QObject):
         self._native_stage=None
         self._native_identity=None
         self._native_message=str(error)
+        if 'expected one FFA0 interface' in self._native_message:
+            self._native_message='Linux не видит все HID-интерфейсы геймпада. Если терминал завершён, переподключите USB, затем считайте версии. Не прошивайте при неполном подключении.'
         if uncertain:
             self._native_uncertain=True
         self._set_status(self._native_message,self._native_message)
@@ -859,6 +863,24 @@ class FirmwareController(QObject):
     def externalPending(self):
         return self._external
 
+    @Property(str, notify=stateChanged)
+    def progressComponent(self):
+        if self._native_pending_flash:return self._native_pending_flash[0].upper()
+        if self._native_stage:return self._native_stage[0].upper()
+        return ""
+
+    @Property(int, notify=stateChanged)
+    def externalSeconds(self):
+        marker=self._active_marker() if self._external else None
+        started=marker.get('monotonic') if marker else None
+        return max(0,int(time.monotonic()-started)) if isinstance(started,(int,float)) else 0
+
+    @Property(str, notify=outputChanged)
+    def terminalProgress(self):
+        # Actual output only; no estimated percent, no stdin capture.
+        lines=[line.strip() for line in self._external_output.replace('\r','\n').splitlines() if line.strip()]
+        return "\n".join(lines[-3:])[-700:]
+
     @Property(bool, notify=stateChanged)
     def recoveryAvailable(self):
         marker = self._active_marker() if self._external else None
@@ -878,6 +900,31 @@ class FirmwareController(QObject):
             return
         self._finish_external(None)
 
+    @staticmethod
+    def _terminal_failure_hint(chip, output):
+        """Specific pre-write evidence only. Unknown failures remain uncertain."""
+        low=output.lower()
+        # The SI entry can leave BR23 enumerated even before a write; the
+        # physical Start reset was observed on this controller. Never offer it
+        # after a write began or evidence is incomplete.
+        started="starting native go si update" in low or "state uncertain" in low
+        if chip=="si" and not started and (
+            "br23 scsi node unavailable; stop without flash write" in low
+            or "si br23 did not appear at the verified port" in low
+            or "unexpected br23 interface identity or authorization" in low):
+            return ("SI: Linux не обнаружил интерфейс загрузчика. Запись не началась. "
+                    "Когда терминал завершён, отключите USB, удерживайте Start 8 секунд для выключения/сброса, подключите кабель и считайте версии. "
+                    "Если устройство не определяется, переподключите USB; не повторяйте прошивку без проверки.")
+        if chip=="si" and not started and ("physical flash does not match pinned" in low or "backup verification failed; no writes" in low):
+            return ("SI: исходная память или резервная копия не прошли проверку. Запись не началась. "
+                    "Не подбирайте другой образ вслепую. Сохраните журнал и проверьте состояние устройства.")
+        if not started and "cancelled before update mode" in low:
+            return ("Операция отменена до записи. Считайте версии; если SI осталась в BR23, "
+                    "после завершения терминала отключите USB и удерживайте Start 8 секунд, затем подключите и проверьте версии.") if chip=="si" else "Операция отменена до записи. Считайте версии снова."
+        if "busy" in low or "close steam before flashing" in low:
+            return "Закройте Steam, игры и другие программы управления геймпадом. Считайте версии заново."
+        return "Результат записи не подтверждён. Не отключайте питание или USB, сохраните вывод терминала и не повторяйте запись вслепую."
+
     def _finish_external(self, code):
         # Only a verified marker or positively identified reboot can clear.
         try:
@@ -890,8 +937,11 @@ class FirmwareController(QObject):
             self._set_status('Не удалось снять блокировку внешней операции.', str(error))
             return
         self._external_timer.stop()
+        self._last_output=self._external_output
+        self.outputChanged.emit()
         self._external = self._busy = False
         self._operation = ''
+        chip=self._native_pending_flash[0] if self._native_pending_flash else ''
         if self._native_pending_flash:
             self._cleanup_native_staging()
             pending=self._native_pending_flash
@@ -908,14 +958,22 @@ class FirmwareController(QObject):
         if code is None:
             message = 'Перезапуск подтверждён. Состояние прошивки неизвестно; сначала выполните inspect.'
         else:
-            message = f'Терминал завершён (код {code}). Считайте устройство и проверьте состояние.'
-        self._append_journal('ok' if code == 0 else 'warning', message, exit_code=code)
+            message = f'Терминал завершён (код {code}). Считайте устройство и проверьте состояние.' if code==0 else self._terminal_failure_hint(chip,self._last_output)
+        if code!=0 and chip:
+            self._native_message=message
+        self._append_journal('ok' if code == 0 else 'warning', message, exit_code=code, text=self._last_output)
         self._set_status(message, '' if code == 0 else message)
         self.stateChanged.emit()
 
     def _poll_external(self):
         marker = self._active_marker()
         if marker is not None:
+            try:
+                output=(self._terminal_dir/'output.log').read_bytes()[-32768:].decode('utf-8','replace')
+                if output!=self._external_output:
+                    self._external_output=output
+                    self.outputChanged.emit()
+            except OSError:pass
             try:
                 done = json.loads((self._terminal_dir / 'done.json').read_text(encoding='utf-8'))
                 if (isinstance(done, dict) and done.get('token') == marker['token'] and
@@ -942,6 +1000,7 @@ class FirmwareController(QObject):
             self.stateChanged.emit()
             raise FirmwareError('Предыдущая внешняя операция не завершена.')
         token = secrets.token_hex(16)
+        self._external_output=''
         try:
             with (self._terminal_dir / 'active.json').open('x', encoding='utf-8') as stream:
                 json.dump({'token': token, 'boot_id': self._boot_id(),

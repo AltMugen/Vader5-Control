@@ -179,7 +179,7 @@ Item {
             spacing: 16
 
             Rectangle {
-                visible: firmware.externalPending
+                visible: firmware.externalPending || (firmware.busy && String(firmware.operation).indexOf("native-")===0)
                 Layout.fillWidth: true
                 implicitHeight: terminalLockInfo.implicitHeight + 24
                 radius: 10
@@ -188,11 +188,32 @@ Item {
                 ColumnLayout {
                     id: terminalLockInfo
                     x: 12; y: 12; width: parent.width - 24
+                    RowLayout {
+                        Layout.fillWidth:true
+                        BusyIndicator { running:parent.parent.visible; Layout.preferredWidth:24; Layout.preferredHeight:24 }
+                        Label {
+                            Layout.fillWidth:true; wrapMode:Text.WordWrap; font.bold:true
+                            color:firmwarePage.cWarn
+                            text: firmware.externalPending
+                                ? tr("Выполняется операция")+ " "+firmware.progressComponent+" · "+firmware.externalSeconds+" "+tr("сек")
+                                : tr("Подготовка и проверка")+ " "+firmware.progressComponent
+                        }
+                    }
                     Label {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
                         color: firmwarePage.cWarn
-                        text: tr("Ожидается завершение внешней команды. Не отключайте устройство. Если терминал пропал, не продолжайте запись: после подтверждённого перезапуска ПК можно снять блокировку и заново считать версии устройства.")
+                        text: !firmware.externalPending ? tr("Проводится проверка устройства; открытие терминала может занять время.") : firmware.progressComponent==="SI" ? tr("SI: переход в загрузчик, чтение памяти и резервная копия до подтверждения. Не отключайте USB и питание.") : tr("Операция запущена в видимом терминале. Подтвердите её там. Не отключайте USB и питание.")
+                    }
+                    Label {
+                        visible: firmware.externalPending && firmware.terminalProgress.length>0
+                        Layout.fillWidth:true;wrapMode:Text.WrapAnywhere;color:firmwarePage.cTextMain;font.pixelSize:11
+                        text:firmware.terminalProgress
+                    }
+                    Label {
+                        visible:firmware.externalPending
+                        Layout.fillWidth:true;wrapMode:Text.WordWrap;font.pixelSize:11;color:firmwarePage.cWarn
+                        text:tr("Если терминал пропал, не продолжайте запись: после подтверждённого перезапуска ПК можно снять блокировку и заново считать версии устройства.")
                     }
                     Button {
                         visible: firmware.recoveryAvailable

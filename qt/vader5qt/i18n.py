@@ -12,6 +12,17 @@ except ImportError:  # pragma: no cover - offline tests may only have PyQt6
 
 
 _RAW = r'''
+Linux не видит все HID-интерфейсы геймпада. Если терминал завершён, переподключите USB, затем считайте версии. Не прошивайте при неполном подключении.|||Linux cannot see all controller HID interfaces. Once the terminal has exited, reconnect USB and read versions. Do not flash with incomplete connectivity.
+Результат записи не подтверждён. Не отключайте питание или USB, сохраните вывод терминала и не повторяйте запись вслепую.|||Writing result is unconfirmed. Keep power and USB connected, save terminal output, and do not retry blindly.
+
+Выполняется операция|||Operation in progress
+сек|||s
+Подготовка и проверка|||Preparing and checking
+Проводится проверка устройства; открытие терминала может занять время.|||The controller is being checked; opening the terminal may take a moment.
+SI: переход в загрузчик, чтение памяти и резервная копия до подтверждения. Не отключайте USB и питание.|||SI: enter loader, read memory and back up before confirmation. Keep USB and power connected.
+Операция запущена в видимом терминале. Подтвердите её там. Не отключайте USB и питание.|||The operation was launched in the visible terminal. Confirm there. Keep USB and power connected.
+Если терминал пропал, не продолжайте запись: после подтверждённого перезапуска ПК можно снять блокировку и заново считать версии устройства.|||If the terminal disappears, do not continue writing. After a confirmed PC restart, clear the lock and read device versions.
+
 Выберите целевой образ SI (3.5.1.8 или 3.6.0.5). Текущая версия проверяется, резервная копия создаётся автоматически.|||Select the target SI image (3.5.1.8 or 3.6.0.5). The installed version is checked and a backup is created automatically.
 SI · целевая прошивка|||SI · target firmware
 

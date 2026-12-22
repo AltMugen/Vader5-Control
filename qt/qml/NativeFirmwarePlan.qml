@@ -86,6 +86,7 @@ ColumnLayout {
             "Native SI payload/backup verified by CLI; fresh reported version confirmed":"Программа проверила данные SI и резервную копию; свежая считанная версия подтверждена.",
             "Reported SI version meets requirement; not byte-verified":"Считанная версия SI соответствует требованию; побайтовое совпадение не проверено.",
             "Automatic SI downgrade refused":"Автоматический откат SI заблокирован.",
+            "SI reported an invalid version; do not write until normal communication is restored":"SI отвечает неверной версией 0.0.0.1. Не прошивайте до восстановления связи и повторного чтения версий.",
             "Native SI only supports Main 7.1.5.4, SI 3.5.1.8, RF exactly 1.0.4.8":"Обновление SI поддерживает только Main 7.1.5.4, SI 3.5.1.8 и строго RF 1.0.4.8.",
             "Select target SI 3.6.0.5":"Выберите образ SI 3.6.0.5.",
             "Prepare the verified SI service loader":"Подготовьте служебный компонент SI.",

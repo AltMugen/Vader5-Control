@@ -15,6 +15,27 @@ except ImportError:  # standalone visible-terminal script
     from device_lock import acquire_rgb_lock, release_rgb_lock, SharedDeviceLockError
 
 
+def run_visible(argv, directory):
+    """Output-only tee. Stdin remains the real terminal; never read or forward it."""
+    # Keep a bounded, atomic diagnostic tail, even when the emulator closes.
+    tail=b''
+    proc=subprocess.Popen(argv,shell=False,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+    with proc.stdout:
+        while True:
+            chunk=proc.stdout.read1(4096)
+            if not chunk:break
+            try:
+                sys.stdout.buffer.write(chunk);sys.stdout.buffer.flush()
+            except (OSError,AttributeError):pass
+            tail=(tail+chunk)[-32768:]
+            try:
+                temp=directory/'output.tmp'
+                temp.write_bytes(tail)
+                temp.replace(directory/'output.log')
+            except OSError:pass # logging failure must never interrupt a write.
+    return proc.wait()
+
+
 def main(argv):
     if len(argv) < 3:
         return 2
@@ -27,7 +48,7 @@ def main(argv):
         lock = None
         try:
             lock = acquire_rgb_lock()
-            code = subprocess.call(argv[2:], shell=False)
+            code = run_visible(argv[2:], directory)
         except SharedDeviceLockError as error:
             print(str(error),file=sys.stderr)
             code = 75  # Busy; no child started or firmware write attempted.

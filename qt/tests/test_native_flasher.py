@@ -51,6 +51,14 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(stages[1]["status"],"matched")
         self.assertIn("not byte-verified",stages[1]["reason"])
 
+    def test_recovery_hints_do_not_suggest_reset_after_write(self):
+        hint=firmware.FirmwareController._terminal_failure_hint
+        before=hint("si","BR23 SCSI node unavailable; stop without flash write")
+        self.assertIn("Start 8 секунд",before);self.assertIn("Запись не началась",before)
+        after=hint("si","Starting native Go SI update; state uncertain")
+        self.assertNotIn("Start",after);self.assertIn("Не отключайте",after)
+        self.assertNotIn("Start",hint("si","unknown error"))
+
     def test_exact_reverse_main_before_si_and_roundtrip(self):
         main=artifact("main","7.1.5.4","legacy")
         old=artifact("si-target","3.5.1.8","legacy")
