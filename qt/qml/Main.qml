@@ -151,14 +151,15 @@ ApplicationWindow {
                         {"title": tr("Стики"), "page": 5},
                         {"title": tr("Триггеры"), "page": 6},
                         {"title": tr("Вибрация"), "page": 7},
-                        {"title": tr("Маппинги"), "page": 8},
+                        {"title": tr("Маппинги и макросы"), "page": 8},
                         {"title": tr("Прошивки"), "page": 2},
                         {"title": tr("О программе"), "page": 3}
                     ]
                     delegate: Button {
                         id: nav
                         property bool active: stack.currentIndex === modelData.page
-                        visible: modelData.page < 5 || (bridge.experimental && (modelData.page !== 8 || bridge.mappingState.visible))
+                        objectName: modelData.page === 8 ? "mappingNavButton" : ""
+                        visible: modelData.page === 8 ? bridge.mappingState.visible : modelData.page < 5 || bridge.experimental
                         Layout.fillWidth: true
                         Layout.preferredHeight: root.height < 720 && bridge.mappingState.visible ? 39 : 43
                         Layout.topMargin: modelData.page === 2 ? 14 : 0
@@ -173,7 +174,7 @@ ApplicationWindow {
                         contentItem: RowLayout {
                             spacing: 10
                             Image { Layout.leftMargin: 6; source: "nav" + modelData.page + ".svg"; Layout.preferredWidth: 19; Layout.preferredHeight: 19; opacity: nav.active ? 1 : 0.8 }
-                            Label { Layout.fillWidth: true; text: modelData.title; color: nav.active ? "#ffffff" : "#c0ccdf"; font.pixelSize: 14; font.bold: nav.active }
+                            Label { Layout.fillWidth: true; text: modelData.title; color: nav.active ? "#ffffff" : "#c0ccdf"; font.pixelSize: modelData.page === 8 ? 12 : 14; font.bold: nav.active; wrapMode: modelData.page === 8 ? Text.WordWrap : Text.NoWrap }
                             Label { Layout.rightMargin: 6; visible: root.pageBeta(modelData.page); text: "BETA"; color: "#90baf0"; font.pixelSize: 9; font.letterSpacing: 0.6 }
                         }
                     }
@@ -318,7 +319,7 @@ ApplicationWindow {
                     theme: root
                     onExperimentalToggled: {
                         bridge.setExperimental(checked)
-                        if (!checked && stack.currentIndex >= 5 && stack.currentIndex <= 8)
+                        if (!checked && stack.currentIndex >= 5 && stack.currentIndex <= 7)
                             stack.currentIndex = 0
                     }
                 }

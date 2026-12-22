@@ -12,6 +12,9 @@ except ImportError:  # pragma: no cover - offline tests may only have PyQt6
 
 
 _RAW = r'''
+Подключите геймпад и считайте настройки устройства, чтобы проверить поддержку маппингов и макросов.|||Connect the controller and read its settings to check mapping and macro support.
+Текущая прошивка не подтвердила поддержку маппингов и макросов GPA6.|||The current firmware has not confirmed GPA6 mapping and macro support.
+Маппинги и макросы GPA6 недоступны на текущей прошивке.|||GPA6 mappings and macros are unavailable on the current firmware.
 Прослушать кнопку|||Listen for button
 Остановить прослушивание|||Stop listening
 Нажмите одну кнопку в течение 10 секунд. Закройте другие программы управления; назначение не изменяется.|||Press one button within 10 seconds. Close other controller apps; the binding does not change.

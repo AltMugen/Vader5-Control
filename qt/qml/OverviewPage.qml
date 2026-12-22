@@ -136,6 +136,15 @@ ScrollView {
                 }
             }
         }
+        Label {
+            objectName: "legacyMappingNotice"
+            visible: !bridge.mappingState.visible
+            Layout.fillWidth: true
+            color: theme.textDim
+            font.pixelSize: 12
+            wrapMode: Text.WordWrap
+            text: tr("Маппинги и макросы GPA6 недоступны на текущей прошивке.")
+        }
         Gpa6Globals { theme: overview.theme; translator: overview.tr }
         Rectangle {
             visible: bridge.thirdParty.visible && !bridge.globalOptions.visible

@@ -382,7 +382,10 @@ class Bridge(QObject):
     def mappingState(self):
         snapshot = self.state.snapshot
         _, service_module = self._mapping_modules()
-        visible = bool(snapshot and snapshot.dialect == 'gpa6')
+        # Keep the editor discoverable before detection; hide it only after
+        # a current, known non-GPA6 snapshot. No capability or write gate changes.
+        detected = bool(snapshot and self.state.snapshot_fresh)
+        visible = not detected or snapshot.dialect == 'gpa6'
         supported = bool(service_module and self.state.snapshot_fresh and service_module.mapping_available(snapshot))
         ready = bool(supported and self._mapping_source == snapshot and self._mapping_draft)
         writable = bool(ready and service_module.mapping_writable(snapshot))
@@ -391,7 +394,7 @@ class Bridge(QObject):
             record_available = writable
         except ImportError:
             record_available = False
-        return {'visible':visible,'supported':supported,'ready':ready,'writable':writable,
+        return {'visible':visible,'detected':detected,'supported':supported,'ready':ready,'writable':writable,
                 'pending': bool(ready and self._mapping_draft.raw != self._mapping_original.raw),
                 'armed':bool(writable and self._mapping_armed),'length':len(self._mapping_draft.raw) if ready else 0,
                 'recordAvailable':record_available,'recording':self._mapping_record_cancel is not None,

@@ -47,11 +47,20 @@ ScrollView {
                 RowLayout {
                     Layout.fillWidth:true
                     Label{text:page.tr("Маппинги и макросы");font.bold:true;font.pixelSize:20;color:page.theme.textMain;Layout.fillWidth:true;wrapMode:Text.WordWrap}
-                    Button{text:page.tr("Считать активный профиль");enabled:page.mappingStatus.supported&&!bridge.busy;onClicked:bridge.readMapping()}
+                    Button {
+                        objectName: "mappingReadButton"
+                        text: page.mappingStatus.supported ? page.tr("Считать активный профиль") : page.tr("Считать с устройства")
+                        enabled: !bridge.busy
+                        onClicked: {
+                            if (page.mappingStatus.supported) bridge.readMapping()
+                            else bridge.readDevice()
+                        }
+                    }
                 }
                 Label {
                     Layout.fillWidth:true;wrapMode:Text.WordWrap;color:page.mappingStatus.ready?page.theme.textDim:page.theme.warnColor
-                    text:!page.mappingStatus.visible?page.tr("Редактор доступен только на поддерживаемой GPA6 прошивке."):!page.mappingStatus.supported?page.tr("Сначала считайте актуальный снимок поддерживаемой GPA6 прошивки."):!page.mappingStatus.ready?page.tr("Считайте маппинги активного профиля."):!page.mappingStatus.writable?page.tr("Только чтение: требуется подтверждённая прошивка, чистая LSTA и свободный сторонний доступ."):page.tr("Черновик XMUL v10 • активный профиль •")+" "+page.mappingStatus.length+" / 4096 B"
+                    objectName: "mappingAvailabilityLabel"
+                    text: !page.mappingStatus.detected ? page.tr("Подключите геймпад и считайте настройки устройства, чтобы проверить поддержку маппингов и макросов.") : !page.mappingStatus.supported ? page.tr("Текущая прошивка не подтвердила поддержку маппингов и макросов GPA6."):!page.mappingStatus.ready?page.tr("Считайте маппинги активного профиля."):!page.mappingStatus.writable?page.tr("Только чтение: требуется подтверждённая прошивка, чистая LSTA и свободный сторонний доступ."):page.tr("Черновик XMUL v10 • активный профиль •")+" "+page.mappingStatus.length+" / 4096 B"
                 }
                 Label { visible:page.mappingStatus.ready;Layout.fillWidth:true;color:page.theme.warnColor;wrapMode:Text.WordWrap;font.pixelSize:11;text:page.tr("Экспериментально: текущая прошивка может неправильно обрабатывать пересекающиеся макросы. Предпросмотр не проверяет фактический отклик устройства.") }
             }
