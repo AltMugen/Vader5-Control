@@ -35,7 +35,8 @@ ScrollView {
     }
 
     ColumnLayout {
-        width: Math.max(760, page.availableWidth - 48)
+        objectName: "SticksPageContent"
+        width: Math.max(0, page.availableWidth - 48)
         x: 24
         y: 20
         spacing: 16
@@ -80,7 +81,7 @@ ScrollView {
                     Item { Layout.fillWidth: true }
                     Button {
                         text: tr("Считать активный профиль")
-                        enabled: !bridge.busy
+                        enabled: bridge.betaReadAvailable && !bridge.busy
                         onClicked: bridge.readSticks()
                         background: Rectangle {
                             radius: 9
@@ -100,8 +101,8 @@ ScrollView {
 
                 Label {
                     Layout.fillWidth: true
-                    text: bridge.sticksStatus
-                    color: page.theme.textMain
+                    text: bridge.betaReason || bridge.sticksStatus
+                    color: bridge.betaReadAvailable ? page.theme.textMain : page.theme.warnColor
                     font.pixelSize: 12
                     wrapMode: Text.WordWrap
                 }
@@ -115,9 +116,12 @@ ScrollView {
             }
         }
 
-        RowLayout {
+        GridLayout {
             Layout.fillWidth: true
-            spacing: 14
+            columns: page.availableWidth < 850 ? 1 : 2
+            opacity: bridge.betaReadAvailable ? 1.0 : 0.62
+            columnSpacing: 14
+            rowSpacing: 14
             Repeater {
                 model: [
                     {"side": 0, "title": tr("Левый стик")},
@@ -389,7 +393,7 @@ ScrollView {
                     Item { Layout.fillWidth: true }
                     Button {
                         text: tr("Считать аппаратные настройки")
-                        enabled: !bridge.busy
+                        enabled: bridge.betaReadAvailable && !bridge.busy
                         onClicked: bridge.readHardware()
                     }
                 }
@@ -414,7 +418,7 @@ ScrollView {
                     delegate: CheckBox {
                         required property var modelData
                         Layout.fillWidth: true
-                        text: modelData.label
+                        text: modelData.label + (bridge.hardwareAvailable && !modelData.supported ? " · " + tr("Не поддерживается") : "")
                         checked: modelData.checked
                         enabled: bridge.hardwareAvailable && modelData.supported && !bridge.busy
                         onToggled: bridge.setHardwareFlag(modelData.key, checked)

@@ -49,7 +49,8 @@ ScrollView {
     }
 
     ColumnLayout {
-        width: Math.max(760, page.availableWidth - 48)
+        objectName: "VibrationPageContent"
+        width: Math.max(0, page.availableWidth - 48)
         x: 24
         y: 20
         spacing: 16
@@ -94,7 +95,7 @@ ScrollView {
                     Item { Layout.fillWidth: true }
                     Button {
                         text: tr("Считать параметры моторов")
-                        enabled: !bridge.busy
+                        enabled: bridge.betaReadAvailable && !bridge.busy
                         onClicked: bridge.readMotors()
                         background: Rectangle {
                             radius: 9
@@ -114,8 +115,8 @@ ScrollView {
 
                 Label {
                     Layout.fillWidth: true
-                    text: bridge.motorStatus
-                    color: page.theme.textMain
+                    text: bridge.betaReason || bridge.motorStatus
+                    color: bridge.betaReadAvailable ? page.theme.textMain : page.theme.warnColor
                     font.pixelSize: 12
                     wrapMode: Text.WordWrap
                 }
@@ -132,6 +133,7 @@ ScrollView {
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: motorEditor.implicitHeight + 30
+            opacity: bridge.betaReadAvailable ? 1.0 : 0.62
             radius: 14
             color: page.theme.surface
             border.color: page.theme.border

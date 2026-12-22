@@ -45,7 +45,8 @@ ScrollView {
     }
 
     ColumnLayout {
-        width: Math.max(760, page.availableWidth - 48)
+        objectName: "TriggersPageContent"
+        width: Math.max(0, page.availableWidth - 48)
         x: 24
         y: 20
         spacing: 16
@@ -90,7 +91,7 @@ ScrollView {
                     Item { Layout.fillWidth: true }
                     Button {
                         text: tr("Считать активный профиль")
-                        enabled: !bridge.busy
+                        enabled: bridge.betaReadAvailable && !bridge.busy
                         onClicked: bridge.readTriggers()
                         background: Rectangle {
                             radius: 9
@@ -110,8 +111,8 @@ ScrollView {
 
                 Label {
                     Layout.fillWidth: true
-                    text: bridge.triggersStatus
-                    color: page.theme.textMain
+                    text: bridge.betaReason || bridge.triggersStatus
+                    color: bridge.betaReadAvailable ? page.theme.textMain : page.theme.warnColor
                     font.pixelSize: 12
                     wrapMode: Text.WordWrap
                 }
@@ -125,9 +126,12 @@ ScrollView {
             }
         }
 
-        RowLayout {
+        GridLayout {
             Layout.fillWidth: true
-            spacing: 14
+            columns: page.availableWidth < 850 ? 1 : 2
+            opacity: bridge.betaReadAvailable ? 1.0 : 0.62
+            columnSpacing: 14
+            rowSpacing: 14
             Repeater {
                 model: [
                     {"side": 0, "title": tr("Левый триггер · LT")},

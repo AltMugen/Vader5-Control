@@ -54,7 +54,8 @@ ScrollView {
     }
 
     ColumnLayout {
-        width: Math.max(760, page.availableWidth - 48)
+        objectName: "TesterPageContent"
+        width: Math.max(0, page.availableWidth - 48)
         x: 24
         y: 20
         spacing: 16
@@ -250,15 +251,16 @@ ScrollView {
             }
         }
 
-        RowLayout {
+        GridLayout {
             Layout.fillWidth: true
-            spacing: 14
+            columns: page.availableWidth < 850 ? 1 : 2
+            columnSpacing: 14
+            rowSpacing: 14
 
             Rectangle {
                 Layout.preferredWidth: 446
                 Layout.minimumWidth: 446
-                Layout.maximumWidth: 446
-                Layout.fillWidth: false
+                Layout.fillWidth: true
                 Layout.alignment: Qt.AlignTop
                 implicitHeight: sticksColumn.implicitHeight + 30
                 radius: 13
@@ -488,6 +490,7 @@ ScrollView {
                         font.pixelSize: 11
                     }
                     Label {
+                        Layout.fillWidth: true
                         text: bridge.testerHasGyro ? page.motionText(bridge.testerGyro)
                               : tr("Этот режим не предоставляет датчик через SDL.")
                         color: bridge.testerHasGyro ? page.theme.textMain : page.theme.textDim
@@ -501,6 +504,7 @@ ScrollView {
                         Layout.topMargin: 4
                     }
                     Label {
+                        Layout.fillWidth: true
                         text: bridge.testerHasAccel ? page.motionText(bridge.testerAccel)
                               : tr("Этот режим не предоставляет датчик через SDL.")
                         color: bridge.testerHasAccel ? page.theme.textMain : page.theme.textDim

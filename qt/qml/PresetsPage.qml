@@ -76,7 +76,7 @@ Item {
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
         ColumnLayout {
-            width: Math.max(720, scroll.availableWidth - 48)
+            width: Math.max(0, scroll.availableWidth - 48)
             x: 24
             y: 18
             spacing: 18
@@ -366,7 +366,10 @@ Item {
                                 Layout.fillWidth: true
                                 spacing: 8
                                 Label {
-                                    Layout.preferredWidth: 70
+                                    objectName: "quickBrightnessLabel"
+                                    Layout.preferredWidth: implicitWidth
+                                    Layout.minimumWidth: Math.min(implicitWidth, 120)
+                                    wrapMode: Text.WordWrap
                                     text: (bridge.quick.brightnessTarget === "all"
                                            ? tr("Яркость всех каналов") : tr("Яркость"))
                                           + " " + bridge.quick.brightness + "%"
@@ -375,6 +378,7 @@ Item {
                                 }
                                 ControlSlider {
                                     id: quickBrightness
+                                    objectName: "quickBrightnessSlider"
                                     Layout.fillWidth: true
                                     from: 0
                                     to: 100

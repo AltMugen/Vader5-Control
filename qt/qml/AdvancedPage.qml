@@ -99,7 +99,7 @@ Item {
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
         ColumnLayout {
-            width: Math.max(680, scroll.availableWidth - 48)
+            width: Math.max(0, scroll.availableWidth - 48)
             x: 24
             y: 18
             spacing: 14
