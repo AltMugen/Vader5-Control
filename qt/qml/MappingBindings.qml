@@ -41,7 +41,6 @@ ColumnLayout {
                         counts[a.source]=(counts[a.source]||0)+a.bindings.length
                     return counts
                 }
-                translator:host.tr
                 Layout.fillWidth:true
                 onSourceSelected:source=>host.sourceIndex=source
             }

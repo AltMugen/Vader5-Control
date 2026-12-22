@@ -1,11 +1,12 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Shapes
 
-// Native vector shell with accessible, independently selectable controls.
+// Controls use geometry of the original line-art, not arbitrary rectangular tags.
 Item {
     id: view
     required property var theme
-    property bool rear: false
+    property string section: "front"
     property bool interactive: false
     property int selectedSource: -1
     property var bindingCounts: ({})
@@ -14,130 +15,146 @@ Item {
     property var triggers: []
     signal sourceSelected(int source)
 
-    readonly property real naturalHeight: rear ? 256 : 280
-    implicitWidth: 520
-    implicitHeight: width * naturalHeight / 520
-
-    // IDs are the GPA6 input-source enum. Tester key names use SDL's
-    // normalized bridge names (LM/RM are physically M5/M6).
-    // Rear view mirrors the right/left physical hands.
+    readonly property real naturalHeight: section==="top"?90:420
+    implicitWidth: 640
+    implicitHeight: width * naturalHeight / 640
     readonly property var frontControls: [
-        {key:"lt", label:"LT", id:22, x:133,y:18,w:82,h:24, r:6, trigger:0},
-        {key:"rt", label:"RT", id:23, x:387,y:18,w:82,h:24, r:6, trigger:1},
-        {key:"lb", label:"LB", id:4, x:97,y:42,w:76,h:24,r:8},
-        {key:"rb", label:"RB", id:5, x:423,y:42,w:76,h:24,r:8},
-        {key:"lm", label:interactive?"M5":"LM", id:20, x:181,y:42,w:62,h:24,r:8},
-        {key:"rm", label:interactive?"M6":"RM", id:21, x:339,y:42,w:62,h:24,r:8},
-        {key:"ls", label:"LS", id:8, x:128,y:93,w:64,h:64,r:32,axis:0},
-        {key:"rs", label:"RS", id:9, x:308,y:151,w:64,h:64,r:32,axis:2},
-        {key:"select", label:"SELECT", id:6, x:213,y:85,w:66,h:28,r:14},
-        {key:"home", label:"⌂", id:-1, x:260,y:64,w:36,h:36,r:18},
-        {key:"start", label:"START", id:7, x:307,y:85,w:62,h:28,r:14},
-        {key:"up", label:"↑", id:10, x:173,y:122,w:22,h:26,r:5},
-        {key:"left", label:"←", id:12, x:146,y:149,w:26,h:22,r:5},
-        {key:"right", label:"→", id:13, x:200,y:149,w:26,h:22,r:5},
-        {key:"down", label:"↓", id:11, x:173,y:176,w:22,h:26,r:5},
-        {key:"y", label:"Y", id:3, x:407,y:75,w:34,h:34,r:17},
-        {key:"x", label:"X", id:2, x:374,y:108,w:34,h:34,r:17},
-        {key:"b", label:"B", id:1, x:440,y:108,w:34,h:34,r:17},
-        {key:"a", label:"A", id:0, x:407,y:141,w:34,h:34,r:17},
-        {key:"c", label:"C", id:14, x:383,y:179,w:29,h:29,r:14.5},
-        {key:"z", label:"Z", id:15, x:423,y:170,w:29,h:29,r:14.5},
-        {key:"turbo", label:"TURBO", id:-1, x:222,y:200,w:69,h:24,r:8},
-        {key:"fn", label:"FN", id:-1, x:298,y:200,w:48,h:24,r:8}
+        {key:"ls",label:"LS",id:8,x:162,y:138,w:68,h:68,r:34,axis:0},
+        {key:"rs",label:"RS",id:9,x:396,y:231,w:68,h:68,r:34,axis:2},
+        {key:"select",label:"▢",name:"Select",id:6,x:269,y:127,w:41,h:20,r:10,rotation:45},
+        {key:"home",label:"",name:"Home",id:-1,x:320,y:82,w:54,h:48,r:12,onlyHighlight:true,path:"M294 61 L316 73 L320 86 L324 73 L346 61 L333 80 L324 92 L320 105 L315 92 L306 80 Z"},
+        {key:"start",label:"≡",name:"Start",id:7,x:371,y:127,w:41,h:20,r:10,rotation:-45},
+        {key:"up",label:"▲",id:10,x:238,y:200,w:32,h:48,r:5,onlyHighlight:true,
+            path:"M224 184 Q238 176 252 184 L252 211 L224 211 Z"},
+        {key:"left",label:"◀",id:12,x:205,y:226,w:38,h:29,r:5,onlyHighlight:true,
+            path:"M190 211 L224 211 L224 241 L190 241 Q173 226 190 211 Z"},
+        {key:"right",label:"▶",id:13,x:271,y:226,w:38,h:29,r:5,onlyHighlight:true,
+            path:"M252 211 L286 211 Q303 226 286 241 L252 241 Z"},
+        {key:"down",label:"▼",id:11,x:238,y:252,w:32,h:39,r:5,onlyHighlight:true,
+            path:"M224 241 L252 241 L252 269 Q238 278 224 269 Z"},
+        {key:"y",label:"Y",id:3,x:475,y:94,w:40,h:40,r:20},
+        {key:"x",label:"X",id:2,x:434,y:135,w:40,h:40,r:20},
+        {key:"b",label:"B",id:1,x:516,y:135,w:40,h:40,r:20},
+        {key:"a",label:"A",id:0,x:475,y:176,w:40,h:40,r:20},
+        {key:"c",label:"C",id:14,x:498,y:240,w:34,h:34,r:17},
+        {key:"z",label:"Z",id:15,x:538,y:207,w:34,h:34,r:17}
     ]
     readonly property var rearControls: [
-        {key:"m1", label:"M1",id:16,x:137,y:88,w:72,h:36,r:14},
-        {key:"m2", label:"M2",id:17,x:383,y:88,w:72,h:36,r:14},
-        {key:"m3", label:"M3",id:18,x:147,y:132,w:88,h:35,r:15,rotation:-17},
-        {key:"m4", label:"M4",id:19,x:373,y:132,w:88,h:35,r:15,rotation:17}
+        {key:"m1",label:"M1",id:16,x:193,y:222,w:72,h:53,r:8,
+            path:"M165 222 L183 202 Q187 198 193 201 L222 220 Q225 223 225 228 L225 239 Q225 242 219 243 L175 246 Q170 246 168 241 L162 233 Q159 228 165 222 Z"},
+        {key:"m2",label:"M2",id:17,x:447,y:222,w:72,h:53,r:8,
+            path:"M475 222 L457 202 Q453 198 447 201 L418 220 Q415 223 415 228 L415 239 Q415 242 421 243 L465 246 Q470 246 472 241 L478 233 Q481 228 475 222 Z"},
+        {key:"m3",label:"M3",id:18,x:205,y:292,w:90,h:53,r:8,
+            path:"M167 284 Q176 272 191 271 L244 271 L244 296 L205 301 Q189 303 178 316 Q174 321 168 318 Q160 315 160 307 Q160 296 167 284 Z"},
+        {key:"m4",label:"M4",id:19,x:435,y:292,w:90,h:53,r:8,
+            path:"M473 284 Q464 272 449 271 L396 271 L396 296 L435 301 Q451 303 462 316 Q466 321 472 318 Q480 315 480 307 Q480 296 473 284 Z"},
+        {key:"fn",label:"FN",id:-1,x:280,y:312,w:52,h:19,r:9.5,font:13},
+        {key:"turbo",label:"TURBO",id:-1,x:360,y:312,w:68,h:19,r:9.5,font:12}
+    ]
+    readonly property var topControls: [
+        {key:"lt",label:"LT",id:22,x:96,y:31,w:98,h:39,r:6,trigger:0,
+            path:"M41 39 Q46 16 84 12 L140 12 L140 39 Q107 49 46 49 Z"},
+        {key:"rt",label:"RT",id:23,x:544,y:31,w:98,h:39,r:6,trigger:1,
+            path:"M599 39 Q594 16 556 12 L500 12 L500 39 Q533 49 594 49 Z"},
+        {key:"lb",label:"LB",id:4,x:96,y:61,w:94,h:29,r:8,
+            path:"M48 54 Q107 54 140 44 L140 74 L95 76 Q64 72 48 54 Z"},
+        {key:"rb",label:"RB",id:5,x:544,y:61,w:94,h:29,r:8,
+            path:"M592 54 Q533 54 500 44 L500 74 L545 76 Q576 72 592 54 Z"},
+        {key:"lm",label:interactive?"M5":"LM",id:20,x:172,y:54,w:48,h:35,r:9},
+        {key:"rm",label:interactive?"M6":"RM",id:21,x:468,y:54,w:48,h:35,r:9}
     ]
     function axis(index) { return Number(axes[index] || 0) }
     function trigger(index) { return Math.max(0, Math.min(1, Number(triggers[index] || 0) / 100)) }
 
     Item {
-        width:520; height:view.naturalHeight
+        width:640; height:view.naturalHeight
         transformOrigin:Item.TopLeft
-        scale:view.width/520
+        scale:view.width/640
         Image {
             anchors.fill:parent
-            source:view.rear ? "controller-rear.svg" : "controller-front.svg"
-            sourceSize.width: Math.max(520, Math.round(view.width * 2))
+            source:"controller-"+view.section+".svg"
+            sourceSize.width:Math.max(640,Math.round(view.width*2))
             fillMode:Image.PreserveAspectFit
             smooth:true
             mipmap:true
         }
-
-        Label {
-            visible:view.rear
-            x:207;y:89;width:106
-            text:"VADER 5 PRO"
-            color:"#718096"
-            font.pixelSize:11;font.letterSpacing:1.2;font.bold:true
-            horizontalAlignment:Text.AlignHCenter
-        }
         Repeater {
-            model:view.rear ? view.rearControls : view.frontControls
+            model:view.section==="front"?view.frontControls:view.section==="rear"?view.rearControls:view.topControls
             delegate: AbstractButton {
-                id: keyButton
+                id:keyButton
                 required property var modelData
                 objectName:"diagramKey_"+modelData.key
                 x:modelData.x-width/2;y:modelData.y-height/2
                 width:modelData.w;height:modelData.h
-                rotation:modelData.rotation || 0
+                rotation:modelData.rotation||0
                 text:modelData.label
-                enabled:view.interactive && modelData.id>=0
+                enabled:view.interactive&&modelData.id>=0
                 hoverEnabled:enabled
                 focusPolicy:enabled?Qt.StrongFocus:Qt.NoFocus
-                Accessible.name:modelData.key==="lm" ? "M5 / LM" : modelData.key==="rm" ? "M6 / RM" : text
+                Accessible.name:modelData.key==="lm"?"M5 / LM":modelData.key==="rm"?"M6 / RM":modelData.name||text
                 Accessible.description:modelData.id>=0?String(modelData.id):""
                 readonly property bool downNow:view.pressedButtons.indexOf(modelData.key)>=0
-                readonly property bool selected:view.interactive && modelData.id>=0 && view.selectedSource===modelData.id
-                readonly property int count:Number(view.bindingCounts[modelData.id] || 0)
-                readonly property bool assigned:view.interactive && count>0
+                readonly property bool selected:view.interactive&&modelData.id>=0&&view.selectedSource===modelData.id
+                readonly property int count:Number(view.bindingCounts[modelData.id]||0)
+                readonly property bool assigned:view.interactive&&count>0
                 readonly property real travel:modelData.trigger===undefined?0:view.trigger(modelData.trigger)
                 readonly property bool active:downNow||selected
-                readonly property bool analogMoved:modelData.axis!==undefined && Math.hypot(view.axis(modelData.axis),view.axis(modelData.axis+1))>.02
+                readonly property bool analogMoved:modelData.axis!==undefined&&Math.hypot(view.axis(modelData.axis),view.axis(modelData.axis+1))>.02
+                readonly property bool emphasis:active||hovered||activeFocus||assigned||analogMoved||travel>.01
+                readonly property color ink:active?"#c5e0ff":assigned||travel>.01||analogMoved?view.theme.cyan:hovered||activeFocus?view.theme.accent:"#c4cbd3"
+                readonly property color wash:active?"#315a8a":hovered?"#233c55":assigned?"#18323b":"transparent"
                 onClicked:view.sourceSelected(modelData.id)
-                background:Rectangle {
-                    radius:keyButton.modelData.r
-                    color:keyButton.active?"#2d6dc1":keyButton.hovered?"#334c68":keyButton.assigned?"#183e4c":"#172030"
-                    border.color:keyButton.active?"#c0dfff":keyButton.activeFocus?"#9cc9ff":keyButton.assigned||keyButton.analogMoved||keyButton.travel>.01?"#52c9dc":"#55647e"
-                    border.width:keyButton.active || keyButton.activeFocus ? 2 : 1.3
-                    Rectangle {
-                        visible:keyButton.travel>.001
-                        x:2;y:parent.height-5
-                        height:3;radius:1.5
-                        width:(parent.width-4)*keyButton.travel
-                        color:"#73d7ee"
+                background:Item {
+                    Loader {
+                        active:!!keyButton.modelData.path
+                        sourceComponent:Component {
+                            Shape {
+                                x:-keyButton.x;y:-keyButton.y;width:640;height:view.naturalHeight
+                                ShapePath {
+                                    strokeWidth:keyButton.modelData.onlyHighlight&&!keyButton.emphasis?0:keyButton.emphasis?3.2:2.4
+                                    strokeColor:keyButton.ink
+                                    fillColor:keyButton.wash
+                                    capStyle:ShapePath.RoundCap
+                                    joinStyle:ShapePath.RoundJoin
+                                    PathSvg {path:keyButton.modelData.path||""}
+                                }
+                            }
+                        }
                     }
                     Rectangle {
-                        // Only the analog stick thumb moves. Click state is
-                        // independent and uses the same highlighted ring.
-                        visible:keyButton.modelData.axis!==undefined
-                        readonly property int ix: keyButton.modelData.axis===undefined?0:keyButton.modelData.axis
+                        visible:!keyButton.modelData.path&&(!keyButton.modelData.onlyHighlight||keyButton.emphasis)
+                        readonly property int ix:keyButton.modelData.axis===undefined?0:keyButton.modelData.axis
+                        readonly property bool stick:keyButton.modelData.axis!==undefined
                         readonly property real ax:view.axis(ix)
                         readonly property real ay:view.axis(ix+1)
                         readonly property real factor:Math.max(1,Math.hypot(ax,ay))
-                        x:parent.width/2-width/2 + 13*ax/factor
-                        y:parent.height/2-height/2 + 13*ay/factor
-                        width:parent.width-23;height:width;radius:width/2
-                        color:keyButton.active?"#4288d5":"#27384d"
-                        border.color:keyButton.active?"#99c6ff":"#65758c"
-                        border.width:1.4
+                        x:stick?9*ax/factor:0
+                        y:stick?9*ay/factor:0
+                        width:parent.width;height:parent.height
+                        radius:keyButton.modelData.r
+                        color:keyButton.wash
+                        border.color:keyButton.ink
+                        border.width:keyButton.emphasis?3.0:2.35
+                    }
+                    Rectangle {
+                        visible:keyButton.travel>.001
+                        x:10;y:parent.height-9
+                        height:2;radius:1
+                        width:(parent.width-20)*keyButton.travel
+                        color:view.theme.cyan
                     }
                     Rectangle {
                         visible:keyButton.assigned
-                        width:9;height:9;radius:4.5
-                        anchors.right:parent.right;anchors.top:parent.top;anchors.margins:2
-                        color:"#63d3df";border.color:"#111925"
+                        width:7;height:7;radius:3.5
+                        anchors.right:parent.right;anchors.top:parent.top;anchors.margins:4
+                        color:view.theme.cyan
                     }
                 }
                 contentItem:Text {
                     text:keyButton.text
-                    color:keyButton.active?"white":view.interactive&&keyButton.modelData.id<0?"#8794a9":"#dce6f4"
-                    font.pixelSize:keyButton.modelData.label.length>3 ? 14 : 17
-                    font.bold:true
+                    color:keyButton.active?"#ffffff":keyButton.enabled||!view.interactive?"#e0e5eb":"#9eaab7"
+                    font.pixelSize:keyButton.modelData.font|| (keyButton.modelData.label.length>3?17:21)
+                    font.bold:false
                     horizontalAlignment:Text.AlignHCenter
                     verticalAlignment:Text.AlignVCenter
                 }

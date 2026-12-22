@@ -497,12 +497,11 @@ ScrollView {
                         objectName:"testerControllerDiagram"
                         Layout.minimumWidth:0
                         theme:page.theme
-                        translator:page.tr
                         pressedButtons:bridge.testerButtons
                         axes:bridge.testerAxes
                         triggers:bridge.testerTriggers
                         stacked:true
-                        maxSideWidth:460
+                        maxSideWidth:Math.min(460,Math.max(240,(page.theme.height-(page.compact?310:345))/1.46))
                         Layout.fillWidth:true
                     }
                     Flow {

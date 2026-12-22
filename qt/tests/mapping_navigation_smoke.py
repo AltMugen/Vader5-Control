@@ -88,6 +88,25 @@ def main(output):
                     time.sleep(.005)
             wait()
             assert bridge.mappingState['ready'] and not bridge.mappingState['armed']
+            # Real pointer clicks at each physical button centre (front, rear, upper edge).
+            if language == 'ru':
+                window.resize(1600,1080)
+                assert page.setProperty('tabIndex',0)
+                wait()
+                drawing=find_item(window.contentItem(),'mappingControllerDiagram')
+                assert drawing and drawing.isVisible()
+                sources=['a','b','x','y','lb','rb','select','start','ls','rs',
+                         'up','down','left','right','c','z','m1','m2','m3','m4','lm','rm','lt','rt']
+                for index,key in enumerate(sources):
+                    control=find_item(drawing,'diagramKey_'+key)
+                    click(control)
+                    assert page.property('sourceIndex')==index,(key,index,page.property('sourceIndex'))
+                    assert control.property('selected') and not bridge.mappingState['pending']
+                for key in ('home','fn','turbo'):
+                    assert not find_item(drawing,'diagramKey_'+key).isEnabled()
+                assert window.grabWindow().save(str(output/'all-mapping-controls.png'))
+                window.resize(1000,660)
+                wait()
             assert page.setProperty('tabIndex',2)
             wait()
             assert window.grabWindow().save(str(output/f'macros-{language}.png'))
