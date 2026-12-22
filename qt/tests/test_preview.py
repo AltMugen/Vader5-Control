@@ -47,6 +47,23 @@ class PreviewTests(unittest.TestCase):
         dim = model.preview_channels(breathing, 0, True, 0.0)
         self.assertEqual(dim, ['#000000'] * 10)
 
+    def test_off_is_black_and_animated_frames_honor_brightness(self):
+        off = model.LightingDraft(effect='off', brightness=100)
+        self.assertEqual(model.preview_channels(off), ['#000000'] * 10)
+        draft = model.LightingDraft(effect='frames', brightness=50,
+                                    frames=(('#ff0000',) * 10, ('#0000ff',) * 10))
+        self.assertEqual(model.preview_channels(draft, 0, True, 0.25), ['#400040'] * 10)
+
+    def test_paused_lant_preview_uses_selected_exact_frame(self):
+        state = model.AppState()
+        from vader5qt import compat
+        state.animation_draft = compat.dynamic_lighting.AnimationConfig(
+            frames=(((255, 0, 0),) * 10, ((0, 0, 255),) * 10),
+            mask=(255,) * 10).validate()
+        state.animation_frame_index = 1
+        state.preview_kind = 'animation'
+        self.assertEqual(model.preview_for(state, False, 0.35), ['#0000ff'] * 10)
+
     def test_all_effects_return_ten_valid_colors(self):
         frames = model._default_frames()
         for effect in model.EFFECT_KEYS:

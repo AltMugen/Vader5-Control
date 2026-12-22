@@ -130,7 +130,7 @@ Item {
                             }
                             Item { Layout.fillWidth: true }
                             Button {
-                                text: bridge.previewPlaying ? tr("Ⅱ Пауза") : tr("▶ Предпросмотр")
+                                text: bridge.previewPlaying ? tr("Ⅱ Пауза") : tr("▶ Демонстрация")
                                 onClicked: bridge.togglePreview()
                                 implicitHeight: 30
                                 background: Rectangle {
@@ -182,7 +182,8 @@ Item {
 
                         Label {
                             Layout.fillWidth: true
-                            text: tr("Предпросмотр не меняет подсветку геймпада.")
+                            text: bridge.previewPlaying ? tr("Демонстрация: условный наклон, заряд и реакции. Устройство не изменяется.")
+                                  : tr("Покой: кнопки отпущены, наклон условный. Устройство не изменяется.")
                             color: theme.textDim
                             font.pixelSize: 10
                             wrapMode: Text.WordWrap

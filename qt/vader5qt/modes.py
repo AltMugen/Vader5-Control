@@ -393,31 +393,45 @@ def ready_ltrx_config(mode_id):
 # Pure preview renderers
 # ---------------------------------------------------------------------------
 
-def _blend_pixel(background, foreground, alpha):
-    alpha = max(0.0, min(1.0, float(alpha)))
-    if alpha <= 0.0:
-        return list(background)
-    return [round(background[c] * (1.0 - alpha) + foreground[c] * alpha)
+# The GPA6 custom firmware uses Q16 blend weights and truncating integer
+# arithmetic; keep these renderers aligned with prototype/lighting/lighting.c.
+# Pose and battery millivolts remain estimates unless a real input is supplied.
+_Q16 = 65536
+
+
+def _blend_q16(base, color, weight, brightness=100):
+    alpha = max(0, min(_Q16, int(weight))) * int(brightness) // 100
+    return [(base[c] * (_Q16 - alpha) + color[c] * alpha) // _Q16
             for c in range(3)]
 
 
-def _charge_band_color(charge, battery):
-    level_mv = charge.empty_mv + max(0.0, min(1.0, float(battery))) * (
-        charge.full_mv - charge.empty_mv)
+def apply_mask(color, mask):
+    return tuple(int(component) * int(mask) // 255 for component in color)
+
+
+def _estimate_mv(charge, battery):
+    return round(charge.empty_mv + max(0.0, min(1.0, float(battery))) *
+                 (charge.full_mv - charge.empty_mv))
+
+
+def _charge_band_color(charge, battery, battery_valid=True):
+    level_mv = _estimate_mv(charge, battery)
     band = 0
-    for index in range(charge.band_count):
-        if index == 0 or level_mv >= charge.band_mv[index]:
-            band = index
-    return scale_color(charge.band_colors[band], charge.brightness / 100.0)
+    if battery_valid:
+        for index in range(1, charge.band_count):
+            if level_mv >= charge.band_mv[index]:
+                band = index
+    return tuple(component * charge.brightness // 100
+                 for component in charge.band_colors[band])
 
 
-def _charge_lit_count(battery):
-    battery = max(0.0, min(1.0, float(battery)))
-    if battery <= 0.0:
+def _charge_lit_count(charge, battery, battery_valid=True):
+    if not battery_valid:
         return 0
-    if battery >= 1.0:
-        return 10
-    return min(10, int(math.ceil(battery * 10 - 1e-9)))
+    level_mv = _estimate_mv(charge, battery)
+    span = charge.full_mv - charge.empty_mv
+    delta = max(0, min(span, level_mv - charge.empty_mv))
+    return min(10, (delta * 10 + span - 1) // span)
 
 
 def _charge_pair_order(direction):
@@ -425,35 +439,25 @@ def _charge_pair_order(direction):
     return pairs if direction >= 0 else tuple(reversed(pairs))
 
 
-def _render_charge_pixels(config, battery, fallback=None):
-    """Approximate firmware charge frame for all three layouts.
-
-    ``CHARGE_CENTER`` fills symmetric pairs from the middle outwards; when the
-    battery level ends inside a pair both LEDs receive a half-brightness step.
-    """
+def _render_charge_pixels(config, battery, fallback=None, *, battery_valid=True):
     charge = config.charge
-    color = _charge_band_color(charge, battery)
-    background = [list(hex_rgb(c)) for c in config.background]
-    if fallback is not None:
-        background = [list(hex_rgb(c)) for c in fallback]
+    color = _charge_band_color(charge, battery, battery_valid)
+    background = [list(hex_rgb(c)) for c in (fallback if fallback is not None else config.background)]
     if charge.layout == codec.CHARGE_ALL:
         return [list(color) for _ in range(10)]
     if charge.has_background:
         background = [list(hex_rgb(c)) for c in charge.background]
 
-    lit = _charge_lit_count(battery)
+    lit = _charge_lit_count(charge, battery, battery_valid)
     pixels = [list(pixel) for pixel in background]
     if charge.layout == codec.CHARGE_CENTER:
         full_pairs, half = divmod(lit, 2)
         for pair_index, pair in enumerate(_charge_pair_order(charge.direction)):
-            if pair_index < full_pairs:
-                factor = 1.0
-            elif pair_index == full_pairs and half:
-                factor = 0.5
-            else:
-                continue
             for index in pair:
-                pixels[index] = _blend_pixel(background[index], color, factor)
+                if pair_index < full_pairs:
+                    pixels[index] = list(color)
+                elif pair_index == full_pairs and half:
+                    pixels[index] = _blend_q16(background[index], color, _Q16 // 2)
         return pixels
 
     order = range(10) if charge.direction >= 0 else range(9, -1, -1)
@@ -463,74 +467,82 @@ def _render_charge_pixels(config, battery, fallback=None):
     return pixels
 
 
-def preview_ltc(config, cycle=0.0, battery=0.65, *, masked=True):
-    """Approximate 10-channel preview of a DynamicLightingConfig."""
-    cycle = float(cycle) % 1.0
-    background = [list(hex_rgb(color)) for color in config.background]
-    charge = config.charge
-    under_dot = charge.mode == codec.CHARGE_BACKGROUND
-    charge_active = (under_dot or charge.mode == codec.CHARGE_ALWAYS or
-                     (charge.mode in (codec.CHARGE_EVENT, codec.CHARGE_COMBO)
-                      and cycle < 0.62))
-    if charge_active and (under_dot or charge.brightness > 0):
-        if under_dot:
-            pixels = _render_charge_pixels(config, battery, fallback=background)
-        elif charge.layout == codec.CHARGE_ALL:
-            band_color = _charge_band_color(charge, battery)
-            pixels = [list(band_color) for _ in range(10)]
-        else:
-            pixels = _render_charge_pixels(config, battery, fallback=background)
-    else:
-        pixels = [list(pixel) for pixel in background]
+def preview_ltc(config, cycle=0.5, battery=0.65, *, masked=True,
+                charging=False, charge_event=False, battery_valid=True):
+    """Compose the base at an explicit pose and charge/charging state.
 
-    dot_visible = (config.dot_brightness > 0 and
-                   (under_dot or not charge_active))
-    if dot_visible:
-        position = (cycle * 10.0) if config.direction >= 0 else (10.0 - cycle * 10.0)
-        span = max(0.6, config.width_q8 / 256.0)
-        tail = max(0.0, config.tail_q8 / 256.0)
-        dot = hex_rgb(config.dot_color)
+    `cycle` is a synthetic tilt position (0..1), not a button event. The
+    continuous CHARGE_BACKGROUND layer is separate from events and charging.
+    """
+    pose = max(0.0, min(1.0, float(cycle)))
+    pixels = [list(hex_rgb(color)) for color in config.background]
+    charge = config.charge
+    charging_now = (charge.mode == codec.CHARGE_ALWAYS and charging or
+                    charge.mode == codec.CHARGE_EVENT and charge_event or
+                    charge.mode == codec.CHARGE_COMBO and charging and charge_event)
+    if charge.mode == codec.CHARGE_BACKGROUND and battery_valid:
+        pixels = _render_charge_pixels(config, battery, fallback=pixels,
+                                        battery_valid=battery_valid)
+
+    if config.dot_brightness:
+        position = round((pose if config.direction >= 0 else 1.0 - pose) * 9 * _Q16)
+        span = max(config.width_q8, config.tail_q8)
+        width = span << 8
         for index in range(10):
-            if config.mask[index] == 0:
-                continue
-            distance = abs(index + 0.5 - position)
-            if distance <= span:
-                weight = 1.0
-            elif tail > 0 and distance <= span + tail:
-                weight = 1.0 - (distance - span) / tail
-            else:
-                weight = 0.0
-            if weight > 0:
-                alpha = (config.dot_brightness / 100.0) * weight
-                pixels[index] = _blend_pixel(pixels[index], dot, alpha)
-    return [rgb_hex(scale_color(pixel, config.mask[i] / 255.0 if masked else 1.0))
+            distance = abs(position - index * _Q16)
+            if span and distance < width:
+                weight = ((width - distance) << 8) // span
+                pixels[index] = _blend_q16(pixels[index], config.dot_color,
+                                           weight, config.dot_brightness)
+    # The firmware's composite path draws the tilt then overlays the charge;
+    # unlit channels keep their composed base (unless a charge background is set).
+    if charging_now:
+        pixels = _render_charge_pixels(config, battery, fallback=pixels,
+                                        battery_valid=battery_valid)
+    return [rgb_hex(apply_mask(pixel, config.mask[i]) if masked else pixel)
             for i, pixel in enumerate(pixels)]
 
 
 def _analog_channels(bit):
-    if bit == 12:  # LT: left half, outer edge 0 -> centre 4
+    if bit == 12:
         return list(range(5))
-    return [9, 8, 7, 6, 5]  # RT: right half, outer edge 9 -> centre 5
+    return [9, 8, 7, 6, 5]
+
+
+def _wave_weight_q16(index, kind, progress):
+    distance = (index * _Q16 // 9 if kind == codec.REACTION_WAVE_EDGE else
+                abs(index * 2 - 9) * _Q16 // 9)
+    travel = 45875
+    delay = distance * travel // _Q16
+    local = progress - delay
+    pulse = _Q16 - travel
+    if local <= 0 or local >= pulse:
+        return 0
+    half = pulse // 2
+    return min(local, pulse - local) * _Q16 // half
 
 
 def preview_ltrx(config, cycle=0.0, base=None, mask=None, ltc_config=None,
-                 battery=0.65, lt=None, rt=None):
-    """Approximate 10-channel preview of button/trigger reactions over a base.
+                 battery=0.65, lt=0.0, rt=0.0, *, reaction_slot=None,
+                 reaction_active=False, battery_valid=True):
+    """Compose reactions over an *unmasked* base and explicit input events.
 
-    Supply an unmasked base. Firmware applies the mask once after composition.
+    Idle controls are released, and button effects never fire because time
+    advances. A demo of a button effect must name one reaction slot and set
+    `reaction_active`; the physical pad activates these only on a press edge.
     """
-    cycle = float(cycle) % 1.0
+    progress = int(max(0.0, min(1.0, float(cycle))) * _Q16)
     if base is not None:
         pixels = [list(hex_rgb(color)) for color in list(base)[:10]]
         while len(pixels) < 10:
-            pixels.append([10, 14, 24])
+            pixels.append([0, 0, 0])
     else:
-        pixels = [[10, 14, 24] for _ in range(10)]
+        pixels = [[0, 0, 0] for _ in range(10)]
     ltc = ltc_config if ltc_config is not None else codec.default_config()
-    left_level = cycle if lt is None else max(0.0, min(1.0, float(lt)))
-    right_level = cycle if rt is None else max(0.0, min(1.0, float(rt)))
+    left_level = round(max(0.0, min(1.0, float(lt))) * 255)
+    right_level = round(max(0.0, min(1.0, float(rt))) * 255)
     overlay_active = False
-    for slot in config.slots:
+    for slot_index, slot in enumerate(config.slots):
         if slot.kind == codec.REACTION_OFF or slot.button_mask == 0:
             continue
         if slot.kind in codec.REACTION_ANALOG_KINDS:
@@ -540,38 +552,53 @@ def preview_ltrx(config, cycle=0.0, base=None, mask=None, ltc_config=None,
                 for j, index in enumerate(_analog_channels(bit)):
                     alpha = level
                     if slot.kind == codec.REACTION_ANALOG_SCALE:
-                        alpha = max(0.0, min(1.0, 5 * level - j))
-                    pixels[index] = _blend_pixel(
-                        pixels[index], slot.color, alpha * slot.brightness / 100.0)
+                        alpha = max(0, min(255, 5 * level - j * 255))
+                    pixels[index] = _blend_q16(pixels[index], slot.color,
+                                                alpha * _Q16 // 255, slot.brightness)
+            continue
+        if not reaction_active or reaction_slot != slot_index or progress >= _Q16:
             continue
         if slot.kind == codec.REACTION_BATTERY_OVERLAY:
-            if cycle < 0.62:
-                overlay_active = True
+            overlay_active = battery_valid
             continue
         if slot.kind == codec.REACTION_SWITCH:
-            strength = [1.0 if cycle < 0.55 else 0.0] * 10
+            strengths = [_Q16] * 10
         elif slot.kind == codec.REACTION_SMOOTH:
-            level = math.sin(cycle * math.pi) ** 2
-            strength = [level] * 10
-        elif slot.kind == codec.REACTION_WAVE_EDGE:
-            pos = (cycle * 2.0) % 1.0 * 11.0 - 1.0
-            strength = [max(0.0, 1.0 - abs(i - pos) / 2.2) if pos < 11 else 0.0
-                        for i in range(10)]
-        elif slot.kind == codec.REACTION_WAVE_CENTER:
-            spread = cycle * 6.0
-            strength = [max(0.0, 1.0 - abs(abs(i - 4.5) - spread) / 2.0)
-                        for i in range(10)]
+            phase = progress * 256 // _Q16
+            strength = phase * 4 * _Q16 // 256 if phase < 64 else ((256 - phase) * _Q16 + 96) // 192
+            strengths = [strength] * 10
+        elif slot.kind in (codec.REACTION_WAVE_EDGE, codec.REACTION_WAVE_CENTER):
+            strengths = [_wave_weight_q16(i, slot.kind, progress) for i in range(10)]
         else:
-            strength = [0.0] * 10
-        color = scale_color(slot.color, slot.brightness / 100.0)
-        for index in range(10):
-            if strength[index] > 0:
-                pixels[index] = list(add_color(
-                    pixels[index], scale_color(color, strength[index])))
+            continue
+        for index, weight in enumerate(strengths):
+            overlay = tuple(component * slot.brightness * weight // (100 * _Q16)
+                            for component in slot.color)
+            pixels[index] = list(add_color(pixels[index], overlay))
     if overlay_active:
         pixels = _render_charge_pixels(ltc, battery, fallback=[(0, 0, 0)] * 10)
-    return [rgb_hex(scale_color(pixel, mask[i] / 255.0) if mask is not None else pixel)
+    return [rgb_hex(apply_mask(pixel, mask[i]) if mask is not None else pixel)
             for i, pixel in enumerate(pixels)]
+
+
+def demo_reactions(config, ltc, cycle=0.35, *, battery=0.65, slot=None,
+                   base=None, active=True):
+    """Demonstrate one enabled reaction, never accidentally all button events."""
+    if slot is None:
+        slot = next((i for i, r in enumerate(config.slots)
+                     if r.kind != codec.REACTION_OFF and r.button_mask), None)
+    if base is None:
+        base = preview_ltc(ltc, 0.5, battery, masked=False)
+    lt = rt = 0.0
+    if active and slot is not None:
+        reaction = config.slots[slot]
+        if reaction.kind in codec.REACTION_ANALOG_KINDS:
+            level = 1.0 - abs(2.0 * cycle - 1.0)
+            lt = level if reaction.button_mask & (1 << 12) else 0.0
+            rt = level if reaction.button_mask & (1 << 13) else 0.0
+    return preview_ltrx(config, cycle, base=base, mask=ltc.mask, ltc_config=ltc,
+                        battery=battery, lt=lt, rt=rt, reaction_slot=slot,
+                        reaction_active=active)
 
 
 def preview_animation(config, cycle=0.0):

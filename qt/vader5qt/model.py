@@ -1994,9 +1994,9 @@ def preset_tiles(state):
         elif item.kind == 'animation':
             swatch = modes.preview_animation(item.animation, 0)
         elif item.kind == 'ltc':
-            swatch = modes.preview_ltc(item.ltc, 0.35)
+            swatch = modes.preview_ltc(item.ltc, 0.35, charging=True, charge_event=True)
         else:
-            swatch = modes.preview_ltrx(item.ltrx, 0.35, ltc_config=item.ltc)
+            swatch = modes.demo_reactions(item.ltrx, item.ltc, 0.35)
         mode_id = 'saved:' + key
         tiles.append({'mode_id': mode_id, 'title': item.name, 'kind': item.kind,
                       'category': 'local', 'group': 'Локальные', 'badge': '',
@@ -2006,9 +2006,9 @@ def preset_tiles(state):
     for meta in modes.READY_MODES:
         kind = meta.get('kind')
         if kind == 'ltc':
-            swatch = modes.preview_ltc(modes.ready_ltc_config(meta['mode_id']), 0.35)
+            swatch = modes.preview_ltc(modes.ready_ltc_config(meta['mode_id']), 0.35, charging=True, charge_event=True)
         elif kind == 'ltrx':
-            swatch = modes.preview_ltrx(modes.ready_ltrx_config(meta['mode_id']), 0.35)
+            swatch = modes.demo_reactions(modes.ready_ltrx_config(meta['mode_id']), replace(codec.default_config(), background=((0, 0, 0),) * 10, mask=(255,) * 10, dot_brightness=0), 0.35)
         else:
             fields = modes.standard_mode_fields(meta['mode_id'])
             swatch = _standard_swatch(LightingDraft(**fields))
@@ -2221,9 +2221,9 @@ def preview_channels(draft, frame_index=0, playing=False, cycle=0.0):
             factor = level * math.sin(fraction * math.pi) ** 2
             return [_scale_hex(color, factor) for color in frames[index]]
         next_index = (index + 1) % len(frames)
-        return [_mix_hex(a, b, fraction) for a, b in zip(frames[index], frames[next_index])]
+        return [_scale_hex(_mix_hex(a, b, fraction), level) for a, b in zip(frames[index], frames[next_index])]
     if effect == 'off':
-        return [_scale_hex('#555e70', level * 0.35)] * 10
+        return ['#000000'] * 10
     if effect == 'default':
         return [_scale_hex('#829def', level)] * 10
     if effect == 'solid':
@@ -2264,22 +2264,45 @@ def snapshot_battery(state):
 
 
 def preview_for(state, playing=False, cycle=0.0, *, battery=None, slot=None):
+    """Idle is the base with controls released; Play is an explicit simulation.
+
+    We do not stream IMU/inputs here. The idle tilt uses the firmware's
+    no-IMU midpoint. Battery colour uses the estimated reported level, and an
+    event/trigger is shown only in a user-started demo (not at an arbitrary
+    static animation phase).
+    """
     if battery is None:
         battery = snapshot_battery(state)
+    battery_valid = battery is not None or playing
     if battery is None:
         battery = 0.65
     kind = state.preview_kind
-    if kind == 'ltc':
-        return modes.preview_ltc(state.ltc_draft, cycle, battery)
-    if kind == 'ltrx':
-        base = modes.preview_ltc(state.ltc_draft, cycle, battery, masked=False)
-        reactions = state.ltrx_draft
-        if slot is not None:
-            reactions = replace(reactions, slots=(reactions.slots[slot],))
-        return modes.preview_ltrx(reactions, cycle, base=base, battery=battery,
-                                  mask=state.ltc_draft.mask,
-                                  ltc_config=state.ltc_draft)
+    pose = cycle if playing else 0.5
+    info = state.snapshot.info if state.snapshot else {}
+    charging = bool(info.get('charging'))
+    demo_event = playing and cycle < 0.8
+    charge_demo = playing and kind == 'ltc'
+    if charge_demo:
+        # Base/charge demo explicitly simulates cable charging and a request.
+        # Reaction demos do not manufacture a separate charge event.
+        charging = True
+    if kind in ('ltc', 'ltrx'):
+        if kind == 'ltc' or not playing:
+            return modes.preview_ltc(state.ltc_draft, pose, battery,
+                                     charging=charging, charge_event=charge_demo and demo_event,
+                                     battery_valid=battery_valid)
+        base = modes.preview_ltc(state.ltc_draft, pose, battery, masked=False,
+                                 charging=charging, charge_event=charge_demo and demo_event,
+                                 battery_valid=battery_valid)
+        progress = cycle / 0.8 if demo_event else 1.0
+        return modes.demo_reactions(state.ltrx_draft, state.ltc_draft,
+                                    progress, battery=battery, slot=slot,
+                                    base=base, active=demo_event)
     if kind == 'animation':
+        if not playing:
+            frame = state.animation_draft.frames[state.animation_frame_index % len(state.animation_draft.frames)]
+            return [modes.rgb_hex(modes.scale_color(color, state.animation_draft.mask[i] / 255.0))
+                    for i, color in enumerate(frame)]
         return modes.preview_animation(state.animation_draft, cycle)
     return preview_channels(state.draft, state.frame_index,
                             playing and state.draft.effect == 'frames', cycle)

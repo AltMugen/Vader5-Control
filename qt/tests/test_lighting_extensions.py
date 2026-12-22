@@ -230,10 +230,10 @@ class ExtendedPreviewTests(unittest.TestCase):
             center_counts=0, range_counts=4096, width_q8=256, tail_q8=768,
             dot_color=(0, 0, 255), dot_brightness=100, mask=(255,) * 10,
             charge=replace(base.charge, mode=codec.CHARGE_OFF)).validate()
-        preview = modes.preview_ltc(cfg, 0.45)
+        preview = modes.preview_ltc(cfg, 4 / 9)
         self.assertEqual(preview[4], '#0000ff')  # exact replacement at 100%
         half = replace(cfg, dot_brightness=50)
-        self.assertEqual(modes.preview_ltc(half, 0.45)[4], '#0080ff')
+        self.assertEqual(modes.preview_ltc(half, 4 / 9)[4], '#007fff')
         # Symmetric tail on both sides of the dot.
         narrow = replace(cfg, background=((0, 0, 0),) * 10, width_q8=1,
                          tail_q8=512, center_counts=0, range_counts=4096).validate()
@@ -254,7 +254,7 @@ class ExtendedPreviewTests(unittest.TestCase):
             has_background=False)
         cfg = replace(base, background=((0, 0, 0),) * 10, dot_brightness=0,
                       charge=charge).validate()
-        pixels = modes.preview_ltc(cfg, 0.0, battery=0.5)
+        pixels = modes.preview_ltc(cfg, 0.0, battery=0.5, charging=True)
         self.assertEqual(pixels[4], '#ff0000')
         self.assertEqual(pixels[5], '#ff0000')
         self.assertEqual(pixels[3], '#ff0000')
@@ -266,7 +266,7 @@ class ExtendedPreviewTests(unittest.TestCase):
         reverse = replace(cfg, charge=replace(
             cfg.charge, direction=-1,
             band_mv=(0, 0, 0, 0), band_count=1)).validate()
-        back = modes.preview_ltc(reverse, 0.0, battery=0.5)
+        back = modes.preview_ltc(reverse, 0.0, battery=0.5, charging=True)
         self.assertEqual(back[0], '#ff0000')
         self.assertEqual(back[9], '#ff0000')
         self.assertEqual(back[4], '#000000')
@@ -281,7 +281,7 @@ class ExtendedPreviewTests(unittest.TestCase):
             base, background=((0, 255, 255),) * 10, direction=1,
             width_q8=256, tail_q8=0, dot_color=(0, 0, 255),
             dot_brightness=100, mask=(255,) * 10, charge=charge).validate()
-        pixels = modes.preview_ltc(cfg, 0.45)
+        pixels = modes.preview_ltc(cfg, 4 / 9)
         self.assertEqual(pixels[4], '#0000ff')
         self.assertEqual(pixels[0], '#ff0000')
 
@@ -295,7 +295,7 @@ class ExtendedPreviewTests(unittest.TestCase):
         full = modes.preview_ltrx(scale, 0.0, base=black, lt=1.0, rt=0.0)
         self.assertEqual(full, ['#ff0000'] * 5 + list(black[:5]))
         partial = modes.preview_ltrx(scale, base=['#0000ff'] * 10, lt=0.5)
-        self.assertEqual(partial[:5], ['#ff0000', '#ff0000', '#800080', '#0000ff', '#0000ff'])
+        self.assertEqual(partial[:5], ['#ff0000', '#ff0000', '#81007d', '#0000ff', '#0000ff'])
         zero = modes.preview_ltrx(scale, 0.0, base=black, lt=0.0, rt=0.0)
         self.assertEqual(zero, list(black))
 
@@ -304,7 +304,7 @@ class ExtendedPreviewTests(unittest.TestCase):
                                (0, 255, 0), 100, 0),
         ) + (codec.ReactionSlot(),) * 7)
         half = modes.preview_ltrx(fill, 0.0, base=black, lt=0.0, rt=0.5)
-        self.assertEqual(half[5:], ['#008000'] * 5)
+        self.assertEqual(half[5:], ['#007f00'] * 5)
 
         ltc = replace(
             base, charge=replace(
@@ -315,11 +315,52 @@ class ExtendedPreviewTests(unittest.TestCase):
             codec.ReactionSlot(codec.REACTION_BATTERY_OVERLAY, 1 << 25,
                                (0, 0, 0), 100, 2000),
         ) + (codec.ReactionSlot(),) * 7)
-        shown = modes.preview_ltrx(overlay, 0.0, base=black, ltc_config=ltc)
+        shown = modes.preview_ltrx(overlay, 0.0, base=black, ltc_config=ltc, reaction_slot=0, reaction_active=True)
         self.assertEqual(shown, ['#ff0000'] * 10)
         hidden = modes.preview_ltrx(overlay, 0.9, base=black, ltc_config=ltc)
         self.assertEqual(hidden, list(black))
 
+
+    def test_blue_cyan_idle_never_displays_unpressed_battery_overlay(self):
+        # Synthetic palette, not a customer's profile. An enabled battery
+        # reaction does not run until the user explicitly demonstrates it.
+        base = codec.default_config()
+        charge = replace(base.charge, mode=codec.CHARGE_OFF,
+                         layout=codec.CHARGE_ALL, band_count=1,
+                         band_mv=(0, 0, 0, 0), brightness=100,
+                         band_colors=((255, 190, 0),) + ((0, 0, 0),) * 3)
+        state = model.AppState()
+        state.ltc_draft = replace(base, background=((0, 0, 180),) * 10,
+                                  dot_color=(0, 240, 240), dot_brightness=100,
+                                  mask=(128,) * 10, charge=charge).validate()
+        state.ltrx_draft = codec.LightingReactionsConfig(slots=(
+            codec.ReactionSlot(codec.REACTION_BATTERY_OVERLAY, 1 << 25,
+                               (0, 0, 0), 100, 1000),
+        ) + (codec.ReactionSlot(),) * 7).validate()
+        state.preview_kind = 'ltrx'
+        idle = model.preview_for(state, False, 0.35, battery=0.5, slot=0)
+        self.assertEqual(idle, modes.preview_ltc(state.ltc_draft, 0.5, 0.5))
+        self.assertEqual(idle, model.preview_for(state, False, 0.8, battery=0.5))
+        self.assertTrue(all(modes.hex_rgb(pixel)[0] == 0 for pixel in idle))
+        self.assertEqual(model.preview_for(state, True, 0.1, battery=0.5, slot=0),
+                         ['#805f00'] * 10)
+        self.assertEqual(model.preview_for(state, False, 0.1, battery=0.5, slot=0), idle)
+
+    def test_charge_requires_actual_charging_or_explicit_event(self):
+        base = codec.default_config()
+        charge = replace(base.charge, mode=codec.CHARGE_ALWAYS, layout=codec.CHARGE_ALL,
+                         brightness=100, band_count=1, band_mv=(0, 0, 0, 0),
+                         band_colors=((255, 190, 0),) + ((0, 0, 0),) * 3)
+        cfg = replace(base, background=((0, 0, 180),) * 10, dot_brightness=0,
+                      mask=(255,) * 10, charge=charge).validate()
+        self.assertEqual(modes.preview_ltc(cfg, battery=0.5), ['#0000b4'] * 10)
+        self.assertEqual(modes.preview_ltc(cfg, battery=0.5, charging=True), ['#ffbe00'] * 10)
+        event = replace(cfg, charge=replace(charge, mode=codec.CHARGE_EVENT))
+        self.assertEqual(modes.preview_ltc(event, cycle=0.1, battery=0.5), ['#0000b4'] * 10)
+        self.assertEqual(modes.preview_ltc(event, battery=0.5, charge_event=True), ['#ffbe00'] * 10)
+        background = replace(cfg, charge=replace(charge, mode=codec.CHARGE_BACKGROUND))
+        self.assertEqual(modes.preview_ltc(background, battery_valid=False), ['#0000b4'] * 10)
+        self.assertEqual(modes.preview_ltc(background, battery=0.5), ['#ffbe00'] * 10)
 
     def test_owner_drives_clean_refresh_and_pending_drafts_survive(self):
         state = model.AppState()
@@ -341,9 +382,9 @@ class ExtendedPreviewTests(unittest.TestCase):
         state.apply_snapshot(replace(snap, info={'dialect': 'gpa6', 'battery_level': 10}))
         state.set_reaction_kind(0, codec.REACTION_BATTERY_OVERLAY)
         state.set_charge_palette()
-        self.assertEqual(model.preview_for(state, slot=0), ['#00ff00'] * 10)
+        self.assertEqual(model.preview_for(state, playing=True, cycle=0.1, slot=0), ['#00ff00'] * 10)
         state.set_charge_palette('#aa00cc')
-        self.assertEqual(model.preview_for(state, slot=0, battery=0.3),
+        self.assertEqual(model.preview_for(state, playing=True, cycle=0.1, slot=0, battery=0.3),
                          ['#aa00cc'] * 3 + ['#000000'] * 7)
         self.assertEqual(len(state.ltc_draft.charge.band_colors), 4)
 

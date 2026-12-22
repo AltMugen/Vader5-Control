@@ -12,6 +12,11 @@ except ImportError:  # pragma: no cover - offline tests may only have PyQt6
 
 
 _RAW = r'''
+▶ Демонстрация|||▶ Demo
+Демонстрация: условный наклон, заряд и реакции. Устройство не изменяется.|||Demo: simulated tilt, charge and reactions; controller unchanged.
+Покой: кнопки отпущены, наклон условный. Устройство не изменяется.|||Idle: buttons released, estimated pose; controller unchanged.
+Демо:|||Demo:
+Покой:|||Idle:
 Актуальный снимок|||Current snapshot
 Стики и настройки|||Sticks and settings
 Снимок устарел|||Snapshot is stale

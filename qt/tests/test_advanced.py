@@ -120,7 +120,7 @@ class PresetGridTests(unittest.TestCase):
         full = modes.preview_ltc(full_cfg, 0.35)
         half = modes.preview_ltc(state.ltc_draft, 0.35)
         for before, after in zip(full, half):
-            scaled = modes.scale_color(modes.hex_rgb(before), 128 / 255.0)
+            scaled = modes.apply_mask(modes.hex_rgb(before), 128)
             self.assertEqual(after, modes.rgb_hex(scaled))
         self.assertNotEqual(full, half)
 

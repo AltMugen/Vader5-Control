@@ -944,6 +944,7 @@ class Bridge(QObject):
 
     def _refresh_preview(self):
         state = self.state
+        slot = self._reaction_preview if self._advanced_visible and self._advanced_step == 4 else None
         if self._preview_playing:
             if state.preview_kind == 'standard':
                 speed = max(0.1, state.draft.period / 10.0)
@@ -953,15 +954,19 @@ class Bridge(QObject):
                 speed = max(0.8, state.ltc_draft.refresh_ms / 25.0)
             else:
                 speed = 1.8
-            cycle = ((time.monotonic() - self._preview_start) / speed) % 1.0
+            elapsed = time.monotonic() - self._preview_start
+            cycle = (elapsed / speed) % 1.0
+            if state.preview_kind == 'ltrx' and slot is None:
+                enabled = [i for i, reaction in enumerate(state.ltrx_draft.slots)
+                           if reaction.kind != codec.REACTION_OFF and reaction.button_mask]
+                if enabled:
+                    slot = enabled[int(elapsed / speed) % len(enabled)]
         else:
-            if state.preview_kind == 'standard' and state.draft.effect == 'frames':
-                cycle = 0.0
-            else:
-                cycle = 0.35
-        self._preview_colors = model.preview_for(
-            state, self._preview_playing, cycle, battery=self.batteryPreview / 100,
-            slot=self._reaction_preview if self._advanced_visible and self._advanced_step == 4 else None)
+            cycle = 0.0 if state.preview_kind == 'standard' and state.draft.effect == 'frames' else 0.35
+        battery = (self._battery_preview / 100 if self._battery_preview is not None
+                   else model.snapshot_battery(state))
+        self._preview_colors = model.preview_for(state, self._preview_playing, cycle,
+                                                  battery=battery, slot=slot)
         self.previewChanged.emit()
 
     def _on_preview_tick(self):

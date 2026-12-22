@@ -180,7 +180,7 @@ Item {
                             Label {
                                 id: previewTag
                                 anchors.centerIn: parent
-                                text: tr("Превью: ") + pageRoot.previewLabel()
+                                text: (bridge.previewPlaying ? tr("Демо:") : tr("Покой:")) + " " + pageRoot.previewLabel()
                                 color: theme.cyan
                                 font.pixelSize: 10
                             }
