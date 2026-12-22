@@ -179,6 +179,19 @@ class AccessStatus:
         return cls(reply[9] == 1, tag.decode('ascii'), tuple(reply[5:10]))
 
 
+    @classmethod
+    def parse_gpa6(cls, reply):
+        # 7.2 GET_CONTROL is claimed, three reserved zeros, allowed.
+        # It does not disclose the claimant's name. Nonempty owner preserves
+        # the established guard across lighting, tester and access operations.
+        if (len(reply) != 32 or reply[2] != 0x10 or
+                reply[5] not in (0, 1) or reply[6:9] != bytes(3)
+                or reply[9] not in (0, 1) or (reply[5] and not reply[9])):
+            raise DeviceError('device_format')
+        return cls(bool(reply[9]), 'Внешняя программа' if reply[5] else '',
+                   tuple(reply[5:10]))
+
+
 def firmware_string(value):
     return '.'.join(str((value >> shift) & 15) for shift in (12, 8, 4, 0)) if value else None
 

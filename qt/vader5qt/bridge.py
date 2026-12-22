@@ -14,7 +14,7 @@ import time
 
 from PySide6.QtCore import QObject, Property, QTimer, QUrl, Signal, Slot
 
-from . import compat, input_service, model, service
+from . import access_service, compat, input_service, model, service
 from .i18n import translate as _translate
 
 lighting = compat.lighting
@@ -300,6 +300,38 @@ class Bridge(QObject):
     @Property('QVariantMap', notify=snapshotChanged)
     def snapshot(self):
         return self._loc(model.snapshot_summary(self.state.snapshot, self.state))
+
+    @Property('QVariantMap', notify=snapshotChanged)
+    def thirdParty(self):
+        snapshot = self.state.snapshot
+        access = (snapshot.info.get('access') if snapshot else None)
+        supported = access_service.available(snapshot)
+        current = bool(self.state.snapshot_fresh and supported)
+        return {'visible': bool(snapshot and snapshot.dialect == 'gpa6'),
+                'supported': current,
+                'enabled': bool(access and access.enabled),
+                'claimed': bool(access and access.owner),
+                'writable': bool(current and access and not access.owner)}
+
+    @Slot(bool)
+    def applyThirdParty(self, enabled):
+        if self.busy or not self.thirdParty['writable']:
+            return
+        snapshot = self.state.snapshot
+        if enabled == snapshot.info['access'].enabled:
+            return
+
+        def done(fresh):
+            if self.state.snapshot != snapshot or not self.state.snapshot_fresh:
+                self.invalidate_snapshot()
+                raise input_service.protocol.DeviceError('rgb_stale')
+            self._on_read_finished({'ok': True, 'snapshot': fresh})
+            self._status = ('Доступ проверен в RAM. Запись во флеш отложена прошивкой; '
+                            'постоянное сохранение не подтверждено.')
+
+        self._run_job('third_party', lambda: access_service.apply(
+            snapshot, enabled, self._backup_dir), done,
+            'Изменение доступа и проверка обратным чтением…')
 
     @Property('QVariantList', notify=snapshotChanged)
     def capabilities(self):

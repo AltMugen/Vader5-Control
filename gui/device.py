@@ -221,7 +221,7 @@ class Session:
     def access_status(self):
         if self._ensure_dialect() == 'gpa6':
             frame = self.request_gpa6_frame(0x10, b'', 5, timeout=2)
-            return AccessStatus.parse(frame)
+            return AccessStatus.parse_gpa6(frame)
         return AccessStatus.parse(self.request(0x10))
 
     def protocol_versions(self):

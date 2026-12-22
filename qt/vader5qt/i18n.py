@@ -17,6 +17,11 @@ _RAW = r'''
 Покой: кнопки отпущены, наклон условный. Устройство не изменяется.|||Idle: buttons released, estimated pose; controller unchanged.
 Демо:|||Demo:
 Покой:|||Idle:
+Внешняя программа|||Third-party application
+Управление занято внешней программой. Закройте её и обновите снимок.|||A third-party application controls the device. Close it and refresh the snapshot.
+Общая настройка всех профилей. Запрет отзывает управление внешних программ. Изменение только по кнопке «Применить».|||Global setting for all profiles. Disabling revokes third-party control. Changes require Apply.
+Изменение доступа и проверка обратным чтением…|||Changing access and verifying readback…
+Доступ проверен в RAM. Запись во флеш отложена прошивкой; постоянное сохранение не подтверждено.|||Access verified in RAM. Firmware defers flash writes; persistence is not confirmed.
 Актуальный снимок|||Current snapshot
 Стики и настройки|||Sticks and settings
 Снимок устарел|||Snapshot is stale

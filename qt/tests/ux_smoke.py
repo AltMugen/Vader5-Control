@@ -24,7 +24,7 @@ import shiboken6
 from vader5qt.bridge import Bridge
 from vader5qt.firmware import FirmwareController
 from vader5qt.i18n import I18n
-from vader5qt import service, input_service, compat, model
+from vader5qt import service, input_service, compat, model, access_service
 import synthetic
 from test_gpa6_input import fixture
 
@@ -115,7 +115,7 @@ def main(output=None, interactive=False):
                 raise model.UserError('Offline preview: operation disabled.')
             service.read_device_snapshot = lambda probe_custom=True, **kwargs: service.collect_snapshot(
                 synthetic.make_session(transport), probe_custom=probe_custom)
-            service.apply_target = service.apply_preset = disabled
+            service.apply_target = service.apply_preset = access_service.apply = disabled
             for name in ('read_input', 'apply_input', 'read_hardware', 'apply_hardware',
                          'read_motors', 'apply_motors', 'rumble', 'test_motors'):
                 setattr(input_service, name, disabled)

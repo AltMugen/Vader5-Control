@@ -136,6 +136,73 @@ ScrollView {
             }
         }
         Rectangle {
+            visible: bridge.thirdParty.visible
+            Layout.fillWidth: true
+            implicitHeight: accessControl.implicitHeight + 24
+            radius: 12
+            color: theme.surface
+            border.color: theme.border
+            ColumnLayout {
+                id: accessControl
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.margins: 16
+                spacing: 5
+                property bool requested: bridge.thirdParty.enabled
+                Connections {
+                    target: bridge
+                    function onSnapshotChanged() {
+                        accessControl.requested = bridge.thirdParty.enabled
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    CheckBox {
+                        id: allowThirdParty
+                        objectName: "allowThirdPartyCheckbox"
+                        text: "Allow third party"
+                        checked: accessControl.requested
+                        enabled: bridge.thirdParty.writable && !bridge.busy
+                        onToggled: accessControl.requested = checked
+                        contentItem: Label {
+                            text: allowThirdParty.text
+                            color: theme.textMain
+                            font.pixelSize: 13
+                            leftPadding: allowThirdParty.indicator.width + 6
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                    }
+                    Label {
+                        text: bridge.thirdParty.supported
+                              ? (bridge.thirdParty.enabled ? tr("Доступ разрешён") : tr("Доступ выключен"))
+                              : "—"
+                        color: theme.textDim
+                        font.pixelSize: 11
+                    }
+                    Item { Layout.fillWidth: true }
+                    Button {
+                        objectName: "applyThirdPartyButton"
+                        text: tr("Применить")
+                        enabled: bridge.thirdParty.writable && !bridge.busy
+                                 && accessControl.requested !== bridge.thirdParty.enabled
+                        onClicked: bridge.applyThirdParty(accessControl.requested)
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: bridge.thirdParty.claimed ? theme.warnColor : theme.textDim
+                    font.pixelSize: 11
+                    text: !bridge.thirdParty.supported
+                          ? tr("Сначала считайте актуальное состояние устройства.")
+                          : bridge.thirdParty.claimed
+                            ? tr("Управление занято внешней программой. Закройте её и обновите снимок.")
+                            : tr("Общая настройка всех профилей. Запрет отзывает управление внешних программ. Изменение только по кнопке «Применить».")
+                }
+            }
+        }
+        Rectangle {
             visible: Qt.platform.os === "linux"
             Layout.fillWidth: true
             implicitHeight: linuxRow.implicitHeight + 28
