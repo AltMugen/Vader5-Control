@@ -84,8 +84,12 @@ class PresetGridTests(unittest.TestCase):
         self.assertEqual(state.ltrx_draft.slots[0].button_mask, (1 << 4) | (1 << 5))
         state.set_quick_color('#abcdef')
         self.assertEqual(state.ltrx_draft.slots[0].color, (0xab, 0xcd, 0xef))
+        reactions = state.ltrx_draft
         state.set_quick_brightness(60)
-        self.assertEqual(state.ltrx_draft.slots[0].brightness, 60)
+        self.assertEqual(state.ltc_draft.mask, (153,) * 10)
+        self.assertEqual(state.ltrx_draft, reactions)
+        self.assertEqual(state.quick_map()['brightness'], 60)
+        self.assertEqual(state.preview_kind, 'ltrx')
         state.set_quick_speed(30)
         self.assertEqual(state.ltrx_draft.slots[0].duration_ms, 100 + 30 * 19)
         preview = model.preview_for(state, True, 0.25)
@@ -148,7 +152,9 @@ class PresetGridTests(unittest.TestCase):
     def test_prepare_advanced_for_selection_syncs_static_and_frames(self):
         state = model.AppState()
         state.select_mode('ours_static_neon')
+        state.set_quick_brightness(40)
         self.assertEqual(state.prepare_advanced_for_selection(), 1)
+        self.assertEqual(state.ltc_draft.mask, (102,) * 10)
         self.assertEqual(state.ltc_draft.dot_brightness, 0)
         self.assertEqual(state.ltc_draft.charge.mode, codec.CHARGE_OFF)
         self.assertEqual(state.ltc_draft.background[0], (255, 59, 107))
@@ -255,10 +261,11 @@ class AdvancedCodecWorkflowTests(unittest.TestCase):
                            state.ltc_draft.charge.band_mv[2])
         with self.assertRaises(model.UserError):
             state.set_ltc_charge('empty_mv', 4000)  # must stay below full_mv
+        original_mask = state.ltc_draft.mask
         state.ltc_static_only()
         self.assertEqual(state.ltc_draft.dot_brightness, 0)
         self.assertEqual(state.ltc_draft.charge.mode, codec.CHARGE_OFF)
-        self.assertEqual(state.ltc_draft.mask, (255,) * 10)
+        self.assertEqual(state.ltc_draft.mask, original_mask)
 
     def test_ltrx_full_parameters_encode_apply_and_semantics(self):
         transport = synthetic.FakeGpa6Transport(

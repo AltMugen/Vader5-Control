@@ -381,7 +381,7 @@ Item {
                                     stepSize: 1
                                     snapMode: Slider.SnapAlways
                                     enabled: !bridge.busy
-                                    onValueChanged: {
+                                    onMoved: {
                                         if (Math.round(value) !== bridge.quick.brightness)
                                             bridge.setQuickBrightness(Math.round(value))
                                     }

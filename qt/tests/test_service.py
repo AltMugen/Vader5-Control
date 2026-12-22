@@ -110,8 +110,8 @@ class ApplyServiceTests(unittest.TestCase):
         cfg = target.config
         self.assertEqual(cfg.dot_brightness, 0)
         self.assertEqual(cfg.charge.mode, codec.CHARGE_OFF)
-        self.assertEqual(cfg.mask, (255,) * 10)
-        self.assertEqual(cfg.background, ((127, 64, 32),) * 10)
+        self.assertEqual(cfg.mask, (128,) * 10)
+        self.assertEqual(cfg.background, ((255, 128, 64),) * 10)
 
         lght_before = transport.blocks[4]
         with tempfile.TemporaryDirectory() as directory:

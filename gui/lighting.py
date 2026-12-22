@@ -923,11 +923,11 @@ def per_channel_lighting_record(record, frame, brightness):
             color = tuple(bytes.fromhex(value.removeprefix('#')))
         except ValueError as error:
             raise LightingError('rgb_frames') from error
-        colors.append(tuple(component * brightness // 100 for component in color))
+        colors.append(color)
     config = record.config
     charge = replace(config.charge, mode=CHARGE_OFF)
     updated = replace(config, background=tuple(colors), dot_brightness=0,
-                      mask=(255,) * 10, charge=charge)
+                      mask=((brightness * 255 + 50) // 100,) * 10, charge=charge)
     try:
         return record.changed(updated)
     except LightingCodecError as error:

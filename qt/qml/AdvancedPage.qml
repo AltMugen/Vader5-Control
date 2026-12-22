@@ -842,7 +842,7 @@ Item {
                             stepSize: 1
                             snapMode: Slider.SnapAlways
                             enabled: !bridge.busy
-                            onValueChanged: {
+                            onMoved: {
                                 if (Math.round(value) !== bridge.ltcDraft.maskPercent)
                                     bridge.setLtcBrightnessAll(Math.round(value))
                             }
@@ -1952,7 +1952,7 @@ Item {
                             stepSize: 1
                             snapMode: Slider.SnapAlways
                             enabled: !bridge.busy
-                            onValueChanged: {
+                            onMoved: {
                                 if (Math.round(value) !== bridge.animationDraft.maskPercent)
                                     bridge.setAnimationBrightnessAll(Math.round(value))
                             }

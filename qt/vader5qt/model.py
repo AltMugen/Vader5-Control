@@ -910,6 +910,8 @@ class AppState:
         self.preview_kind = kind
 
     def _quick_target(self):
+        if self.selected_kind == 'ltrx' and self.paired_preset():
+            return {'color': 'reaction', 'brightness': 'all', 'speed': 'duration'}
         meta = modes.builtin_mode(self.selected_mode_id)
         if meta is not None and 'quick' in meta:
             return meta['quick']
@@ -953,6 +955,8 @@ class AppState:
             else:
                 color = _rgb_hex(slot.color if any(slot.color) else (255, 48, 72))
                 brightness = slot.brightness if slot.kind != codec.REACTION_OFF else 100
+            if self.paired_preset():
+                brightness = _mask_percent(self.ltc_draft.mask)
             duration = slot.duration_ms if slot.duration_ms else 500
             speed = max(0, min(100, round((duration - 100) / 19)))
             speed_max = 100
@@ -1032,12 +1036,12 @@ class AppState:
 
     def set_quick_brightness(self, value):
         value = max(0, min(100, _int_value(value, 'Яркость')))
-        if self.selected_kind == 'ltc':
+        if self.selected_kind == 'ltc' or (self.selected_kind == 'ltrx' and self.paired_preset()):
             # LTCF has no top-level brightness byte: its per-channel mask scales
             # the whole composed frame (background, dot, charge, reactions).
             mask = (_percent_to_mask(value),) * 10
             self._set_ltc(replace(self.ltc_draft, mask=mask), preview=False)
-            self.preview_kind = 'ltc'
+            self.preview_kind = self.selected_kind
             return self.ltc_draft
         if self.selected_kind == 'ltrx':
             index, slot = self._active_reaction_slot()
@@ -1223,7 +1227,7 @@ class AppState:
     def ltc_static_only(self):
         cfg = self.ltc_draft
         charge = replace(cfg.charge, mode=codec.CHARGE_OFF)
-        return self._set_ltc(replace(cfg, dot_brightness=0, mask=(255,) * 10, charge=charge))
+        return self._set_ltc(replace(cfg, dot_brightness=0, charge=charge))
 
     def reset_ltc(self):
         return self._set_ltc(codec.default_config(), source='Сброс LTCF по умолчанию')
@@ -1453,14 +1457,11 @@ class AppState:
             return 5
         if self.draft.effect == 'per_led':
             frame = self.draft.current_frame(self.frame_index)
-            background = tuple(
-                tuple(component * self.draft.brightness // 100
-                      for component in _hex_rgb(color))
-                for color in frame)
+            background = tuple(_hex_rgb(color) for color in frame)
             base = self.ltc_draft
             new = replace(
                 base, background=background, dot_brightness=0,
-                mask=(255,) * 10,
+                mask=(_percent_to_mask(self.draft.brightness),) * 10,
                 charge=replace(base.charge, mode=codec.CHARGE_OFF))
             self._set_ltc(new, source='Из черновика · статика по каналам')
             self.preview_kind = 'ltc'

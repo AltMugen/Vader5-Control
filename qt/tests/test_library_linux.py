@@ -98,11 +98,13 @@ class WholePresetTests(unittest.TestCase):
                 state, transport, factory = self.make()
                 state.select_mode('ours_charge_strip')
                 state.select_mode(mode)
+                state.set_quick_brightness(40)
                 self.assertTrue(state.can_apply_selected())
                 targets = state.paired_targets()
                 service.apply_preset(state.snapshot, targets, directory, factory)
                 self.assertEqual(len(transport.saves), 1)
                 self.assertEqual(transport.blocks[8], targets[0].raw)
+                self.assertEqual(targets[0].config.mask, (102,) * 10)
                 self.assertEqual(transport.blocks[9], targets[1].raw)
                 if mode == 'ours_triggers_scale':
                     self.assertEqual(targets[0].config.dot_brightness, 0)
