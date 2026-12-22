@@ -128,7 +128,7 @@ def main(output=None, interactive=False):
             service.read_device_snapshot = lambda probe_custom=True, **kwargs: service.collect_snapshot(
                 synthetic.make_session(transport), probe_custom=probe_custom)
             service.apply_target = service.apply_preset = access_service.apply = disabled
-            gpa6_vibration.apply_motors = gpa6_vibration.pulse = disabled
+            gpa6_vibration.apply_motors = gpa6_vibration.pulse = gpa6_vibration.apply_axes = disabled
             for name in ('read_input', 'apply_input', 'read_hardware', 'apply_hardware',
                          'read_motors', 'apply_motors', 'rumble', 'test_motors'):
                 setattr(input_service, name, disabled)
@@ -190,11 +190,15 @@ def main(output=None, interactive=False):
             assert QMetaObject.invokeMethod(window, 'navigate', Q_ARG('QVariant', 7))
             wait()
             assert window.grabWindow().save(str(output / f'wide-{language}-7.png'))
+            for page in (5, 6):
+                assert QMetaObject.invokeMethod(window, 'navigate', Q_ARG('QVariant', page))
+                wait()
+                assert window.grabWindow().save(str(output / f'wide-{language}-{page}.png'))
         assert not transport.writes and not transport.saves and not transport.pulses, 'synthetic write leaked into UI preview'
         window.close()
         # Destroy QML before its referenced context objects (no null bindings).
         shiboken6.delete(engine)
-    print('20 screenshots: RU/EN min-size with GPA6 curves and motors + wide testers/motors + explicit idle/demo; zero writes.')
+    print('24 screenshots: RU/EN min-size and wide GPA6 curve editors, testers/motors + explicit idle/demo; zero writes.')
     return 0
 
 

@@ -16,6 +16,7 @@ from PySide6.QtCore import QObject, Property, QTimer, QUrl, Signal, Slot
 
 from . import access_service, compat, input_service, model, service, gpa6_vibration
 from .i18n import translate as _translate
+from .gpa6_input import edit_axes
 
 lighting = compat.lighting
 codec = compat.dynamic_lighting
@@ -87,6 +88,8 @@ class Bridge(QObject):
 
         self._input_profiles = {}
         self._gpa6_input = None
+        self._gpa6_axis_changes = {}
+        self._gpa6_axis_write_section = ""
         self._input_originals = {}
         self._sticks_draft = None
         self._trigger_draft = None
@@ -181,19 +184,143 @@ class Bridge(QObject):
         snapshot, result = self._gpa6_input
         if snapshot != self.state.snapshot:
             return {}
-        views = [curve.view() for curve in result.curves]
+        if self._gpa6_axis_changes:
+            result = edit_axes(result, self._gpa6_axis_changes)
+        views = [dict(curve.view(), tag=i + 1) for i, curve in enumerate(result.curves)]
         return {'profile': snapshot.config.profile + 1,
                 'sticks': views[:2], 'triggers': views[2:]}
 
-    @Property(str, notify=snapshotChanged)
+    @Property(str, notify=inputChanged)
     def gpa6InputReason(self):
         if not self.inputReadAvailable:
             return self._loc('GPA6: считайте актуальный снимок поддерживаемой прошивки.')
-        return self._loc('GPA6: только чтение XMUL v10. Запись настроек пока отключена.')
+        if not gpa6_vibration.editable(self.state.snapshot):
+            return self._loc('GPA6: только чтение. Для записи нужна подтверждённая кастомная прошивка и чистая LSTA.')
+        if not self._gpa6_access_ok():
+            return self._loc('GPA6: для изменений разрешите сторонний доступ и освободите устройство.')
+        return self._loc('GPA6: кривые XMUL v10. Запись только после явного подтверждения.')
+
+    @staticmethod
+    def _axis_section(tag):
+        return 'sticks' if tag in (1, 2) else 'triggers' if tag in (3, 4) else ''
+
+    @Property('QVariantMap', notify=inputChanged)
+    def gpa6AxisState(self):
+        section = next((self._axis_section(tag) for tag in self._gpa6_axis_changes), '')
+        writable = bool(self.state.snapshot_fresh and self._gpa6_input and
+                        self._gpa6_input[0] == self.state.snapshot and
+                        gpa6_vibration.editable(self.state.snapshot) and self._gpa6_access_ok())
+        return {'writable': writable, 'section': section, 'armed': self._gpa6_axis_write_section}
+
+    def _axis_editable(self, section):
+        state = self.gpa6AxisState
+        return (not self.busy and state['writable'] and section in ('sticks', 'triggers')
+                and state['section'] in ('', section))
+
+    def _axis_mapping(self):
+        before = self._gpa6_input[1]
+        return edit_axes(before, self._gpa6_axis_changes) if self._gpa6_axis_changes else before
+
+    def _edit_axis(self, tag, change):
+        section = self._axis_section(tag)
+        if not self._axis_editable(section):
+            return
+        before = self._gpa6_input[1]
+        changes = {key: dict(item) for key, item in self._gpa6_axis_changes.items()}
+        changes.setdefault(tag, {}).update(change)
+        try:
+            drafted = edit_axes(before, changes)
+        except input_service.protocol.DeviceError:
+            self._set_status('Недопустимые точки кривой.', 'input_format')
+            self.inputChanged.emit()
+            return
+        if drafted.curves[tag-1] == before.curves[tag-1]:
+            changes.pop(tag, None)
+        self._gpa6_axis_changes = changes
+        self.inputChanged.emit()
+
+    @Slot(int, int, str, int)
+    def setGpa6AxisPoint(self, tag, index, axis, value):
+        if not self._axis_editable(self._axis_section(tag)) or axis not in ('x', 'y') or not 0 <= value <= 255:
+            return
+        nodes = [list(n) for n in self._axis_mapping().curves[tag-1].nodes]
+        if not 0 <= index < len(nodes):
+            return
+        nodes[index][0 if axis == 'x' else 1] = value
+        self._edit_axis(tag, {'nodes': nodes})
+
+    @Slot(int)
+    def addGpa6AxisPoint(self, tag):
+        if not self._axis_editable(self._axis_section(tag)):
+            return
+        nodes = list(self._axis_mapping().curves[tag-1].nodes)
+        if not 2 <= len(nodes) < 4:
+            return
+        index = max(range(len(nodes)-1), key=lambda i: nodes[i+1][0] - nodes[i][0])
+        a, b = nodes[index], nodes[index+1]
+        nodes.insert(index+1, ((a[0]+b[0])//2, (a[1]+b[1])//2))
+        self._edit_axis(tag, {'nodes': nodes})
+
+    @Slot(int, int)
+    def removeGpa6AxisPoint(self, tag, index):
+        if not self._axis_editable(self._axis_section(tag)):
+            return
+        nodes = list(self._axis_mapping().curves[tag-1].nodes)
+        if 0 < index < len(nodes)-1:
+            del nodes[index]
+            self._edit_axis(tag, {'nodes': nodes})
+
+    @Slot(int, str, bool)
+    def setGpa6AxisFlag(self, tag, flag, enabled):
+        if tag in (1, 2) and flag in ('invertX', 'invertY', 'clamp'):
+            self._edit_axis(tag, {flag: enabled})
+
+    @Slot(str, bool)
+    def armGpa6Axes(self, section, enabled):
+        if self._axis_editable(section):
+            self._gpa6_axis_write_section = section if enabled else ''
+            self.inputChanged.emit()
+
+    @Slot(str)
+    def resetGpa6Axes(self, section):
+        if not self.busy and self.gpa6AxisState['section'] == section:
+            self._gpa6_axis_changes = {}
+            self._gpa6_axis_write_section = ''
+            self.inputChanged.emit()
+
+    @Slot(str)
+    def applyGpa6Axes(self, section):
+        if not self._axis_editable(section) or self.gpa6AxisState['section'] != section or self._gpa6_axis_write_section != section:
+            return
+        self._gpa6_axis_write_section = ''
+        self.inputChanged.emit()
+        snapshot, before = self._gpa6_input
+        changes = {tag: dict(edit) for tag, edit in self._gpa6_axis_changes.items()}
+
+        def done(written):
+            self.state.apply_snapshot(written.snapshot)
+            self._gpa6_input = (written.snapshot, written.result)
+            self._gpa6_axis_changes = {}
+            self._gpa6_axis_write_section = ''
+            self._gpa6_motor = None
+            self._gpa6_motor_changes = {}
+            self._gpa6_motor_write_enabled = False
+            self._status = 'Кривые записаны и проверены. A7 запрошен; Flash не проверена.'
+            self.snapshotChanged.emit()
+            self.inputChanged.emit()
+            self.motorChanged.emit()
+            self.draftChanged.emit()
+            self.tilesChanged.emit()
+            self._refresh_preview()
+
+        self._run_job('write_gpa6_axes', lambda: gpa6_vibration.apply_axes(snapshot, before, changes, self._backup_dir),
+                      done, 'Запись кривых с резервной копией и проверкой…')
 
     def _clear_legacy_settings(self):
         self._input_profiles.clear()
         self._gpa6_input = None
+        self._gpa6_axis_changes = {}
+        self._gpa6_axis_write_section = ""
         self._sticks_draft = None
         self._trigger_draft = None
         self._hardware_state = None
@@ -1088,6 +1215,8 @@ class Bridge(QObject):
         old_key = self.state.draft_key
         fresh = self.state.apply_snapshot(payload['snapshot'])
         self._gpa6_input = self._gpa6_motor = None
+        self._gpa6_axis_changes = {}
+        self._gpa6_axis_write_section = ""
         self._gpa6_motor_changes = {}
         self._gpa6_motor_write_enabled = False
         self.inputChanged.emit()
@@ -1593,6 +1722,8 @@ class Bridge(QObject):
             self.state.animation_dirty = False
         self.state.apply_snapshot(result.snapshot)
         self._gpa6_input = self._gpa6_motor = None
+        self._gpa6_axis_changes = {}
+        self._gpa6_axis_write_section = ""
         self._gpa6_motor_changes = {}
         self._gpa6_motor_write_enabled = False
         self.inputChanged.emit()
@@ -1721,6 +1852,8 @@ class Bridge(QObject):
                 return
             snapshot = self.state.snapshot
             self._gpa6_input = None
+            self._gpa6_axis_changes = {}
+            self._gpa6_axis_write_section = ""
             self.inputChanged.emit()
 
             def done(result):
@@ -1728,7 +1861,7 @@ class Bridge(QObject):
                     raise input_service.protocol.DeviceError('rgb_stale')
                 self._gpa6_input = (snapshot, result)
                 self.inputChanged.emit()
-                self._status = 'Кривые XMUL считаны. Запись отключена.'
+                self._status = 'Кривые XMUL считаны.'
 
             self._run_job('read_gpa6_input', lambda: input_service.read_gpa6_input(snapshot),
                           done, 'Чтение настроек активного профиля…')
@@ -2178,6 +2311,8 @@ class Bridge(QObject):
         def done(written):
             self.state.apply_snapshot(written.snapshot)
             self._gpa6_input = None
+            self._gpa6_axis_changes = {}
+            self._gpa6_axis_write_section = ""
             self._gpa6_motor = (written.snapshot, written.result)
             self._gpa6_motor_changes = {}
             self._gpa6_motor_write_enabled = False

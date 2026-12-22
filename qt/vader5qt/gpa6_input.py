@@ -11,6 +11,7 @@ def invalid():
 class Curve:
     nodes: tuple = ()
     flags: int | None = None
+    offset: int | None = None
 
     def view(self):
         return {'available': bool(self.nodes), 'nodes': [{'x': x, 'y': y}
@@ -150,7 +151,7 @@ def parse_xmul(raw):
         nodes = ((x0, y0),) + tuple((value[5+2*i], value[6+2*i]) for i in range(count)) + ((x1, y1),)
         if any(a[0] > b[0] for a, b in zip(nodes, nodes[1:])):
             raise invalid()
-        curves[tag] = Curve(nodes, value[11] if tag <= 2 else None)
+        curves[tag] = Curve(nodes, value[11] if tag <= 2 else None, 4 + pos - length)
     return MappingCurves(raw, tuple(curves.get(i, Curve()) for i in range(1, 5)),
                          tuple(motors.get(i, MotorCurve(i)) for i in range(6, 10)))
 
@@ -205,5 +206,52 @@ def edit_feedback(mapping, changes):
         raise invalid()
     result = parse_xmul(body)
     if len(result.raw) != len(original.raw) or result.curves != original.curves:
+        raise invalid()
+    return result
+
+
+def edit_axes(mapping, changes):
+    """Edit only existing native axis tags; retain unused/reserved bytes."""
+    original = parse_xmul(mapping.raw)
+    if original != mapping or not isinstance(changes, dict) or not changes:
+        raise invalid()
+    body = bytearray(original.raw)
+    allowed = {2, 3}
+    for tag, edit in changes.items():
+        if type(tag) is not int or not 1 <= tag <= 4 or not isinstance(edit, dict) or not edit:
+            raise invalid()
+        curve = original.curves[tag - 1]
+        if not curve.nodes or curve.offset is None or set(edit) - {'nodes', 'invertX', 'invertY', 'clamp'}:
+            raise invalid()
+        off = curve.offset
+        if 'nodes' in edit:
+            nodes = edit['nodes']
+            if not isinstance(nodes, (tuple, list)) or not 2 <= len(nodes) <= 4:
+                raise invalid()
+            if any(not isinstance(node, (tuple, list)) or len(node) != 2 or
+                   any(type(v) is not int or not 0 <= v <= 255 for v in node) for node in nodes):
+                raise invalid()
+            if nodes[0][0] >= nodes[-1][0] or any(a[0] > b[0] for a, b in zip(nodes, nodes[1:])):
+                raise invalid()
+            body[off:off+5] = bytes((*nodes[0], *nodes[-1], len(nodes)-2))
+            allowed.update(range(off, off+5))
+            for i, node in enumerate(nodes[1:-1]):
+                pos = off + 5 + i*2
+                body[pos:pos+2] = bytes(node)
+                allowed.update((pos, pos+1))
+        for field, bit in (('invertX', 1), ('invertY', 2), ('clamp', 4)):
+            if field in edit:
+                if tag > 2 or type(edit[field]) is not bool:
+                    raise invalid()
+                body[off+11] = (body[off+11] & ~bit) | (bit if edit[field] else 0)
+                allowed.add(off+11)
+    struct.pack_into('<H', body, 2, binascii.crc_hqx(body[4:], 0xffff))
+    if any(a != b and index not in allowed for index, (a, b) in enumerate(zip(original.raw, body))):
+        raise invalid()
+    result = parse_xmul(body)
+    if len(result.raw) != len(original.raw) or result.motors != original.motors:
+        raise invalid()
+    # All unselected axis curves must stay identical.
+    if any(result.curves[i] != original.curves[i] for i in range(4) if i+1 not in changes):
         raise invalid()
     return result

@@ -12,7 +12,7 @@ import struct
 import time
 import zlib
 from . import compat, input_service, model, service
-from .gpa6_input import MappingCurves, parse_xmul, edit_feedback
+from .gpa6_input import MappingCurves, parse_xmul, edit_feedback, edit_axes
 
 protocol = compat.protocol
 
@@ -104,11 +104,11 @@ def read_motors(snapshot, receiver_factory=None):
         return MotorRead(mapping, haptics)
 
 
-def _verified_backup(snapshot, before, backup_dir):
+def _verified_backup(snapshot, before, backup_dir, section="vibration"):
     directory = service._scoped_backup_directory(snapshot, backup_dir)
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-    path = directory / ('mapping-before-vibration-%d-profile%d.json' %
-                        (time.time_ns(), snapshot.config.profile + 1))
+    path = directory / ('mapping-before-%s-%d-profile%d.json' %
+                        (section, time.time_ns(), snapshot.config.profile + 1))
     expected = {'device': snapshot.config.device, 'profile': snapshot.config.profile,
                 'format': 'gpa6-xmul-v10', 'raw': before.raw.hex()}
     fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
@@ -136,13 +136,39 @@ def apply_motors(snapshot, before, changes, backup_dir=None, receiver_factory=No
     after = edit_feedback(before.mapping, changes)
     if after.raw == before.mapping.raw:
         raise protocol.DeviceError('motor_format', 'no feedback changes')
+    after, haptics, fresh, backup = _apply_mapping(snapshot, before.mapping, after, backup_dir,
+                                                   receiver_factory, sleep=sleep, section="vibration")
+    return MotorWrite(MotorRead(after, haptics), fresh, True, backup)
+
+
+@dataclass(frozen=True)
+class AxisWrite:
+    result: MappingCurves
+    snapshot: model.DeviceSnapshot
+    save_requested: bool
+    backup: Path
+
+
+def apply_axes(snapshot, before, changes, backup_dir=None, receiver_factory=None, *, sleep=time.sleep):
+    if not editable(snapshot) or not isinstance(before, MappingCurves):
+        raise protocol.DeviceError('input_format')
+    after = edit_axes(before, changes)
+    if after.raw == before.raw:
+        raise protocol.DeviceError('input_format')
+    after, _, fresh, backup = _apply_mapping(snapshot, before, after, backup_dir,
+                                            receiver_factory, sleep=sleep, section="axis")
+    return AxisWrite(after, fresh, True, backup)
+
+
+def _apply_mapping(snapshot, before, after, backup_dir, receiver_factory, *, sleep, section):
+    """Shared complete-blob guarded transaction; post-A7 is RAM verification only."""
     factory = receiver_factory or compat.lighting.Receiver
     slot = snapshot.config.profile
     with factory(snapshot.config.device) as receiver:
         current, original_fingerprint = _read_mapping(receiver, snapshot, require_access=True)
-        if current != before.mapping:
+        if current != before:
             raise protocol.DeviceError('rgb_stale')
-        backup = _verified_backup(snapshot, current, backup_dir)
+        backup = _verified_backup(snapshot, current, backup_dir, section)
 
         def before_commit():
             _scope(receiver, snapshot, require_access=True)
@@ -163,7 +189,7 @@ def apply_motors(snapshot, before, changes, backup_dir=None, receiver_factory=No
             _scope(receiver, expected, require_access=True)
             got_slot, got_fingerprint, raw = receiver.read_ram_gpa6(5, expected_slot=slot)
             if got_slot != slot or got_fingerprint != fingerprint or raw != after.raw:
-                raise protocol.DeviceError('motor_verify')
+                raise protocol.DeviceError('rgb_verify', 'mapping readback mismatch')
             _scope(receiver, expected, require_access=True)
             if receiver.gpa6_ram_info(5) != fingerprint:
                 raise protocol.DeviceError('rgb_stale')
@@ -172,12 +198,12 @@ def apply_motors(snapshot, before, changes, backup_dir=None, receiver_factory=No
         receiver.save_slot_gpa6(slot)
         sleep(.15)
         verify()
-        haptics = _read_haptics(receiver, expected)
+        haptics = _read_haptics(receiver, expected) if section == "vibration" else None
         fresh = service.collect_snapshot(receiver, probe_custom=True)
         if (model.snapshot_key(fresh) != model.snapshot_key(snapshot) or fresh.state_token != state
                 or fresh.probes.get(5) != probes[5]):
             raise protocol.DeviceError('rgb_stale')
-        return MotorWrite(MotorRead(after, haptics), fresh, True, backup)
+        return after, haptics, fresh, backup
 
 
 def pulse(snapshot, left, right, receiver_factory=None, *, sleep=time.sleep):

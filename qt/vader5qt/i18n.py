@@ -12,6 +12,17 @@ except ImportError:  # pragma: no cover - offline tests may only have PyQt6
 
 
 _RAW = r'''
+Применить кривые активного профиля?|||Apply active-profile curves?
+Нативные значения 0–255. X — вход, Y — выход; две крайние и до двух промежуточных точек. График показывает узлы, а не измеренный отклик геймпада.|||Native values 0–255. X is input, Y is output; two endpoints and up to two intermediate points. The graph shows nodes, not measured controller response.
+Завершите или сбросьте черновик другого раздела.|||Apply or discard the draft in the other section first.
+Добавить точку|||Add point
+Удалить точку|||Remove point
+GPA6: кривые XMUL v10. Запись только после явного подтверждения.|||GPA6: XMUL v10 curves. Writing requires explicit confirmation.
+Недопустимые точки кривой.|||Invalid curve nodes.
+Кривые записаны и проверены. A7 запрошен; Flash не проверена.|||Curves written and read back. A7 requested; flash persistence not verified.
+Запись кривых с резервной копией и проверкой…|||Writing curves with backup and verification…
+Кривые XMUL считаны.|||XMUL curves read.
+
 Левый триггер (local)|||Left trigger (local)
 Правый триггер (local)|||Right trigger (local)
 Левая рукоятка (grip)|||Left grip
