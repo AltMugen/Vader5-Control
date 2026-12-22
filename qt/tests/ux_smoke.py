@@ -114,11 +114,27 @@ def main(output=None, interactive=False):
                 elif page in (4, 5, 6, 7):
                     content = window.findChild(QQuickItem, {4:'TesterPage',5:'SticksPage',6:'TriggersPage',7:'VibrationPage'}[page] + 'Content')
                     assert content and right(content) <= window.width() - 12, 'page content clipped'
+                    if page == 4:
+                        sticks = window.findChild(QQuickItem, 'testerStickPanel')
+                        motion = window.findChild(QQuickItem, 'testerMotionPanel')
+                        assert sticks and motion
+                        assert abs(sticks.mapToScene(QPointF()).y() - motion.mapToScene(QPointF()).y()) < 2, 'compact tester stacked'
+                        assert right(sticks) <= motion.mapToScene(QPointF()).x() + 1 and right(motion) <= window.width() - 12
+        window.setWidth(1240)
+        window.setHeight(840)
+        for language in ('ru', 'en'):
+            bridge.setLanguage(language)
+            assert QMetaObject.invokeMethod(window, 'navigate', Q_ARG('QVariant', 4))
+            wait()
+            sticks = window.findChild(QQuickItem, 'testerStickPanel')
+            motion = window.findChild(QQuickItem, 'testerMotionPanel')
+            assert sticks.width() >= 446 and right(motion) <= window.width() - 12
+            assert window.grabWindow().save(str(output / f'wide-{language}-4.png'))
         assert not transport.writes, 'synthetic write leaked into UI preview'
         window.close()
         # Destroy QML before its referenced context objects (no null bindings).
         shiboken6.delete(engine)
-    print('14 RU/EN min-size screenshots; content bounds and brightness spacing passed; no writes.')
+    print('14 RU/EN min-size + 2 wide tester screenshots; bounds, spacing and side-by-side panels passed; no writes.')
     return 0
 
 

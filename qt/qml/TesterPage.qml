@@ -60,12 +60,12 @@ ScrollView {
         objectName: "TesterPageContent"
         width: Math.max(0, page.availableWidth - 48)
         x: 24
-        y: 20
-        spacing: 16
+        y: page.compact ? 12 : 20
+        spacing: page.compact ? 10 : 16
 
         Rectangle {
             Layout.fillWidth: true
-            implicitHeight: testerHeader.implicitHeight + 32
+            implicitHeight: testerHeader.implicitHeight + (page.compact ? 24 : 32)
             radius: 14
             color: page.theme.surface
             border.color: bridge.testerRunning ? page.theme.cyan : page.theme.border
@@ -73,9 +73,9 @@ ScrollView {
             ColumnLayout {
                 id: testerHeader
                 x: 18
-                y: 15
+                y: page.compact ? 11 : 15
                 width: parent.width - 36
-                spacing: 10
+                spacing: page.compact ? 6 : 10
 
                 RowLayout {
                     Layout.fillWidth: true
@@ -199,7 +199,7 @@ ScrollView {
 
         Rectangle {
             Layout.fillWidth: true
-            implicitHeight: buttonsColumn.implicitHeight + 30
+            implicitHeight: buttonsColumn.implicitHeight + (page.compact ? 22 : 30)
             radius: 13
             color: page.theme.surface
             border.color: page.theme.border
@@ -207,9 +207,9 @@ ScrollView {
             ColumnLayout {
                 id: buttonsColumn
                 x: 16
-                y: 14
+                y: page.compact ? 10 : 14
                 width: parent.width - 32
-                spacing: 10
+                spacing: page.compact ? 6 : 10
 
                 RowLayout {
                     Layout.fillWidth: true
@@ -236,7 +236,7 @@ ScrollView {
                             required property string modelData
                             radius: 7
                             implicitWidth: keyLabel.implicitWidth + 16
-                            implicitHeight: 29
+                            implicitHeight: page.compact ? 25 : 29
                             color: page.isPressed(modelData) ? "#2f6fb5" : "#171d2a"
                             border.color: page.isPressed(modelData) ? "#9cc9ff" : page.theme.border
                             border.width: page.isPressed(modelData) ? 1.5 : 1
