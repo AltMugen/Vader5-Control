@@ -12,6 +12,41 @@ except ImportError:  # pragma: no cover - offline tests may only have PyQt6
 
 
 _RAW = r'''
+Левый триггер (local)|||Left trigger (local)
+Правый триггер (local)|||Right trigger (local)
+Левая рукоятка (grip)|||Left grip
+Правая рукоятка (grip)|||Right grip
+Применить кривые вибрации?|||Apply vibration curves?
+Будут изменены только выбранные кривые с резервной копией и проверкой. НЕ переключайте профиль во время записи: прошивка допускает смену между последней проверкой и A4. При ошибке не повторяйте запись вслепую. A7 запрашивает сохранение всех ожидающих изменений; Flash отдельно не проверена.|||Only selected curves will change, with backup and verification. DO NOT switch profiles during the write: firmware can switch between the last check and A4. Do not retry blindly on error. A7 requests all pending saves; flash persistence is not independently verified.
+Разрешить экспериментальную запись (не переключать профиль)|||Enable experimental write (do not switch profiles)
+Кривые игрового отклика|||Game feedback curves
+Сила задаёт пик кривой отклика от игры. Форма кривой сохраняется; при увеличении из нуля создаётся линейный отклик. Режимы HAPT и предустановки триггеров не изменяются.|||Strength is the peak game feedback response. The curve shape is preserved; increasing from zero creates a linear response. HAPT modes and trigger presets are unchanged.
+Считайте активный профиль для просмотра кривых.|||Read the active profile to view its curves.
+Включено|||Enabled
+Запись отсутствует или пуста; редактирование отключено.|||Record absent or empty; editing disabled.
+Сила|||Strength
+Режим HAPT:|||HAPT mode:
+Пресет:|||Preset:
+Override:|||Override:
+только чтение|||read-only
+Режим HAPT не считан.|||HAPT mode not read.
+Сбросить черновик|||Discard draft
+Применить и запросить сохранение|||Apply and request save
+Короткий тест L/R|||Short L/R test
+250 мс игрового отклика. Физические моторы зависят от активных режимов и кривых. Независимый тест четырёх моторов пока недоступен.|||250 ms game feedback. Physical motors depend on active modes and curves. Independent four-motor testing is not supported yet.
+Левый канал|||Left channel
+Правый канал|||Right channel
+Тест игрового отклика L/R|||Test L/R game feedback
+GPA6: только чтение. Для записи нужна подтверждённая кастомная прошивка и чистая LSTA.|||GPA6: read-only. Writing requires qualified custom firmware and clean LSTA.
+GPA6: для изменений разрешите сторонний доступ и освободите устройство.|||GPA6: enable third-party access and release other controller owners before changes.
+GPA6: кривые игрового отклика XMUL. Режимы HAPT показаны только для чтения.|||GPA6: XMUL game feedback curves. HAPT modes are read-only.
+Кривые вибрации записаны и проверены. A7 запрошен; Flash не проверена.|||Vibration curves written and read back. A7 requested; flash persistence not verified.
+Запись кривых вибрации с резервной копией и проверкой…|||Writing vibration curves with backup and verification…
+Кривые вибрации XMUL считаны.|||XMUL vibration curves read.
+Чтение кривых вибрации XMUL…|||Reading XMUL vibration curves…
+GPA6: независимая проверка четырёх моторов пока не поддерживается.|||GPA6: independent four-motor testing is not supported yet.
+Команда L/R отправлена и остановлена; фактическое движение не проверено.|||L/R command sent and stopped; actual movement not verified.
+Короткий тест игрового отклика L/R…|||Short L/R game feedback test…
 ▶ Демонстрация|||▶ Demo
 Демонстрация: условный наклон, заряд и реакции. Устройство не изменяется.|||Demo: simulated tilt, charge and reactions; controller unchanged.
 Покой: кнопки отпущены, наклон условный. Устройство не изменяется.|||Idle: buttons released, estimated pose; controller unchanged.

@@ -95,7 +95,7 @@ ScrollView {
                     Item { Layout.fillWidth: true }
                     Button {
                         text: tr("Считать параметры моторов")
-                        enabled: bridge.betaReadAvailable && !bridge.busy
+                        enabled: (bridge.gpa6Input ? bridge.gpa6MotorReadAvailable : bridge.betaReadAvailable) && !bridge.busy
                         onClicked: bridge.readMotors()
                         background: Rectangle {
                             radius: 9
@@ -115,13 +115,14 @@ ScrollView {
 
                 Label {
                     Layout.fillWidth: true
-                    text: bridge.betaReason || bridge.motorStatus
-                    color: bridge.betaReadAvailable ? page.theme.textMain : page.theme.warnColor
+                    text: bridge.gpa6Input ? bridge.gpa6MotorReason : (bridge.betaReason || bridge.motorStatus)
+                    color: (bridge.gpa6Input ? bridge.gpa6MotorReadAvailable : bridge.betaReadAvailable) ? page.theme.textMain : page.theme.warnColor
                     font.pixelSize: 12
                     wrapMode: Text.WordWrap
                 }
                 Label {
                     Layout.fillWidth: true
+                    visible: !bridge.gpa6Input
                     text: tr("Параметры активного профиля: настройки игровых эффектов. Применение меняет память геймпада; сохранение после выключения пока не гарантируется. Микроход триггеров не изменяется.")
                     color: page.theme.textDim
                     font.pixelSize: 11
@@ -130,7 +131,14 @@ ScrollView {
             }
         }
 
+        Gpa6Vibration {
+            visible: bridge.gpa6Input
+            theme: page.theme
+            translator: page.tr
+        }
+
         Rectangle {
+            visible: !bridge.gpa6Input
             Layout.fillWidth: true
             implicitHeight: motorEditor.implicitHeight + 30
             opacity: bridge.betaReadAvailable ? 1.0 : 0.62
@@ -335,6 +343,7 @@ ScrollView {
         }
 
         Rectangle {
+            visible: !bridge.gpa6Input
             Layout.fillWidth: true
             implicitHeight: testColumn.implicitHeight + 30
             radius: 14

@@ -1,4 +1,4 @@
-"""Read-only XMUL v10 curve inspection. No serializer or transport writes."""
+"""XMUL v10 inspection and narrowly scoped feedback-curve edits."""
 from dataclasses import dataclass
 import binascii
 import struct
@@ -21,9 +21,36 @@ class Curve:
                 'flags': self.flags or 0}
 
 @dataclass(frozen=True)
+class MotorCurve:
+    tag: int
+    offset: int | None = None  # absolute byte index of the flags field
+    nodes: tuple = ()
+    flags: int = 0
+
+    @property
+    def available(self):
+        return self.offset is not None and bool(self.nodes)
+
+    @property
+    def peak(self):
+        return max((y for _, y in self.nodes), default=0)
+
+    @property
+    def strength(self):
+        return (self.peak * 100 + 127) // 255
+
+    def view(self):
+        return {'tag': self.tag, 'available': self.available, 'strength': self.strength,
+                'enabled': bool(self.flags & 1) if self.tag in (8, 9) else True,
+                'canEnable': self.tag in (8, 9),
+                'nodes': [{'x': x, 'y': y} for x, y in self.nodes]}
+
+
+@dataclass(frozen=True)
 class MappingCurves:
     raw: bytes
     curves: tuple
+    motors: tuple = ()
 
 def parse_xmul(raw):
     """Validate the envelope and section boundaries; opaque records stay intact."""
@@ -87,6 +114,7 @@ def parse_xmul(raw):
                     raise invalid()
                 take(8 * 7)
     curves = {}
+    motors = {}
     while True:
         tag, length = take(2)
         if tag == 255:
@@ -94,6 +122,21 @@ def parse_xmul(raw):
                 raise invalid()
             break
         value = take(length)
+        if tag in (6, 7, 8, 9):
+            if tag in motors or length != 12:
+                raise invalid()
+            offset = 4 + pos - length
+            if not any(value[1:]):
+                motors[tag] = MotorCurve(tag)
+                continue
+            x0, y0, x1, y1, count = value[1:6]
+            if x0 >= x1 or count > 2:
+                raise invalid()
+            nodes = ((x0, y0),) + tuple((value[6+2*i], value[7+2*i]) for i in range(count)) + ((x1, y1),)
+            if any(a[0] > b[0] for a, b in zip(nodes, nodes[1:])):
+                raise invalid()
+            motors[tag] = MotorCurve(tag, offset, nodes, value[0])
+            continue
         if tag not in (1, 2, 3, 4):
             continue
         if tag in curves or length != (12 if tag <= 2 else 11):
@@ -108,4 +151,59 @@ def parse_xmul(raw):
         if any(a[0] > b[0] for a, b in zip(nodes, nodes[1:])):
             raise invalid()
         curves[tag] = Curve(nodes, value[11] if tag <= 2 else None)
-    return MappingCurves(raw, tuple(curves.get(i, Curve()) for i in range(1, 5)))
+    return MappingCurves(raw, tuple(curves.get(i, Curve()) for i in range(1, 5)),
+                         tuple(motors.get(i, MotorCurve(i)) for i in range(6, 10)))
+
+
+def edit_feedback(mapping, changes):
+    """Change only selected motor output ordinates and the two grip flag bits.
+
+    No reconstruction of XMUL. Keep layer/macro/other curves, unused points,
+    X coordinates, reserved bytes and unknown tags byte-for-byte identical.
+    For a missing/empty record we cannot infer the stored curve, so refuse.
+    """
+    original = parse_xmul(mapping.raw)
+    if original != mapping or not isinstance(changes, dict) or not changes:
+        raise invalid()
+    body = bytearray(original.raw)
+    allowed = {2, 3}  # envelope CRC-16; size remains identical
+    by_tag = {curve.tag: curve for curve in original.motors}
+    for tag, edit in changes.items():
+        if type(tag) is not int or tag not in by_tag or not isinstance(edit, dict) or not edit:
+            raise invalid()
+        curve = by_tag[tag]
+        if not curve.available or set(edit) - {'strength', 'enabled'}:
+            raise invalid()
+        off = curve.offset
+        if 'enabled' in edit:
+            enabled = edit['enabled']
+            if type(enabled) is not bool or tag not in (8, 9):
+                raise invalid()
+            body[off] = (body[off] & ~1) | int(enabled)
+            allowed.add(off)
+        if 'strength' in edit:
+            strength = edit['strength']
+            if type(strength) is not int or not 0 <= strength <= 100:
+                raise invalid()
+            # Re-entering the rounded UI value is not a request to quantize
+            # an existing non-round-trip byte.
+            if strength == curve.strength:
+                continue
+            peak = (strength * 255 + 50) // 100
+            node_offsets = (off + 2,) + tuple(off + 7 + 2*i for i in range(len(curve.nodes) - 2)) + (off + 4,)
+            start_x, end_x = curve.nodes[0][0], curve.nodes[-1][0]
+            span = end_x - start_x
+            for (x, y), index in zip(curve.nodes, node_offsets):
+                # Preserve the shape when changing the maximum output; a
+                # previously muted curve becomes linear at the requested peak.
+                value = ((y * peak + curve.peak // 2) // curve.peak if curve.peak else
+                         ((x - start_x) * peak + span // 2) // span)
+                body[index] = value
+                allowed.add(index)
+    struct.pack_into('<H', body, 2, binascii.crc_hqx(body[4:], 0xffff))
+    if any(a != b and index not in allowed for index, (a, b) in enumerate(zip(original.raw, body))):
+        raise invalid()
+    result = parse_xmul(body)
+    if len(result.raw) != len(original.raw) or result.curves != original.curves:
+        raise invalid()
+    return result

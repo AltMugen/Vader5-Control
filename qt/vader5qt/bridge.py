@@ -14,7 +14,7 @@ import time
 
 from PySide6.QtCore import QObject, Property, QTimer, QUrl, Signal, Slot
 
-from . import access_service, compat, input_service, model, service
+from . import access_service, compat, input_service, model, service, gpa6_vibration
 from .i18n import translate as _translate
 
 lighting = compat.lighting
@@ -98,6 +98,9 @@ class Bridge(QObject):
         self._hardware_sleep_edit = False
         self._hardware_status = 'Считайте аппаратные настройки.'
         self._motor_config = None
+        self._gpa6_motor = None
+        self._gpa6_motor_changes = {}
+        self._gpa6_motor_write_enabled = False
         self._motor_gains = [0, 0, 0, 0]
         self._motor_enabled = [False, False]
         self._motor_triggers = [
@@ -198,6 +201,9 @@ class Bridge(QObject):
         self._hardware_sleep = 0
         self._hardware_sleep_edit = False
         self._motor_config = None
+        self._gpa6_motor = None
+        self._gpa6_motor_changes = {}
+        self._gpa6_motor_write_enabled = False
         self._motor_gains = [0, 0, 0, 0]
         self._motor_enabled = [False, False]
         self._motor_triggers = [{'source': -1, 'fields': [0, 255, 1, 1],
@@ -1081,8 +1087,11 @@ class Bridge(QObject):
         self._battery_preview = None
         old_key = self.state.draft_key
         fresh = self.state.apply_snapshot(payload['snapshot'])
-        self._gpa6_input = None
+        self._gpa6_input = self._gpa6_motor = None
+        self._gpa6_motor_changes = {}
+        self._gpa6_motor_write_enabled = False
         self.inputChanged.emit()
+        self.motorChanged.emit()
         if old_key != self.state.draft_key:
             self._clear_legacy_settings()
         if fresh:
@@ -1583,8 +1592,11 @@ class Bridge(QObject):
         if kind == 'animation' and self.state.animation_draft == before.get('animation'):
             self.state.animation_dirty = False
         self.state.apply_snapshot(result.snapshot)
-        self._gpa6_input = None
+        self._gpa6_input = self._gpa6_motor = None
+        self._gpa6_motor_changes = {}
+        self._gpa6_motor_write_enabled = False
         self.inputChanged.emit()
+        self.motorChanged.emit()
         self._status = ('Запись и сохранение подтверждены LSTA.' if result.persistence_verified else
                         'Запись подтверждена обратным чтением; постоянное сохранение не подтверждено.')
         self._error = ''
@@ -2060,8 +2072,168 @@ class Bridge(QObject):
         self._motor_triggers = triggers
         self.motorChanged.emit()
 
+    @Property(bool, notify=snapshotChanged)
+    def gpa6MotorReadAvailable(self):
+        return self.gpa6Input and self.inputReadAvailable
+
+    def _gpa6_access_ok(self):
+        snapshot = self.state.snapshot
+        access = (snapshot.info or {}).get('access') if snapshot else None
+        return bool(access and access.enabled and not access.owner)
+
+    @Property(bool, notify=motorChanged)
+    def gpa6MotorWritable(self):
+        return bool(self.state.snapshot_fresh and self._gpa6_motor and
+                    self._gpa6_motor[0] == self.state.snapshot and
+                    gpa6_vibration.editable(self.state.snapshot) and self._gpa6_access_ok())
+
+    @Property(bool, notify=snapshotChanged)
+    def gpa6TestAvailable(self):
+        return bool(self.gpa6MotorReadAvailable and self._gpa6_access_ok())
+
+    @Property(bool, notify=motorChanged)
+    def gpa6MotorPending(self):
+        return bool(self.gpa6MotorWritable and self._gpa6_motor_changes)
+
+    @Property(bool, notify=motorChanged)
+    def gpa6MotorWriteEnabled(self):
+        return self._gpa6_motor_write_enabled
+
+    @Slot(bool)
+    def setGpa6MotorWriteEnabled(self, enabled):
+        # Session-only explicit opt-in. Firmware 7.2 can switch profiles in
+        # the narrow window between a host's final check and A4 commit.
+        if self.busy or not self.gpa6MotorWritable:
+            return
+        self._gpa6_motor_write_enabled = bool(enabled)
+        self.motorChanged.emit()
+
+    @Property(str, notify=motorChanged)
+    def gpa6MotorReason(self):
+        if not self.gpa6MotorReadAvailable:
+            return self._loc('GPA6: считайте актуальный снимок поддерживаемой прошивки.')
+        if not gpa6_vibration.editable(self.state.snapshot):
+            return self._loc('GPA6: только чтение. Для записи нужна подтверждённая кастомная прошивка и чистая LSTA.')
+        if not self._gpa6_access_ok():
+            return self._loc('GPA6: для изменений разрешите сторонний доступ и освободите устройство.')
+        return self._loc('GPA6: кривые игрового отклика XMUL. Режимы HAPT показаны только для чтения.')
+
+    @Property('QVariantList', notify=motorChanged)
+    def gpa6MotorRows(self):
+        if not self._gpa6_motor or self._gpa6_motor[0] != self.state.snapshot or not self.state.snapshot_fresh:
+            return []
+        result = self._gpa6_motor[1]
+        rows = []
+        for i, curve in enumerate(result.mapping.motors):
+            row = curve.view()
+            row.update(self._gpa6_motor_changes.get(curve.tag, {}))
+            row['editable'] = self.gpa6MotorWritable and curve.available
+            row['changed'] = curve.tag in self._gpa6_motor_changes
+            row['hapticMode'] = result.haptics[i][0] if result.haptics is not None else -1
+            row['preset'] = result.haptics[i][1] if result.haptics and result.haptics[i][1] is not None else -1
+            row['overrideMode'] = result.haptics[i][2] if result.haptics is not None else -1
+            rows.append(row)
+        return rows
+
+    def _set_gpa6_motor_field(self, tag, field, value):
+        if self.busy or not self.gpa6MotorWritable:
+            return
+        curve = next((row for row in self._gpa6_motor[1].mapping.motors if row.tag == tag), None)
+        if curve is None or not curve.available or (field == 'enabled' and tag not in (8, 9)):
+            return
+        original = curve.view()[field]
+        edit = self._gpa6_motor_changes.setdefault(tag, {})
+        if value == original:
+            edit.pop(field, None)
+            if not edit:
+                self._gpa6_motor_changes.pop(tag, None)
+        else:
+            edit[field] = value
+        self.motorChanged.emit()
+
+    @Slot(int, int)
+    def setGpa6MotorStrength(self, tag, value):
+        if 0 <= value <= 100:
+            self._set_gpa6_motor_field(tag, 'strength', value)
+
+    @Slot(int, bool)
+    def setGpa6MotorEnabled(self, tag, enabled):
+        self._set_gpa6_motor_field(tag, 'enabled', enabled)
+
+    @Slot()
+    def resetGpa6MotorDraft(self):
+        if not self.busy:
+            self._gpa6_motor_changes.clear()
+            self.motorChanged.emit()
+
+    @Slot()
+    def applyGpa6Motors(self):
+        if self.busy or not self.gpa6MotorPending or not self._gpa6_motor_write_enabled:
+            return
+        self._gpa6_motor_write_enabled = False
+        self.motorChanged.emit()
+        snapshot, before = self._gpa6_motor
+        changes = {tag: dict(edit) for tag, edit in self._gpa6_motor_changes.items()}
+
+        def done(written):
+            self.state.apply_snapshot(written.snapshot)
+            self._gpa6_input = None
+            self._gpa6_motor = (written.snapshot, written.result)
+            self._gpa6_motor_changes = {}
+            self._gpa6_motor_write_enabled = False
+            self._status = 'Кривые вибрации записаны и проверены. A7 запрошен; Flash не проверена.'
+            self.snapshotChanged.emit()
+            self.inputChanged.emit()
+            self.motorChanged.emit()
+            self.draftChanged.emit()
+            self.tilesChanged.emit()
+            self._refresh_preview()
+
+        self._run_job('write_gpa6_motors',
+                      lambda: gpa6_vibration.apply_motors(snapshot, before, changes, self._backup_dir),
+                      done, 'Запись кривых вибрации с резервной копией и проверкой…')
+
+    @Slot()
+    def testGpa6Vibration(self):
+        if self.busy or not self.gpa6TestAvailable:
+            return
+        try:
+            blocked = input_service.backend.active('padctl') or input_service.backend.steam_running()
+        except Exception:
+            blocked = True  # unknown ownership is not permission to rumble
+        if blocked:
+            self._set_status(model.ERROR_MESSAGES['motor_hint'], model.ERROR_MESSAGES['motor_hint'])
+            return
+        snapshot = self.state.snapshot
+        levels = tuple(self._rumble_levels[:2])
+
+        def done(_result):
+            self._status = 'Команда L/R отправлена и остановлена; фактическое движение не проверено.'
+
+        self._run_job('test_gpa6_vibration', lambda: gpa6_vibration.pulse(snapshot, *levels),
+                      done, 'Короткий тест игрового отклика L/R…')
+
     @Slot()
     def readMotors(self):
+        if self.gpa6Input:
+            if self.busy or not self.gpa6MotorReadAvailable:
+                return
+            snapshot = self.state.snapshot
+            self._gpa6_motor = None
+            self._gpa6_motor_changes.clear()
+            self._gpa6_motor_write_enabled = False
+            self.motorChanged.emit()
+
+            def done(result):
+                if not self.state.snapshot_fresh or self.state.snapshot != snapshot:
+                    raise input_service.protocol.DeviceError('rgb_stale')
+                self._gpa6_motor = (snapshot, result)
+                self._status = 'Кривые вибрации XMUL считаны.'
+                self.motorChanged.emit()
+
+            self._run_job('read_gpa6_motors', lambda: gpa6_vibration.read_motors(snapshot),
+                          done, 'Чтение кривых вибрации XMUL…')
+            return
         if self.state.snapshot is not None and not self.betaReadAvailable:
             self._set_status(self.betaReason, self.betaReason)
             return
@@ -2087,6 +2259,9 @@ class Bridge(QObject):
 
     @Slot()
     def applyMotors(self):
+        if self.gpa6Input:
+            self.applyGpa6Motors()
+            return
         self._stop_tester()
         if self.busy:
             return
@@ -2184,6 +2359,9 @@ class Bridge(QObject):
 
     @Slot()
     def testGripMotors(self):
+        if self.gpa6Input:
+            self.testGpa6Vibration()
+            return
         self._stop_tester()
         levels = tuple(round(v * 2.55) for v in self._rumble_levels[:2])
 
@@ -2196,6 +2374,9 @@ class Bridge(QObject):
 
     @Slot()
     def testAllMotors(self):
+        if self.gpa6Input:
+            self._set_status('GPA6: независимая проверка четырёх моторов пока не поддерживается.')
+            return
         self._stop_tester()
         if self.busy:
             return

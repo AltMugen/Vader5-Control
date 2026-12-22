@@ -24,9 +24,10 @@ import shiboken6
 from vader5qt.bridge import Bridge
 from vader5qt.firmware import FirmwareController
 from vader5qt.i18n import I18n
-from vader5qt import service, input_service, compat, model, access_service
+from vader5qt import service, input_service, compat, model, access_service, gpa6_vibration
 import synthetic
-from test_gpa6_input import fixture
+from test_gpa6_input import envelope
+from test_gpa6_vibration import FeedbackTransport, feedback_fixture, haptic_fixture
 
 
 class OfflineReader:
@@ -79,7 +80,8 @@ def main(output=None, interactive=False):
         # or controller information is read or bundled in these fixtures.
         blocks = synthetic.make_blocks(lsta=synthetic.lsta_bytes(owner=1, flags=2))
         right_curve = bytes([0, 0, 255, 255, 2, 60, 38, 196, 209, 0, 0])
-        blocks[5] = fixture(bytes([2, 12]) + right_curve + bytes([4, 4, 11]) + right_curve)
+        blocks[5] = envelope(feedback_fixture()[4:-2] + bytes([2, 12]) + right_curve + bytes([4, 4, 11]) + right_curve + bytes([255, 0]))
+        blocks[6] = haptic_fixture()
         codec = compat.dynamic_lighting
         base = codec.default_config()
         charge = replace(base.charge, mode=codec.CHARGE_OFF, layout=codec.CHARGE_ALL,
@@ -92,7 +94,8 @@ def main(output=None, interactive=False):
             codec.ReactionSlot(codec.REACTION_BATTERY_OVERLAY, 1 << 25,
                                (0, 0, 0), 100, 1000),
         ) + (codec.ReactionSlot(),) * 7).validate().encode()
-        transport = synthetic.FakeGpa6Transport(blocks=blocks)
+        transport = FeedbackTransport()
+        transport.blocks = blocks
         factory = synthetic.session_factory(transport)
         snap = service.read_device_snapshot(receiver_factory=factory)
         bridge._on_read_finished({'ok': True, 'snapshot': snap})
@@ -106,6 +109,15 @@ def main(output=None, interactive=False):
         assert not bridge.busy
         assert all(row['available'] for key in ('sticks', 'triggers') for row in bridge.gpa6InputData[key])
         assert not bridge.sticksEditable and not bridge.triggersEditable
+        actual_motor_read = gpa6_vibration.read_motors
+        gpa6_vibration.read_motors = lambda snap: actual_motor_read(snap, receiver_factory=factory)
+        bridge.readMotors()
+        deadline = time.monotonic() + 5
+        while bridge.busy and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(.005)
+        assert len(bridge.gpa6MotorRows) == 4 and all(row['available'] for row in bridge.gpa6MotorRows)
+        assert not bridge.gpa6MotorWriteEnabled
         bridge.setExperimental(True)
         if interactive:
             # Even deliberate clicks can only use the synthetic transport or
@@ -116,6 +128,7 @@ def main(output=None, interactive=False):
             service.read_device_snapshot = lambda probe_custom=True, **kwargs: service.collect_snapshot(
                 synthetic.make_session(transport), probe_custom=probe_custom)
             service.apply_target = service.apply_preset = access_service.apply = disabled
+            gpa6_vibration.apply_motors = gpa6_vibration.pulse = disabled
             for name in ('read_input', 'apply_input', 'read_hardware', 'apply_hardware',
                          'read_motors', 'apply_motors', 'rumble', 'test_motors'):
                 setattr(input_service, name, disabled)
@@ -174,11 +187,14 @@ def main(output=None, interactive=False):
             motion = window.findChild(QQuickItem, 'testerMotionPanel')
             assert sticks.width() >= 446 and right(motion) <= window.width() - 12
             assert window.grabWindow().save(str(output / f'wide-{language}-4.png'))
-        assert not transport.writes and not transport.saves, 'synthetic write leaked into UI preview'
+            assert QMetaObject.invokeMethod(window, 'navigate', Q_ARG('QVariant', 7))
+            wait()
+            assert window.grabWindow().save(str(output / f'wide-{language}-7.png'))
+        assert not transport.writes and not transport.saves and not transport.pulses, 'synthetic write leaked into UI preview'
         window.close()
         # Destroy QML before its referenced context objects (no null bindings).
         shiboken6.delete(engine)
-    print('18 screenshots: RU/EN min-size with GPA6 curves + 2 wide testers + explicit idle/demo; bounds, preview and side-by-side passed; zero writes.')
+    print('20 screenshots: RU/EN min-size with GPA6 curves and motors + wide testers/motors + explicit idle/demo; zero writes.')
     return 0
 
 
