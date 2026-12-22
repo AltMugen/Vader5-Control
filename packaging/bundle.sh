@@ -1,29 +1,41 @@
 #!/bin/bash
 # Usage: bundle.sh platform staging-dir destination SDL-library wheels [python-embed.zip]
 # Run in a clean release checkout. Pass staged, Flydigi-patched SDL 3.4.4.
+# NATIVE_FLASHER_BUNDLE must contain the pinned CLI from qt/build-native-flasher.sh.
 set -euo pipefail
 platform=$1
 mkdir -p "$2" "$3"
 stage=$(realpath "$2")
 out=$(realpath "$3")
-dest=$stage/Vader5-Control-2.1.0
+version=${VERSION:-2.2.0}
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
+name=Vader5-Control-$version
+dest=$stage/$name
 mkdir "$dest"
 git archive HEAD qt gui factory Gamepad.json START-RU.md README.md docs 60-vader5-sdl.rules | tar -xf - -C "$dest"
 mkdir "$dest/licenses"
+native=$(realpath "${NATIVE_FLASHER_BUNDLE:?missing pinned native flasher bundle}")
+(cd "$native" && printf '%s\n' \
+  'fe8c46d290aff56715bfc948d553b19431250e2408803fa6f691d8e017bc6e22  flydigi-vader-5-pro-flasher-3f534d9' \
+  '5b8f6419af4f189d17d0a28980ede7858c0519335285b05aab18cc29a4835123  flydigi-vader-5-pro-flasher-3f534d9.exe' | sha256sum -c -)
+mkdir "$dest/qt/native-flasher"
+cp "$native"/{flydigi-vader-5-pro-flasher-3f534d9,flydigi-vader-5-pro-flasher-3f534d9.exe,NOTICE.txt,SHA256SUMS.txt} "$dest/qt/native-flasher/"
+cp -a "$native/licenses" "$dest/qt/native-flasher/"
+git rev-parse HEAD > "$dest/BUILD-COMMIT"
 cp /usr/share/licenses/qt6-qtbase/{LGPL,GPL}-3.0-only.txt "$dest/licenses/"
 
 cp "$SDL_SOURCE_DIR/LICENSE.txt" "$dest/licenses/SDL.txt"
 case $platform in
 windows)
     bash packaging/build-win.sh "$dest" "$6" "$5" "$4"
-    (cd "$stage" && zip -q -r "$out/Vader5-Control-2.1.0-Windows-x64.zip" Vader5-Control-2.1.0)
+    (cd "$stage" && zip -q -r "$out/$name-Windows-x64.zip" "$name")
     ;;
 linux)
     mkdir "$dest/runtime"
     for wh in "$5"/*manylinux*x86_64.whl; do unzip -oq "$wh" -d "$dest/runtime"; done
     cp "$4" "$dest/gui/libSDL3.so.0"
     cp packaging/run.py "$dest/"
-    installer="$out/Vader5-Control-2.1.0-Linux-x86_64.run"
+    installer="$out/$name-Linux-x86_64.run"
     cat packaging/linux.run.in > "$installer"
     tar -C "$dest" -czf - . >> "$installer"
     chmod +x "$installer"
