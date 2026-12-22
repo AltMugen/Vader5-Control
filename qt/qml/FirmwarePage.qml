@@ -99,7 +99,7 @@ Item {
             }
             Label {
                 Layout.fillWidth: true
-                text: tr("Приложение не вводит подтверждение за вас и не пишет прошивку в фоне. В терминале CLI сам проверит устройство и попросит ввести родную фразу подтверждения. На Linux для main sudo запросит пароль в терминале. Если закрыть терминал или не ввести точное подтверждение, запись не начнётся.")
+                text: tr("Приложение не вводит подтверждение за вас и не пишет прошивку в фоне. В терминале CLI сам проверит устройство и попросит ввести родную фразу подтверждения. На Linux для main sudo запросит пароль в терминале. Не закрывайте терминал после подтверждения записи.")
                 color: firmwarePage.cTextDim
                 font.pixelSize: 12
                 wrapMode: Text.WordWrap
@@ -171,7 +171,7 @@ Item {
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
         ColumnLayout {
-            width: Math.max(680, scroll.availableWidth - 48)
+            width: Math.max(0, scroll.availableWidth - 48)
             x: 24
             y: 20
             spacing: 16
@@ -226,10 +226,9 @@ Item {
                         font.pixelSize: 12
                     }
                     Label {
-                        visible: Qt.platform.os === "linux"
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
-                        text: tr("В Linux прошивальщик v0.2.0 может не обнаружить OTA. Перед записью проверьте устройство через inspect.")
+                        text: tr("Используйте актуальный совместимый Go-прошивальщик. Перед записью выполните inspect, verify и dry run.")
                         color: firmwarePage.cWarn
                         font.pixelSize: 12
                     }
@@ -267,7 +266,30 @@ Item {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 color: firmwarePage.cTextDim
-                text: tr("Для обновления сначала проверьте комплект и план SI → RF → Main. Для отката выберите ниже прошивальщик и официальный Main 7.1.5.4. SI и RF сохранятся. Выбор действия откроется в терминале.")
+                text: tr("Переход использует прежний заводской инструмент (SI на Linux — Wine/DLL). Нативная SI ещё не интегрирована. Для отката Main выберите официальный образ 7.1.5.4; SI и RF сохранятся.")
+            }
+            Rectangle {
+                visible: firmware.externalPending
+                Layout.fillWidth: true
+                implicitHeight: terminalLockInfo.implicitHeight + 24
+                radius: 10
+                color: "#352d1b"
+                border.color: firmwarePage.cWarn
+                ColumnLayout {
+                    id: terminalLockInfo
+                    x: 12; y: 12; width: parent.width - 24
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: firmwarePage.cWarn
+                        text: tr("Ожидается завершение внешней команды. Не отключайте устройство. Если терминал пропал, не продолжайте запись: после подтверждённого перезапуска ПК можно снять блокировку и заново выполнить inspect.")
+                    }
+                    Button {
+                        visible: firmware.recoveryAvailable
+                        text: tr("Снять блокировку после перезапуска")
+                        onClicked: firmware.recoverAfterRestart()
+                    }
+                }
             }
             // Local binary selection
             // ------------------------------------------------------------
@@ -646,8 +668,8 @@ Item {
                         }
                         Button {
                             text: tr("Отменить")
-                            visible: firmware.busy
-                            enabled: firmware.busy
+                            visible: firmware.busy && !firmware.externalPending && firmware.operation !== ""
+                            enabled: visible
                             onClicked: firmware.cancelOperation()
                             background: Rectangle {
                                 radius: 8
@@ -677,7 +699,7 @@ Item {
                     Label {
                         Layout.fillWidth: true
                         visible: firmware.error.length > 0
-                        text: firmware.error
+                        text: tr(firmware.error)
                         color: firmwarePage.cBad
                         font.pixelSize: 12
                         wrapMode: Text.WordWrap

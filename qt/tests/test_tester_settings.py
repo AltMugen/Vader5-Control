@@ -323,7 +323,7 @@ class NewQmlContractTests(unittest.TestCase):
             '"page": 2', '"page": 3', '"page": 4', '"page": 5', '"page": 6', '"page": 7',
             'onCurrentIndexChanged: bridge.setPage(currentIndex)',
             'bridge.setExperimental(checked)',
-            'onClosing: bridge.shutdown()',
+            'bridge.requestClose(firmwareController.externalPending)',
         ):
             self.assertIn(needle, text)
         stack = text[text.index('StackLayout {'):]

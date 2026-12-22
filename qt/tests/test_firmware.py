@@ -303,8 +303,11 @@ class ValidationTests(FirmwareTestBase):
 
 class ControllerTests(FirmwareTestBase):
     def new_controller(self):
-        controller = firmware.FirmwareController()
+        state = tempfile.TemporaryDirectory()
+        self.addCleanup(state.cleanup)
+        controller = firmware.FirmwareController(terminal_state_dir=Path(state.name) / 'active')
         self.addCleanup(controller.cancelOperation)
+        self.addCleanup(controller._external_timer.stop)
         return controller
 
     def test_initial_state_and_links_only_mode_never_launch_processes(self):
@@ -509,10 +512,11 @@ class ControllerTests(FirmwareTestBase):
             spawn.assert_called_once()
             argv, new_console = spawn.call_args.args
             self.assertFalse(new_console)
-            self.assertEqual(argv, (
-                "/usr/bin/konsole", "-e", str(binary.resolve()),
-                "flash", "rf", str(image.resolve()),
-            ))
+            self.assertEqual(argv[:2], ("/usr/bin/konsole", "-e"))
+            self.assertEqual(argv[2], sys.executable)
+            self.assertTrue(argv[4].endswith('terminal_worker.py'))
+            self.assertEqual(argv[7:], (str(binary.resolve()), "flash", "rf", str(image.resolve())))
+            self.assertTrue(controller.externalPending)
             self.assertNotIn("/usr/bin/sudo", argv)
         self.assertEqual(controller.lastAction, "flash")
         self.assertEqual(controller.lastExitCode, -1)
@@ -561,11 +565,11 @@ class ControllerTests(FirmwareTestBase):
             spawn.assert_called_once()
             argv, new_console = spawn.call_args.args
             self.assertFalse(new_console)
-            self.assertEqual(argv, (
-                "/usr/bin/xterm", "-e",
-                "/usr/bin/sudo", "--", str(binary.resolve()),
-                "flash", "main", str(image.resolve()),
-            ))
+            self.assertEqual(argv[:2], ("/usr/bin/xterm", "-e"))
+            self.assertEqual(argv[2], sys.executable)
+            self.assertTrue(argv[4].endswith('terminal_worker.py'))
+            self.assertEqual(argv[7:], ("/usr/bin/sudo", "--", str(binary.resolve()),
+                                       "flash", "main", str(image.resolve())))
         self.assertIn("sudo", controller.journal[0]["text"])
         for call in _read_log(log):
             if call["argv"] and call["argv"][0] == "flash":
@@ -594,9 +598,9 @@ class ControllerTests(FirmwareTestBase):
                 spawn.assert_called_once()
                 argv, new_console = spawn.call_args.args
                 self.assertTrue(new_console)
-                self.assertEqual(argv, (
-                    str(binary.resolve()), "flash", "rf", str(image.resolve()),
-                ))
+                self.assertEqual(argv[0], sys.executable)
+                self.assertTrue(argv[2].endswith('terminal_worker.py'))
+                self.assertEqual(argv[5:], (str(binary.resolve()), "flash", "rf", str(image.resolve())))
 
     def test_start_flash_blocked_without_preflight_and_when_files_change(self):
         directory, binary, image, log = self.make_temp_files()

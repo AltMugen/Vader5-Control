@@ -30,7 +30,7 @@ ApplicationWindow {
     palette.placeholderText: textDim
     palette.disabled.text: "#96a1b8"
     palette.disabled.buttonText: "#96a1b8"
-    onClosing: bridge.shutdown()
+    onClosing: function(close) { close.accepted = bridge.requestClose(firmwareController.externalPending) }
 
     ColorMenu { id: colorMenu; theme: root }
     function chooseColor(field) { colorMenu.showFor(field) }
@@ -52,7 +52,7 @@ ApplicationWindow {
     function pageTitle(index) {
         return [
             tr("Обзор устройства"), tr("Подсветка"), tr("Прошивки"), tr("О программе"),
-            tr("Тестер ввода"), tr("Стики и аппаратные настройки"),
+            tr("Тестер ввода"), root.width < 1100 ? tr("Стики и настройки") : tr("Стики и аппаратные настройки"),
             tr("Триггеры"), tr("Вибрация")
         ][index] || ""
     }
@@ -198,7 +198,7 @@ ApplicationWindow {
 
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 64
+                Layout.preferredHeight: 72
                 color: "#111621"
                 border.color: "#1e2330"
                 border.width: 1
@@ -209,57 +209,92 @@ ApplicationWindow {
                     anchors.rightMargin: 26
                     spacing: 12
 
-                    Label {
-                        text: root.pageTitle(stack.currentIndex)
-                        color: root.textMain
-                        font.pixelSize: 21
-                        font.bold: true
-                    }
-
-                    Rectangle {
-                        visible: root.pageBeta(stack.currentIndex)
-                        radius: 6
-                        color: "#173456"
-                        border.color: root.accent
-                        implicitWidth: betaHeaderLabel.implicitWidth + 14
-                        implicitHeight: 22
+                    Row {
+                        id: titleGroup
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.preferredWidth: 0
+                        Layout.preferredHeight: 30
+                        clip: true
+                        spacing: 10
                         Label {
-                            id: betaHeaderLabel
-                            anchors.centerIn: parent
-                            text: tr("Бета")
-                            color: "#9fd2ff"
-                            font.pixelSize: 10
+                            width: Math.min(implicitWidth, Math.max(0, titleGroup.width - (betaTag.visible ? betaTag.width + 10 : 0)))
+                            anchors.verticalCenter: titleGroup.verticalCenter
+                            elide: Text.ElideRight
+                            text: root.pageTitle(stack.currentIndex)
+                            color: root.textMain
+                            font.pixelSize: 21
                             font.bold: true
                         }
+                        Rectangle {
+                            id: betaTag
+                            visible: root.pageBeta(stack.currentIndex)
+                            radius: 6
+                            color: "#173456"
+                            border.color: root.accent
+                            width: betaHeaderLabel.implicitWidth + 14
+                            height: 22
+                            anchors.verticalCenter: titleGroup.verticalCenter
+                            Label {
+                                id: betaHeaderLabel
+                                anchors.centerIn: parent
+                                text: tr("Бета")
+                                color: "#9fd2ff"
+                                font.pixelSize: 10
+                                font.bold: true
+                            }
+                        }
                     }
-
-                    Item { Layout.fillWidth: true }
 
                     BusyIndicator {
                         running: bridge.busy
                         visible: bridge.busy
-                        Layout.preferredWidth: 28
-                        Layout.preferredHeight: 28
+                        Layout.preferredWidth: 24
+                        Layout.preferredHeight: 24
                     }
-
-                    Rectangle {
-                        radius: 10
-                        implicitWidth: badge.implicitWidth + 20
-                        implicitHeight: 28
-                        color: bridge.busy ? root.accentSoft
-                               : bridge.hasSnapshot ? "#163228" : "#1c2130"
-                        border.color: bridge.busy ? root.accent
-                                      : bridge.hasSnapshot ? root.okColor : root.border
-                        Label {
-                            id: badge
-                            anchors.centerIn: parent
-                            text: bridge.busy ? tr("Выполняется…")
-                                  : bridge.hasSnapshot ? tr("Данные получены") : tr("Нет данных")
-                            color: bridge.busy ? "#d6e8ff"
-                                   : bridge.hasSnapshot ? root.okColor : root.textDim
-                            font.pixelSize: 11
-                            font.bold: true
+                    ColumnLayout {
+                        Layout.maximumWidth: 265
+                        spacing: 4
+                        Rectangle {
+                            Layout.alignment: Qt.AlignRight
+                            color: bridge.busy ? root.accentSoft : bridge.snapshotFresh ? "#163228"
+                                   : bridge.hasSnapshot ? "#352d1b" : "#1c2130"
+                            border.color: bridge.busy ? root.accent : bridge.snapshotFresh ? root.okColor
+                                          : bridge.hasSnapshot ? root.warnColor : root.border
+                            radius: 8
+                            implicitWidth: badge.implicitWidth + 18
+                            implicitHeight: 25
+                            Label {
+                                id: badge
+                                anchors.centerIn: parent
+                                text: firmwareController.externalPending ? tr("Внешняя операция")
+                                      : bridge.busy ? tr("Выполняется…")
+                                      : bridge.snapshotFresh ? tr("Актуальный снимок")
+                                      : bridge.hasSnapshot ? tr("Снимок устарел") : tr("Нет данных")
+                                color: bridge.busy ? "#d6e8ff" : bridge.snapshotFresh ? root.okColor
+                                       : bridge.hasSnapshot ? root.warnColor : root.textDim
+                                font.pixelSize: 11
+                                font.bold: true
+                            }
                         }
+                        Label {
+                            Layout.alignment: Qt.AlignRight
+                            Layout.maximumWidth: 265
+                            visible: bridge.hasSnapshot
+                            text: bridge.snapshot.connection + " · " + tr("Профиль ") + bridge.snapshot.profile
+                                  + " · " + bridge.snapshot.readTime
+                            elide: Text.ElideRight
+                            color: bridge.snapshotFresh ? root.textMain : root.textDim
+                            font.pixelSize: 11
+                        }
+                    }
+                    Button {
+                        visible: stack.currentIndex !== 0 && stack.currentIndex !== 1
+                        text: tr("Обновить")
+                        enabled: !bridge.busy
+                        onClicked: bridge.readDevice()
+                        Accessible.name: tr("Считать с устройства")
+                        background: Rectangle { radius: 8; color: parent.hovered ? root.accentSoft : root.surfaceRaised; border.color: root.border }
                     }
                 }
             }
@@ -305,11 +340,11 @@ ApplicationWindow {
                         height: 7
                         radius: 4
                         color: bridge.error.length > 0 ? root.badColor
-                               : bridge.busy ? root.accent : bridge.hasSnapshot ? root.okColor : root.textDim
+                               : bridge.busy ? root.accent : bridge.snapshotFresh ? root.okColor : bridge.hasSnapshot ? root.warnColor : root.textDim
                     }
                     Label {
                         Layout.fillWidth: true
-                        text: bridge.status
+                        text: firmwareController.operation !== "" ? tr(firmwareController.status) : bridge.status
                         color: bridge.error.length > 0 ? root.badColor : root.textDim
                         font.pixelSize: 11
                         elide: Text.ElideRight

@@ -12,6 +12,42 @@ except ImportError:  # pragma: no cover - offline tests may only have PyQt6
 
 
 _RAW = r'''
+Актуальный снимок|||Current snapshot
+Стики и настройки|||Sticks and settings
+Снимок устарел|||Snapshot is stale
+Внешняя операция|||External operation
+Внешняя операция завершена. Считайте устройство для обновления снимка.|||External operation ended. Read the controller to refresh the snapshot.
+Последний снимок|||Last snapshot
+Обновить|||Refresh
+Обновлено в|||Updated at
+Не поддерживается|||Unsupported
+Есть черновик другого профиля:|||Unapplied draft from profile:
+Копировать в активный профиль…|||Copy to active profile…
+Копирование черновика|||Copy draft
+Копировать изменения из другого профиля в текущий черновик? Его изменённые слои будут заменены. Запись произойдёт только по кнопке применения.|||Copy changes from another profile to this draft? Its changed layers will be replaced. Nothing is written until Apply is pressed.
+Черновик скопирован в активный профиль. Запись не выполнялась.|||Draft copied to the active profile. Nothing was written.
+Снимок устарел. Считайте устройство перед записью.|||Snapshot is stale. Read the controller before writing.
+Снимок активного профиля обновлён; черновики привязаны к этому профилю.|||Active profile snapshot refreshed; drafts are bound to this profile.
+Снимок активного профиля обновлён; изменения этого профиля сохранены в черновике.|||Active profile snapshot refreshed; its unapplied changes were retained.
+Запись и сохранение подтверждены LSTA.|||Write and persistence confirmed by LSTA.
+Запись подтверждена обратным чтением; постоянное сохранение не подтверждено.|||Write verified by readback; persistence is not confirmed.
+Запись не подтверждена. Считайте устройство заново.|||Write was not confirmed. Read the controller again.
+Сначала считайте актуальное состояние устройства.|||First read the current controller state.
+GPA6: этот редактор пока использует формат 7.1. Запись отключена.|||GPA6: this editor still uses the 7.1 format. Writing is disabled.
+Формат этой прошивки пока не поддерживается редактором.|||This firmware format is not supported by the editor yet.
+Дождитесь завершения операции перед закрытием окна.|||Wait for the operation to finish before closing the window.
+Откат профиля 1 доступен только на этом устройстве при активном профиле 1 и свежем снимке.|||Profile 1 can only be restored on the same controller with profile 1 active and a fresh snapshot.
+Нет черновика другого профиля этого устройства.|||No draft from another profile of this controller.
+Используйте актуальный совместимый Go-прошивальщик. Перед записью выполните inspect, verify и dry run.|||Use a current compatible Go flasher. Run inspect, verify and dry run before writing.
+Переход использует прежний заводской инструмент (SI на Linux — Wine/DLL). Нативная SI ещё не интегрирована. Для отката Main выберите официальный образ 7.1.5.4; SI и RF сохранятся.|||The transition uses the previous factory tool (SI on Linux uses Wine/DLL). Native SI has not yet been integrated. To roll back Main, choose the official 7.1.5.4 image; SI and RF are unchanged.
+Ожидается завершение внешней команды. Не отключайте устройство. Если терминал пропал, не продолжайте запись: после подтверждённого перезапуска ПК можно снять блокировку и заново выполнить inspect.|||Waiting for the external command to finish. Do not disconnect the device. If the terminal disappears, do not continue writing: after a verified PC restart, clear the lock and perform inspect again.
+Снять блокировку после перезапуска|||Clear lock after restart
+Внешняя операция ещё не подтверждена. Настройки заблокированы.|||External completion is not confirmed yet. Settings are locked.
+Продолжите в терминале. Настройки заблокированы до его завершения.|||Continue in the terminal. Settings are locked until completion.
+Перезапуск подтверждён. Состояние прошивки неизвестно; сначала выполните inspect.|||Restart confirmed. Firmware state is unknown; run inspect first.
+Не удалось снять блокировку внешней операции.|||Could not clear the external operation lock.
+Предыдущая внешняя операция не завершена.|||The previous external action has not completed.
+Приложение не вводит подтверждение за вас и не пишет прошивку в фоне. В терминале CLI сам проверит устройство и попросит ввести родную фразу подтверждения. На Linux для main sudo запросит пароль в терминале. Не закрывайте терминал после подтверждения записи.|||The app does not enter confirmation for you or flash in the background. The CLI checks the controller and requests its native confirmation phrase. On Linux sudo requests a password for Main. Do not close the terminal after confirming the write.
 Сохранить пресет|||Save preset
 Название пресета|||Preset name
 Пресет с таким именем уже есть. Заменить его?|||A preset with this name already exists. Replace it?
@@ -648,7 +684,12 @@ _REPLACEMENTS = [
      'LSTA (kind 11) is absent or not read; the owner is not guessed on older firmware.'),
 ]
 _REPLACEMENTS = [
-    (pattern, repl) for pattern, repl in _REPLACEMENTS
+    ('Запись не подтверждена. Считайте устройство заново.', 'Write was not confirmed. Read the controller again.'),
+    ('LSTA не прочитана после A7; сохранение не подтверждено.', 'LSTA was not read after A7; persistence was not confirmed.'),
+    ('LSTA после A7: владелец, dirty или ошибка сохранения не подтверждены.', 'LSTA after A7: owner, dirty status or save status did not verify.'),
+    ('Терминал завершён (код ', 'Terminal completed (exit code '),
+    ('Считайте устройство и проверьте состояние.', 'Read the controller and verify its state.'),
+    *[(pattern, repl) for pattern, repl in _REPLACEMENTS],
 ]
 
 

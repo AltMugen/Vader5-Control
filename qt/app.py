@@ -14,7 +14,7 @@ import sys
 def main():
     os.environ.setdefault('QT_QUICK_CONTROLS_STYLE', 'Basic')
     try:
-        from PySide6.QtCore import QUrl
+        from PySide6.QtCore import QUrl, QLockFile
         from PySide6.QtGui import QGuiApplication, QIcon
         from PySide6.QtQml import QQmlApplicationEngine
     except ImportError:
@@ -36,12 +36,26 @@ def main():
     if icon_path.is_file():
         app.setWindowIcon(QIcon(str(icon_path)))
 
+    # A second instance must not compete for settings or the flasher.
+    lock_dir = Bridge._default_prefs_path().parent
+    try:
+        lock_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        print(f'Vader5 Control: {error}', file=sys.stderr)
+        return 2
+    app_lock = QLockFile(str(lock_dir / 'application.lock'))
+    app_lock.setStaleLockTime(0)
+    if not app_lock.tryLock(0):
+        print('Vader5 Control is already running.', file=sys.stderr)
+        return 2
+
     engine = QQmlApplicationEngine()
     i18n = I18n(app)
     engine.rootContext().setContextProperty('i18n', i18n)
     firmware = FirmwareController(app)
     engine.rootContext().setContextProperty('firmwareController', firmware)
     bridge = Bridge()
+    firmware.bind_bridge(bridge)
     config = (os.environ.get('APPDATA') if sys.platform == 'win32'
               else os.environ.get('XDG_CONFIG_HOME'))
     fallback = 'AppData/Roaming' if sys.platform == 'win32' else '.config'

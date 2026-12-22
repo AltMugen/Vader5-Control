@@ -3,7 +3,6 @@
 No device access happens in the constructor or on page navigation.  Explicit
 read/apply buttons run daemon workers and report through queued Qt signals.
 """
-from dataclasses import replace
 import json
 import os
 from pathlib import Path
@@ -12,7 +11,6 @@ import subprocess
 import sys
 import threading
 import time
-import zlib
 
 from PySide6.QtCore import QObject, Property, QTimer, QUrl, Signal, Slot
 
@@ -107,6 +105,8 @@ class Bridge(QObject):
         self._motor_status = 'Считайте активный профиль, чтобы менять игровые эффекты.'
         self._rumble_levels = [30, 30, 0, 0]
         self._busy = False
+        self._firmware_busy = False
+        self._firmware_controller = None
         self._reading = False
         self._probe_custom = True
         self._status = 'Устройство ещё не читалось. Нажмите «Считать с устройства».'
@@ -130,7 +130,92 @@ class Bridge(QObject):
     # -- properties -------------------------------------------------------
     @Property(bool, notify=statusChanged)
     def busy(self):
+        return self._busy or self._firmware_busy
+
+    @Property(bool, notify=statusChanged)
+    def deviceOperationBusy(self):
         return self._busy
+
+    @Property(bool, notify=snapshotChanged)
+    def snapshotFresh(self):
+        return self.state.snapshot_fresh
+
+    @Property(str, notify=snapshotChanged)
+    def copySourceProfile(self):
+        return self.state.previous_draft_label()
+
+    @Property(bool, notify=snapshotChanged)
+    def betaReadAvailable(self):
+        snapshot = self.state.snapshot
+        value = (snapshot.info or {}).get('firmware_value', 0) if snapshot else 0
+        return bool(self.state.snapshot_fresh and snapshot and snapshot.dialect == 'legacy'
+                    and 0x7141 <= value < 0x7200)
+
+    @Property(str, notify=snapshotChanged)
+    def betaReason(self):
+        if not self.state.snapshot_fresh:
+            return self._loc('Сначала считайте актуальное состояние устройства.')
+        if not self.betaReadAvailable:
+            if self.state.snapshot and self.state.snapshot.dialect == 'gpa6':
+                return self._loc('GPA6: этот редактор пока использует формат 7.1. Запись отключена.')
+            return self._loc('Формат этой прошивки пока не поддерживается редактором.')
+        return ''
+
+    def _clear_legacy_settings(self):
+        self._input_profiles.clear()
+        self._sticks_draft = None
+        self._trigger_draft = None
+        self._hardware_state = None
+        self._hardware_flags = {}
+        self._hardware_sleep = 0
+        self._hardware_sleep_edit = False
+        self._motor_config = None
+        self._motor_gains = [0, 0, 0, 0]
+        self._motor_enabled = [False, False]
+        self._motor_triggers = [{'source': -1, 'fields': [0, 255, 1, 1],
+                                 'min': 0, 'max': 255, 'filter': 1, 'press': 1} for _ in range(2)]
+        self._sticks_status = self._triggers_status = 'Считайте настройки геймпада для редактирования.'
+        self._hardware_status = 'Считайте аппаратные настройки.'
+        self._motor_status = 'Считайте активный профиль, чтобы менять игровые эффекты.'
+        self.inputChanged.emit()
+        self.hardwareChanged.emit()
+        self.motorChanged.emit()
+
+    def invalidate_snapshot(self):
+        self.state.invalidate_snapshot()
+        self._clear_legacy_settings()
+        self.snapshotChanged.emit()
+        self.statusChanged.emit()
+
+    def firmware_busy_changed(self, active):
+        active = bool(active)
+        if active == self._firmware_busy:
+            return
+        self._firmware_busy = active
+        if active:
+            self._stop_tester()
+            self.invalidate_snapshot()
+        else:
+            self._status = 'Внешняя операция завершена. Считайте устройство для обновления снимка.'
+        self.statusChanged.emit()
+
+    @Slot(bool, result=bool)
+    def requestClose(self, detached=False):
+        if self._busy or (self._firmware_busy and not detached):
+            self._set_status('Дождитесь завершения операции перед закрытием окна.')
+            return False
+        self.shutdown()
+        return True
+
+    @Slot()
+    def copyPreviousProfileDraft(self):
+        if self.busy:
+            return
+        self._guard(self.state.copy_previous_profile_draft,
+                    'Черновик скопирован в активный профиль. Запись не выполнялась.')
+        if not self._error:
+            self._after_draft_change(tiles=True)
+
 
     @Property(bool, notify=statusChanged)
     def reading(self):
@@ -317,23 +402,23 @@ class Bridge(QObject):
 
     @Property(bool, notify=statusChanged)
     def canApplySelected(self):
-        return not self._busy and self.state.can_apply_selected()
+        return not self.busy and self.state.can_apply_selected()
 
     @Property(bool, notify=statusChanged)
     def canApplyStandard(self):
-        return not self._busy and self.state.can_apply_for('standard')
+        return not self.busy and self.state.can_apply_for('standard')
 
     @Property(bool, notify=statusChanged)
     def canApplyLtc(self):
-        return not self._busy and self.state.can_apply_for('ltc')
+        return not self.busy and self.state.can_apply_for('ltc')
 
     @Property(bool, notify=statusChanged)
     def canApplyLtrx(self):
-        return not self._busy and self.state.can_apply_for('ltrx')
+        return not self.busy and self.state.can_apply_for('ltrx')
 
     @Property(bool, notify=statusChanged)
     def canApplyAnimation(self):
-        return not self._busy and self.state.can_apply_for('animation')
+        return not self.busy and self.state.can_apply_for('animation')
 
     @Property(bool, notify=statusChanged)
     def canApply(self):
@@ -478,7 +563,7 @@ class Bridge(QObject):
 
     @Slot()
     def startTester(self):
-        if self._busy:
+        if self.busy:
             return
         self._stop_tester()
         self._tester_error = ''
@@ -530,7 +615,7 @@ class Bridge(QObject):
 
     @Slot()
     def reconnectTester(self):
-        if self._busy:
+        if self.busy:
             return
         self.stopTester()
         self.startTester()
@@ -541,7 +626,7 @@ class Bridge(QObject):
 
     @Slot()
     def refreshLinuxMode(self):
-        if not sys.platform.startswith("linux") or self._busy:
+        if not sys.platform.startswith("linux") or self.busy:
             return
         try:
             self._linux_mode = input_service.backend.mode() or 'off'
@@ -551,7 +636,7 @@ class Bridge(QObject):
 
     @Slot(str)
     def launchLinuxMode(self, mode):
-        if not sys.platform.startswith("linux") or self._busy or mode not in ('native', 'padctl'):
+        if not sys.platform.startswith("linux") or self.busy or mode not in ('native', 'padctl'):
             return
         from .firmware import find_linux_terminal
         try:
@@ -573,7 +658,9 @@ class Bridge(QObject):
             if not terminal:
                 raise RuntimeError('Не найден терминал. Введите vader5 ' + mode)
             self._stop_tester()
-            subprocess.Popen([*terminal, str(cli), mode], start_new_session=True)
+            if self._firmware_controller is None:
+                raise RuntimeError('Не подключён координатор операций.')
+            self._firmware_controller._launch_external(tuple([*terminal, str(cli), mode]), False, len(terminal))
             self._linux_mode = ''
             self._set_status('После переключения переподключите геймпад и проверьте режим.')
         except (OSError, RuntimeError, subprocess.SubprocessError) as error:
@@ -845,7 +932,7 @@ class Bridge(QObject):
         self._refresh_preview()
 
     def _edit(self, action):
-        if self._busy:
+        if self.busy:
             return False
         self._guard(action)
         if self._error:
@@ -886,7 +973,7 @@ class Bridge(QObject):
     # -- overview / read actions -----------------------------------------
     @Slot(bool)
     def setProbeCustom(self, enabled):
-        if self._busy:
+        if self.busy:
             return
         self._probe_custom = bool(enabled)
         self.statusChanged.emit()
@@ -894,8 +981,9 @@ class Bridge(QObject):
     @Slot()
     def readDevice(self):
         self._stop_tester()
-        if self._busy:
+        if self.busy:
             return
+        self.invalidate_snapshot()
         self._busy = True
         self._reading = True
         self._error = ''
@@ -921,20 +1009,22 @@ class Bridge(QObject):
         self._busy = False
         self._reading = False
         if not payload.get('ok'):
+            self.invalidate_snapshot()
             self._set_status(f'Не удалось считать устройство: {payload.get("error", "")}',
                              payload.get('error', ''))
             return
         self._battery_preview = None
+        old_key = self.state.draft_key
         fresh = self.state.apply_snapshot(payload['snapshot'])
+        if old_key != self.state.draft_key:
+            self._clear_legacy_settings()
         if fresh:
             self._advanced_step = {'standard': 0, 'ltc': 1, 'animation': 5}[self.state.selected_kind]
             self.advancedChanged.emit()
         if fresh:
-            self._status = ('Снимок устройства обновлён; черновики созданы из снимка, '
-                            'исходный пресет 1 сохранён для отката.')
+            self._status = ('Снимок активного профиля обновлён; черновики привязаны к этому профилю.')
         else:
-            self._status = ('Снимок устройства обновлён. Черновик и пресет 1 сохранены: '
-                            'перечитывание не затирает черновики.')
+            self._status = ('Снимок активного профиля обновлён; изменения этого профиля сохранены в черновике.')
         self._error = ''
         self.statusChanged.emit()
         self.snapshotChanged.emit()
@@ -944,7 +1034,7 @@ class Bridge(QObject):
 
     @Slot()
     def takeSnapshotIntoDraft(self):
-        if self._busy:
+        if self.busy:
             return
         self._guard(self.state.take_snapshot_into_draft,
                     'Стандартный черновик заменён данными снимка устройства.')
@@ -954,7 +1044,7 @@ class Bridge(QObject):
 
     @Slot(str)
     def takeSnapshotIntoAdvanced(self, kind):
-        if self._busy:
+        if self.busy:
             return
         actions = {
             'ltc': (self.state.take_snapshot_into_ltc, 'Черновик LTCF заменён данными снимка.'),
@@ -971,7 +1061,7 @@ class Bridge(QObject):
 
     @Slot()
     def restoreOriginalPreset1(self):
-        if self._busy:
+        if self.busy:
             return
         self._guard(self.state.restore_original_preset1,
                     'В черновик возвращён исходный снимок профиля 1 (пресет 1).')
@@ -982,7 +1072,7 @@ class Bridge(QObject):
     # -- Presets page -----------------------------------------------------
     @Slot(str)
     def selectMode(self, mode_id):
-        if self._busy:
+        if self.busy:
             return
         self._guard(lambda: self.state.select_mode(mode_id))
         if self._error:
@@ -1007,7 +1097,7 @@ class Bridge(QObject):
 
     @Slot()
     def prepareAdvancedForSelection(self):
-        if self._busy:
+        if self.busy:
             return
         result = self._guard(self.state.prepare_advanced_for_selection)
         if self._error or result is None:
@@ -1036,7 +1126,7 @@ class Bridge(QObject):
 
     @Slot(str, bool, result=bool)
     def saveLightingPreset(self, name, overwrite):
-        if self._busy:
+        if self.busy:
             return False
         kind = self.state.preview_kind if self._advanced_visible else self.state.selected_kind
         self._guard(lambda: self.state.save_named(self._library_dir, name, kind, overwrite))
@@ -1049,7 +1139,7 @@ class Bridge(QObject):
     # -- local preset files ----------------------------------------------
     @Slot(str)
     def loadPresetFile(self, path):
-        if self._busy:
+        if self.busy:
             return
         try:
             catalog = self.state.load_preset_file(path)
@@ -1071,7 +1161,7 @@ class Bridge(QObject):
 
     @Slot()
     def loadSelectedPreset(self):
-        if self._busy:
+        if self.busy:
             return
         self._guard(lambda: self.state.load_preset(),
                     'Пресет загружен в черновик. Снимок устройства не изменён.')
@@ -1081,7 +1171,7 @@ class Bridge(QObject):
 
     @Slot(str)
     def selectPreset(self, name):
-        if self._busy:
+        if self.busy:
             return
         if self.state.preset_file is None:
             return
@@ -1091,7 +1181,7 @@ class Bridge(QObject):
 
     @Slot(str, str)
     def savePresetFile(self, path, name):
-        if self._busy:
+        if self.busy:
             return
         try:
             self.state.save_current_preset(path, name)
@@ -1105,7 +1195,7 @@ class Bridge(QObject):
 
     @Slot(str)
     def saveAdvancedFile(self, path):
-        if self._busy:
+        if self.busy:
             return
         try:
             saved = self.state.save_advanced_file(path)
@@ -1119,7 +1209,7 @@ class Bridge(QObject):
 
     @Slot(str)
     def loadAdvancedFile(self, path):
-        if self._busy:
+        if self.busy:
             return
         try:
             self.state.load_advanced_file(path)
@@ -1295,7 +1385,7 @@ class Bridge(QObject):
     # -- LANT advanced editing -------------------------------------------
     @Slot(int, int)
     def selectAnimationCell(self, frame, led):
-        if self._busy:
+        if self.busy:
             return
         self.state.select_animation_cell(frame, led)
         self._after_draft_change()
@@ -1352,7 +1442,10 @@ class Bridge(QObject):
     @Slot(str)
     def applyKind(self, kind):
         self._stop_tester()
-        if self._busy:
+        if self.busy:
+            return
+        if not self.state.snapshot_fresh:
+            self._set_status('Снимок устарел. Считайте устройство перед записью.')
             return
         paired = kind == 'selected' and self.state.paired_preset()
         if kind == 'selected':
@@ -1385,7 +1478,8 @@ class Bridge(QObject):
 
         def work():
             try:
-                result = service.apply_preset(snapshot, target) if paired else service.apply_target(snapshot, target)
+                result = (service.apply_preset(snapshot, target, self._backup_dir, with_snapshot=True)
+                          if paired else service.apply_target(snapshot, target, self._backup_dir, with_snapshot=True))
                 payload = {'ok': True, 'result': result}
             except Exception as error:
                 message = model.describe_error(error)
@@ -1405,52 +1499,13 @@ class Bridge(QObject):
         self._busy = False
         kind = self._apply_kind
         if not payload.get('ok'):
-            self._set_status(f'Не удалось применить: {payload.get("error", "")}',
-                             payload.get('error', ''))
+            self.invalidate_snapshot()
+            message = payload.get('error', '')
+            self._set_status('Запись не подтверждена. Считайте устройство заново. ' + message, message)
             return
-        results = payload['result']
-        paired = isinstance(results, tuple)
-        for result in results if paired else (results,):
-            snapshot = self.state.snapshot
-            if snapshot is not None:
-                updated = snapshot
-                if isinstance(result, lighting.DynamicLightingRecord):
-                    caps = snapshot.capabilities
-                    if caps is not None:
-                        caps = replace(
-                            caps, lighting=lighting.DynamicLightingCapability(True, '', result))
-                    probes = dict(snapshot.probes)
-                    probes[8] = model.DigestProbe(
-                        8, status=0, slot=result.profile, total=len(result.raw),
-                        crc=zlib.crc32(result.raw) & 0xffffffff)
-                    updated = replace(snapshot, capabilities=caps, probes=probes)
-                elif isinstance(result, lighting.DynamicReactionsRecord):
-                    caps = snapshot.capabilities
-                    if caps is not None:
-                        caps = replace(
-                            caps, reactions=lighting.DynamicReactionsCapability(True, '', result))
-                    probes = dict(snapshot.probes)
-                    probes[9] = model.DigestProbe(
-                        9, status=0, slot=result.profile, total=len(result.raw),
-                        crc=zlib.crc32(result.raw) & 0xffffffff)
-                    updated = replace(snapshot, capabilities=caps, probes=probes)
-                elif isinstance(result, lighting.CustomAnimationRecord):
-                    caps = snapshot.capabilities
-                    if caps is not None:
-                        caps = replace(
-                            caps, animation=lighting.CustomAnimationCapability(True, '', result))
-                    probes = dict(snapshot.probes)
-                    probes[10] = model.DigestProbe(
-                        10, status=0, slot=result.profile, total=len(result.raw),
-                        crc=zlib.crc32(result.raw) & 0xffffffff)
-                    updated = replace(snapshot, capabilities=caps, probes=probes)
-                elif isinstance(result, (lighting.Gpa6Config, lighting.Config)):
-                    probes = dict(snapshot.probes)
-                    probes[4] = model.DigestProbe(
-                        4, status=0, slot=result.profile, total=len(result.raw),
-                        crc=zlib.crc32(result.raw) & 0xffffffff)
-                    updated = replace(snapshot, config=result, probes=probes)
-                self.state.snapshot = updated
+        result = payload['result']
+        records = result.records
+        paired = isinstance(records, tuple)
         before = self._draft_before_apply or {}
         if kind == 'standard' and self.state.draft == before.get('standard'):
             self.state.draft_dirty = False
@@ -1460,7 +1515,9 @@ class Bridge(QObject):
             self.state.ltrx_dirty = False
         if kind == 'animation' and self.state.animation_draft == before.get('animation'):
             self.state.animation_dirty = False
-        self._status = 'Профиль подсветки записан и проверен.' if paired else model.apply_message(kind, result)
+        self.state.apply_snapshot(result.snapshot)
+        self._status = ('Запись и сохранение подтверждены LSTA.' if result.persistence_verified else
+                        'Запись подтверждена обратным чтением; постоянное сохранение не подтверждено.')
         self._error = ''
         self.statusChanged.emit()
         self.snapshotChanged.emit()
@@ -1473,7 +1530,7 @@ class Bridge(QObject):
         return self._backup_dir if self._backup_dir is not None else service.backup_directory()
 
     def _run_job(self, kind, work, done, message=''):
-        if self._busy:
+        if self.busy:
             return False
         self._stop_tester()
         self._busy = True
@@ -1500,6 +1557,7 @@ class Bridge(QObject):
         pending = self._pending_job
         self._pending_job = None
         if not payload.get('ok'):
+            self.invalidate_snapshot()
             text = payload.get('error', '')
             self._set_status(text, text)
             return
@@ -1574,6 +1632,9 @@ class Bridge(QObject):
 
     @Slot(str)
     def readInput(self, kind):
+        if self.state.snapshot is not None and not self.betaReadAvailable:
+            self._set_status(self.betaReason, self.betaReason)
+            return
         normalized = self._normalize_input_kind(kind)
         if normalized is None:
             self._set_status('Ошибка: неизвестный раздел настроек.', 'input_format')
@@ -1608,7 +1669,7 @@ class Bridge(QObject):
     @Slot(str)
     def applyInput(self, kind):
         self._stop_tester()
-        if self._busy:
+        if self.busy:
             return
         normalized = self._normalize_input_kind(kind)
         if normalized is None:
@@ -1670,7 +1731,7 @@ class Bridge(QObject):
     @Slot(str)
     def restoreInput(self, kind):
         self._stop_tester()
-        if self._busy:
+        if self.busy:
             return
         normalized = self._normalize_input_kind(kind)
         if normalized is None:
@@ -1821,6 +1882,9 @@ class Bridge(QObject):
 
     @Slot()
     def readHardware(self):
+        if self.state.snapshot is not None and not self.betaReadAvailable:
+            self._set_status(self.betaReason, self.betaReason)
+            return
         def work():
             return input_service.read_hardware()
 
@@ -1840,7 +1904,7 @@ class Bridge(QObject):
     @Slot()
     def applyHardware(self):
         self._stop_tester()
-        if self._busy:
+        if self.busy:
             return
         before = self._hardware_state
         if before is None:
@@ -1903,6 +1967,9 @@ class Bridge(QObject):
 
     @Slot()
     def readMotors(self):
+        if self.state.snapshot is not None and not self.betaReadAvailable:
+            self._set_status(self.betaReason, self.betaReason)
+            return
         directory = self._backup_directory
 
         def work():
@@ -1926,7 +1993,7 @@ class Bridge(QObject):
     @Slot()
     def applyMotors(self):
         self._stop_tester()
-        if self._busy:
+        if self.busy:
             return
         before = self._motor_config
         if before is None:
@@ -2035,7 +2102,7 @@ class Bridge(QObject):
     @Slot()
     def testAllMotors(self):
         self._stop_tester()
-        if self._busy:
+        if self.busy:
             return
         try:
             blocked = (input_service.backend.active('padctl') or

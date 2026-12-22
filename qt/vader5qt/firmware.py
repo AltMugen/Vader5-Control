@@ -26,6 +26,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
+import json
+import secrets
 import os
 from pathlib import Path
 import shlex
@@ -94,6 +96,7 @@ class FlashLaunch:
     new_console: bool
     platform: str
     uses_sudo: bool
+    command_start: int = 0
 
 
 def _platform_name():
@@ -269,7 +272,7 @@ def prepare_flash_launch(binary_path, target, image_path, *,
                 'Не найден видимый эмулятор терминала '
                 '(x-terminal-emulator, gnome-terminal, konsole, xfce4-terminal, '
                 'xterm и др.). Прошивка не запущена.')
-        return FlashLaunch(tuple(terminal + command), False, platform_name, uses_sudo)
+        return FlashLaunch(tuple(terminal + command), False, platform_name, uses_sudo, len(terminal))
     raise FirmwareError('Поддерживаются только Linux и Windows.')
 
 
@@ -298,7 +301,11 @@ def _spawn_detached(argv, new_console):
         except Exception:
             pass
 
-    threading.Thread(target=reap, name='vader5-flasher-reap', daemon=True).start()
+    try:
+        threading.Thread(target=reap, name='vader5-flasher-reap', daemon=True).start()
+    except RuntimeError:
+        # Popen succeeded. Never signal a launch failure after this point.
+        pass
     return process.pid
 
 
@@ -313,8 +320,14 @@ class FirmwareController(QObject):
     journalChanged = Signal()
     outputChanged = Signal()
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, *, terminal_state_dir=None):
         super().__init__(parent)
+        config = (os.environ.get('LOCALAPPDATA') if os.name == 'nt' else os.environ.get('XDG_CONFIG_HOME'))
+        fallback = 'AppData/Local' if os.name == 'nt' else '.config'
+        self._terminal_dir = (Path(terminal_state_dir) if terminal_state_dir is not None else
+                              Path(config or Path.home() / fallback) / 'vader5-control' / 'active-terminal')
+        self._bridge = None
+        self._external = False
         self._binary = None
         self._image = None
         self._target = 'main'
@@ -342,6 +355,144 @@ class FirmwareController(QObject):
         self._timeout = QTimer(self)
         self._timeout.setSingleShot(True)
         self._timeout.timeout.connect(self._on_timeout)
+        self._external_timer = QTimer(self)
+        self._external_timer.setInterval(500)
+        self._external_timer.timeout.connect(self._poll_external)
+        if self._terminal_dir.exists():
+            self._external = self._busy = True
+            self._operation = 'external'
+            self._status = 'Внешняя операция ещё не подтверждена. Настройки заблокированы.'
+            self._external_timer.start()
+            self._poll_external()
+
+    def bind_bridge(self, bridge):
+        self._bridge = bridge
+        bridge._firmware_controller = self
+        self.stateChanged.connect(self._sync_bridge)
+        bridge.statusChanged.connect(self.stateChanged.emit)
+        self._sync_bridge()
+
+    def _sync_bridge(self):
+        if self._bridge is not None:
+            self._bridge.firmware_busy_changed(self._busy)
+
+    def _pad_busy(self):
+        return bool(self._bridge is not None and self._bridge.deviceOperationBusy)
+
+    @staticmethod
+    def _boot_id():
+        try:
+            return Path('/proc/sys/kernel/random/boot_id').read_text(encoding='ascii').strip()
+        except OSError:
+            return ''
+
+    def _active_marker(self):
+        try:
+            value = json.loads((self._terminal_dir / 'active.json').read_text(encoding='utf-8'))
+            if not isinstance(value, dict) or not isinstance(value.get('token'), str):
+                return None
+            return value
+        except (OSError, ValueError):
+            return None
+
+    @Property(bool, notify=stateChanged)
+    def externalPending(self):
+        return self._external
+
+    @Property(bool, notify=stateChanged)
+    def recoveryAvailable(self):
+        marker = self._active_marker() if self._external else None
+        if marker is None:
+            return False
+        boot_id = self._boot_id()
+        if boot_id and marker.get('boot_id'):
+            return boot_id != marker['boot_id']
+        started = marker.get('monotonic')
+        # On Windows monotonic is a system-wide uptime counter. A smaller
+        # value is proof of a restart; an uncertain result stays locked.
+        return isinstance(started, (int, float)) and time.monotonic() < started
+
+    @Slot()
+    def recoverAfterRestart(self):
+        if not self.recoveryAvailable:
+            return
+        self._finish_external(None)
+
+    def _finish_external(self, code):
+        # Only a verified marker or positively identified reboot can clear.
+        try:
+            # Atomically release the active name before cleanup; if rename
+            # fails the complete marker is retained for retry.
+            completed = self._terminal_dir.with_name(self._terminal_dir.name + '.completed-' + secrets.token_hex(4))
+            self._terminal_dir.rename(completed)
+            shutil.rmtree(completed, ignore_errors=True)
+        except OSError as error:
+            self._set_status('Не удалось снять блокировку внешней операции.', str(error))
+            return
+        self._external_timer.stop()
+        self._external = self._busy = False
+        self._operation = ''
+        self._last_exit_code = int(code) if code is not None else -1
+        self._invalidate_preflight()
+        if code is None:
+            message = 'Перезапуск подтверждён. Состояние прошивки неизвестно; сначала выполните inspect.'
+        else:
+            message = f'Терминал завершён (код {code}). Считайте устройство и проверьте состояние.'
+        self._append_journal('ok' if code == 0 else 'warning', message, exit_code=code)
+        self._set_status(message, '' if code == 0 else message)
+        self.stateChanged.emit()
+
+    def _poll_external(self):
+        marker = self._active_marker()
+        if marker is not None:
+            try:
+                done = json.loads((self._terminal_dir / 'done.json').read_text(encoding='utf-8'))
+                if (isinstance(done, dict) and done.get('token') == marker['token'] and
+                        type(done.get('exit_code')) is int):
+                    self._finish_external(done['exit_code'])
+                    return
+            except (OSError, ValueError):
+                pass
+        # Missing or malformed completion is not success. Keep the lock.
+        self.stateChanged.emit()
+
+    def _launch_external(self, argv, new_console, command_start):
+        if self._busy or self._pad_busy():
+            raise FirmwareError('Дождитесь завершения текущей операции.')
+        # Reserve a persistent per-user operation marker atomically. The
+        # actual child process (not the terminal launcher) writes completion.
+        self._terminal_dir.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        try:
+            self._terminal_dir.mkdir(mode=0o700)
+        except FileExistsError:
+            self._external = self._busy = True
+            self._operation = 'external'
+            self._external_timer.start()
+            self.stateChanged.emit()
+            raise FirmwareError('Предыдущая внешняя операция не завершена.')
+        token = secrets.token_hex(16)
+        try:
+            with (self._terminal_dir / 'active.json').open('x', encoding='utf-8') as stream:
+                json.dump({'token': token, 'boot_id': self._boot_id(),
+                           'monotonic': time.monotonic()}, stream)
+            worker = str(Path(__file__).with_name('terminal_worker.py').resolve())
+            wrapped = (*argv[:command_start], sys.executable, '-B', worker,
+                       str(self._terminal_dir), token, *argv[command_start:])
+            self._external = self._busy = True
+            self._operation = 'external'
+            self._invalidate_preflight()
+            self.stateChanged.emit()
+            _spawn_detached(wrapped, new_console)
+        except Exception:
+            # A synchronous launch failure cannot have a running child. A
+            # launched terminal that later disappears leaves the lock intact.
+            (self._terminal_dir / 'active.json').unlink(missing_ok=True)
+            self._terminal_dir.rmdir()
+            self._external = self._busy = False
+            self._operation = ''
+            self.stateChanged.emit()
+            raise
+        self._external_timer.start()
 
     # -- properties -------------------------------------------------------
     @Property(bool, notify=stateChanged)
@@ -350,7 +501,7 @@ class FirmwareController(QObject):
 
     @Property(bool, notify=stateChanged)
     def busy(self):
-        return self._busy
+        return self._busy or self._pad_busy()
 
     @Property(str, notify=stateChanged)
     def operation(self):
@@ -420,22 +571,22 @@ class FirmwareController(QObject):
 
     @Property(bool, notify=stateChanged)
     def canInspect(self):
-        return (not self._links_only and not self._busy
+        return (not self._links_only and not self._busy and not self._pad_busy()
                 and self._binary is not None)
 
     @Property(bool, notify=stateChanged)
     def canVerify(self):
-        return (not self._links_only and not self._busy
+        return (not self._links_only and not self._busy and not self._pad_busy()
                 and self._binary is not None and self._image is not None)
 
     @Property(bool, notify=stateChanged)
     def canDryRun(self):
-        return (not self._links_only and not self._busy
+        return (not self._links_only and not self._busy and not self._pad_busy()
                 and self._binary is not None and self._image is not None)
 
     @Property(bool, notify=stateChanged)
     def canFlash(self):
-        return (not self._links_only and not self._busy
+        return (not self._links_only and not self._busy and not self._pad_busy()
                 and self._binary is not None and self._image is not None
                 and self.preflightValid)
 
@@ -443,7 +594,7 @@ class FirmwareController(QObject):
     def flashBlockedReason(self):
         if self._links_only:
             return 'Режим только ссылок: локальный прошивальщик отключён.'
-        if self._busy:
+        if self._busy or self._pad_busy():
             return 'Дождитесь завершения текущей операции.'
         if self._binary is None:
             return 'Выберите доверенный локальный бинарник прошивальщика.'
@@ -680,7 +831,7 @@ class FirmwareController(QObject):
         self._start_action('dry-run')
 
     def _start_action(self, action):
-        if self._busy:
+        if self._busy or self._pad_busy():
             return
         if self._links_only:
             self._set_status(
@@ -890,7 +1041,7 @@ class FirmwareController(QObject):
 
     @Slot()
     def factoryMenu(self):
-        if self._links_only or self._busy:
+        if self._links_only or self._busy or self._pad_busy():
             return
         root = Path(__file__).resolve().parents[2]
         entry = root / 'factory' / 'factory-menu.py'
@@ -904,13 +1055,14 @@ class FirmwareController(QObject):
                 self._files_unchanged()
                 cmd += [self.binaryPath, self.imagePath]
             windows = _platform_name().startswith('win')
+            prefix = []
             if not windows:
                 terminal = find_linux_terminal()
                 if not terminal:
                     raise FirmwareError('Не найден терминал.')
-                cmd = terminal + cmd
-            _spawn_detached(cmd, windows)
-            self._set_status('Продолжите в терминале. До завершения не открывайте тестер.')
+                prefix = terminal
+            self._launch_external(tuple(prefix + cmd), windows, len(prefix))
+            self._set_status('Продолжите в терминале. Настройки заблокированы до его завершения.')
         except (FirmwareError, OSError) as exc:
             self._set_status(str(exc), str(exc))
 
@@ -928,7 +1080,7 @@ class FirmwareController(QObject):
                 'Режим только ссылок: локальный прошивальщик не запускается.',
                 'Режим только ссылок: локальный запуск отключён.')
             return
-        if self._busy:
+        if self._busy or self._pad_busy():
             self._set_status('Дождитесь завершения текущей операции.')
             return
         if not self.canFlash:
@@ -950,7 +1102,7 @@ class FirmwareController(QObject):
 
         display = format_command(launch.argv, _platform_name())
         try:
-            _spawn_detached(launch.argv, launch.new_console)
+            self._launch_external(launch.argv, launch.new_console, launch.command_start)
         except Exception as error:
             message = f'Не удалось открыть терминал для прошивки: {error}'
             self._append_journal(

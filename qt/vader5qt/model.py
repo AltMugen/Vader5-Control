@@ -174,7 +174,7 @@ def describe_error(error):
     key = getattr(error, 'key', None)
     detail = getattr(error, 'detail', '') or ''
     if key in ERROR_MESSAGES:
-        if key == 'rgb_unsupported' and detail:
+        if key in ('rgb_unsupported', 'rgb_verify') and detail:
             return f'{ERROR_MESSAGES[key]} {detail}'
         return ERROR_MESSAGES[key]
     if isinstance(error, codec.LightingCodecError):
@@ -292,6 +292,7 @@ class DeviceSnapshot:
     capabilities: object | None
     read_at: float = 0.0
     lsta: LstaStatus | None = None
+    state_token: tuple | None = None
 
 
 @dataclass(frozen=True)
@@ -452,10 +453,39 @@ def draft_from_snapshot(snapshot):
                          colors=tuple(colors), frames=frames, transition=transition)
 
 
+def snapshot_key(snapshot):
+    """Endpoint identity and active slot, not just a firmware version.
+
+    GPA6 does not expose a board UID through the GUI's existing commands.
+    The HID endpoint identifies this device instance; include protocol and
+    component versions to avoid transferring drafts across firmware changes.
+    """
+    if snapshot is None or snapshot.config is None:
+        return None
+    info = snapshot.info or {}
+    endpoint = getattr(snapshot.config, 'device', None)
+    versions = tuple(info.get(name) for name in (
+        'firmware_value', 'receiver_firmware', 'board_firmware',
+        'aux_firmware', 'radio_firmware', 'device_type'))
+    return (endpoint, snapshot.dialect, versions, snapshot.config.profile)
+
+
 class AppState:
+    _DRAFT_FIELDS = (
+        'draft', 'draft_initialized', 'draft_dirty', 'draft_source', 'frame_index',
+        'ltc_draft', 'ltc_initialized', 'ltc_dirty', 'ltc_source',
+        'ltrx_draft', 'ltrx_initialized', 'ltrx_dirty', 'ltrx_source',
+        'animation_draft', 'animation_initialized', 'animation_dirty', 'animation_source',
+        'animation_frame_index', 'animation_led_index', 'selected_mode_id',
+        'selected_kind', 'preview_kind', 'selected_preset', 'advanced_file',
+    )
     """Holds separate device snapshot, standard/custom drafts and local files."""
     def __init__(self):
         self.snapshot = None
+        self.snapshot_fresh = False
+        self.draft_key = None
+        self.profile_drafts = {}
+        self.previous_draft_key = None
         self.draft = default_draft()
         self.draft_initialized = False
         self.draft_dirty = False
@@ -487,13 +517,64 @@ class AppState:
         self.saved_presets = {}
 
     # -- snapshot ---------------------------------------------------------
+    def _draft_bundle(self):
+        return {name: getattr(self, name) for name in self._DRAFT_FIELDS}
+
+    def _restore_bundle(self, bundle):
+        for name in self._DRAFT_FIELDS:
+            setattr(self, name, bundle[name])
+
+    def invalidate_snapshot(self):
+        """Retain the historical snapshot/drafts, but block all writes."""
+        self.snapshot_fresh = False
+
+    def previous_draft_label(self):
+        if not self.snapshot_fresh or self.previous_draft_key is None:
+            return ''
+        if self.previous_draft_key == self.draft_key:
+            return ''
+        # Explicit cross-slot copy only on the same endpoint and firmware.
+        if self.draft_key is None or self.previous_draft_key[:-1] != self.draft_key[:-1]:
+            return ''
+        return str(self.previous_draft_key[-1] + 1)
+
+    def copy_previous_profile_draft(self):
+        if not self.previous_draft_label():
+            raise UserError('Нет черновика другого профиля этого устройства.')
+        bundle = self.profile_drafts[self.previous_draft_key].copy()
+        # Only dirty layers are deliberately copied; untouched records stay in
+        # the destination profile. No device I/O happens at this stage.
+        for prefix, fields in (
+            ('draft', ('draft', 'draft_initialized', 'draft_dirty', 'draft_source', 'frame_index')),
+            ('ltc', ('ltc_draft', 'ltc_initialized', 'ltc_dirty', 'ltc_source')),
+            ('ltrx', ('ltrx_draft', 'ltrx_initialized', 'ltrx_dirty', 'ltrx_source')),
+            ('animation', ('animation_draft', 'animation_initialized', 'animation_dirty',
+                           'animation_source', 'animation_frame_index', 'animation_led_index'))):
+            flag = 'draft_dirty' if prefix == 'draft' else prefix + '_dirty'
+            if bundle[flag]:
+                for name in fields:
+                    setattr(self, name, bundle[name])
+        self.selected_kind = bundle['selected_kind']
+        self.preview_kind = bundle['preview_kind']
+        # Do not implicitly apply a paired preset from a different profile.
+        self.selected_mode_id = ''
+
     def apply_snapshot(self, snapshot):
-        """Refresh clean records, keeping edits and the original profile intact."""
-        if snapshot is not None and snapshot.config is not None:
-            key = (getattr(snapshot.config, 'device', None), snapshot.config.profile)
-            if key not in self.originals:
-                self.originals[key] = snapshot
+        """Refresh clean records; dirty drafts stay bound to the exact profile."""
+        key = snapshot_key(snapshot)
+        if key is not None:
+            self.originals.setdefault(key, snapshot)
+        if self.draft_key is not None and key != self.draft_key:
+            old = self._draft_bundle()
+            if any(old[name] for name in ('draft_dirty', 'ltc_dirty', 'ltrx_dirty', 'animation_dirty')):
+                self.profile_drafts[self.draft_key] = old
+                self.previous_draft_key = self.draft_key
+            else:
+                self.profile_drafts.pop(self.draft_key, None)
+            self._restore_bundle(self.profile_drafts.pop(key, AppState()._draft_bundle()))
+        self.draft_key = key
         self.snapshot = snapshot
+        self.snapshot_fresh = key is not None
         fresh = not any((self.draft_dirty, self.ltc_dirty, self.ltrx_dirty,
                          self.animation_dirty))
         if not self.draft_dirty:
@@ -585,19 +666,15 @@ class AppState:
         self.preview_kind = 'animation'
 
     def original_preset1_snapshot(self):
-        if self.snapshot is not None and self.snapshot.config is not None:
-            key = (getattr(self.snapshot.config, 'device', None), 0)
-            if key in self.originals:
-                return self.originals[key]
-        for (_device, profile), snapshot in self.originals.items():
-            if profile == 0:
-                return snapshot
-        return None
+        key = snapshot_key(self.snapshot)
+        if not self.snapshot_fresh or key is None or key[-1] != 0:
+            return None
+        return self.originals.get(key)
 
     def restore_original_preset1(self):
         original = self.original_preset1_snapshot()
         if original is None or original.config is None:
-            raise UserError('Исходный снимок профиля 1 ещё не сохранён: сначала считайте устройство.')
+            raise UserError('Откат профиля 1 доступен только на этом устройстве при активном профиле 1 и свежем снимке.')
         self.draft = draft_from_snapshot(original)
         self.draft_source = 'Исходный снимок · профиль 1'
         self.draft_dirty = True
@@ -1500,6 +1577,8 @@ class AppState:
         return bool(cap is not None and cap.available and cap.record is not None)
 
     def can_apply_for(self, kind):
+        if not self.snapshot_fresh or self.draft_key != snapshot_key(self.snapshot):
+            return False
         if kind == 'standard':
             if self.snapshot is None or self.snapshot.config is None or not self.draft_dirty:
                 return False
@@ -1530,6 +1609,8 @@ class AppState:
                  and getattr(getattr(self.snapshot, 'config', None), 'format', '') == 'gpa6'))
 
     def can_apply_selected(self):
+        if not self.snapshot_fresh:
+            return False
         if self.paired_preset():
             if not (self._capability_available('ltc') and self._capability_available('ltrx')
                     and supports_layer(self.snapshot, self.ltc_draft)
@@ -1551,6 +1632,8 @@ class AppState:
         return base, build_ltrx_target(self.snapshot, reactions)
 
     def build_target_for(self, kind):
+        if not self.snapshot_fresh or self.draft_key != snapshot_key(self.snapshot):
+            raise UserError('Снимок устарел. Считайте устройство перед записью.')
         if kind == 'standard':
             return build_target(self.snapshot, self.draft, self.frame_index)
         if self.snapshot is None:
@@ -1565,11 +1648,11 @@ class AppState:
 
     # -- derived helpers --------------------------------------------------
     def can_apply(self):
-        return (self.snapshot is not None and self.snapshot.config is not None
+        return (self.snapshot_fresh and self.snapshot is not None and self.snapshot.config is not None
                 and self.draft_dirty)
 
     def build_target(self):
-        return build_target(self.snapshot, self.draft, self.frame_index)
+        return self.build_target_for('standard')
 
 
 # ---------------------------------------------------------------------------

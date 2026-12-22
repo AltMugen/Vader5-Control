@@ -5,13 +5,15 @@ bridge invokes these functions only from explicit user actions (read/apply
 buttons), and tests inject a synthetic transport/factory.
 """
 import os
+import hashlib
+from dataclasses import dataclass, replace
 from pathlib import Path
 import time
 
 from . import compat
 from .model import (CUSTOM_KINDS, A3_KINDS, DeviceSnapshot, DigestProbe,
                     LstaStatus, parse_lsta, supports_layer,
-                    EXTENSIONS_REQUIRED)
+                    EXTENSIONS_REQUIRED, snapshot_key)
 
 lighting = compat.lighting
 protocol = compat.protocol
@@ -78,6 +80,7 @@ def collect_snapshot(receiver, probe_custom=True):
     """Read identity, LGHT config and read-only A3 digests on an open session."""
     info = receiver.information()
     dialect = info.get('dialect') or getattr(receiver, 'dialect', None) or 'legacy'
+    state_before = receiver.gpa6_state() if dialect == 'gpa6' else None
     config = receiver.read()
     probes = {}
     if dialect == 'gpa6':
@@ -87,14 +90,25 @@ def collect_snapshot(receiver, probe_custom=True):
             capabilities = receiver.custom_capabilities(probe=True)
         else:
             capabilities = _disabled_capabilities('disabled')
-        lsta = _read_lsta(receiver, probes[11]) if probe_custom else _read_lsta(
-            receiver, probes[11])
+        lsta = _read_lsta(receiver, probes[11])
+        # Reject a mixture of records from different active slots, including
+        # a change between complete individual reads.
+        expected = state_before[0]
+        if config.profile != expected or receiver.gpa6_state() != state_before:
+            raise lighting.LightingError('rgb_stale')
+        if any(probe.slot != expected for probe in probes.values()
+               if probe.status == 0 and not probe.disabled and not probe.error):
+            raise lighting.LightingError('rgb_stale')
+        if any(cap.record.profile != expected or cap.record.device != config.device
+               for cap in (capabilities.lighting, capabilities.reactions, capabilities.animation)
+               if cap.available and cap.record is not None):
+            raise lighting.LightingError('rgb_stale')
     else:
         capabilities = _disabled_capabilities('legacy')
         lsta = LstaStatus(False, 'legacy', detail='LSTA доступна только в GPA6')
     return DeviceSnapshot(info=info, dialect=dialect, config=config,
                           probes=probes, capabilities=capabilities,
-                          read_at=time.time(), lsta=lsta)
+                          read_at=time.time(), lsta=lsta, state_token=state_before)
 
 
 def read_device_snapshot(probe_custom=True, receiver_factory=None):
@@ -116,7 +130,74 @@ def _before_for(snapshot, target):
     return getattr(snapshot, 'config', None)
 
 
-def apply_target(snapshot, target, backup_dir=None, receiver_factory=None):
+@dataclass(frozen=True)
+class AppliedSnapshot:
+    records: object
+    snapshot: DeviceSnapshot
+    persistence_verified: bool
+
+
+def _scoped_backup_directory(snapshot, backup_dir):
+    if backup_dir is not None:
+        return Path(backup_dir)
+    key = snapshot_key(snapshot)
+    if key is None:
+        raise lighting.LightingError('rgb_profile')
+    identity = hashlib.sha256(repr(key[:-1]).encode('utf-8')).hexdigest()[:20]
+    return backup_directory() / identity / f'profile-{key[-1] + 1}'
+
+
+def _check_scope(snapshot, records):
+    key = snapshot_key(snapshot)
+    if key is None or any(record is None or record.device != snapshot.config.device
+                          or record.profile != snapshot.config.profile for record in records):
+        raise lighting.LightingError('rgb_profile')
+
+
+def _validate_current_scope(receiver, snapshot):
+    """The snapshot is only a candidate, not an assurance of live connection."""
+    info = receiver.information()
+    if (receiver.device != snapshot.config.device or
+            snapshot_key(replace(snapshot, info=info, dialect=info.get('dialect') or snapshot.dialect)) != snapshot_key(snapshot)):
+        raise lighting.LightingError('rgb_profile')
+    if snapshot.dialect == 'gpa6':
+        if snapshot.state_token is None or receiver.gpa6_state() != snapshot.state_token:
+            raise lighting.LightingError('rgb_stale')
+        if snapshot.lsta and snapshot.lsta.available:
+            current = _read_lsta(receiver, _probe_digest(receiver, 11, True))
+            if not current.available or current.raw != snapshot.lsta.raw:
+                raise lighting.LightingError('rgb_stale')
+        if receiver.gpa6_state() != snapshot.state_token:
+            raise lighting.LightingError('rgb_stale')
+
+
+def _read_verified_result(receiver, snapshot, result):
+    """After A7, validate the actual fresh snapshot, not an optimistic cache."""
+    records = result if isinstance(result, tuple) else (result,)
+    probe_custom = any(not probe.disabled for kind, probe in snapshot.probes.items() if kind in CUSTOM_KINDS)
+    fresh = collect_snapshot(receiver, probe_custom=probe_custom)
+    if snapshot_key(fresh) != snapshot_key(snapshot):
+        raise lighting.LightingError('rgb_stale')
+    if any(_before_for(fresh, record) != record for record in records):
+        raise lighting.LightingError('rgb_verify')
+    lsta = fresh.lsta
+    prior = snapshot.lsta
+    if prior and prior.available and (not lsta or not lsta.available):
+        raise lighting.LightingError('rgb_verify', 'LSTA не прочитана после A7; сохранение не подтверждено.')
+    if lsta and lsta.available:
+        target = records[-1]
+        owner = (2 if isinstance(target, lighting.CustomAnimationRecord) else
+                 1 if isinstance(target, (lighting.DynamicLightingRecord,
+                                           lighting.DynamicReactionsRecord)) else 0)
+        if lsta.owner != owner or lsta.dirty or lsta.save_error:
+            raise lighting.LightingError('rgb_verify', 'LSTA после A7: владелец, dirty или ошибка сохранения не подтверждены.')
+        return AppliedSnapshot(result, fresh, True)
+    # Old firmware has no LSTA. Exact RAM readback was verified, but durable
+    # storage was not independently confirmed.
+    return AppliedSnapshot(result, fresh, False)
+
+
+def apply_target(snapshot, target, backup_dir=None, receiver_factory=None, *, with_snapshot=False):
     """Backup and write with the existing Receiver.write transaction."""
     if isinstance(target, (lighting.DynamicLightingRecord,
                            lighting.DynamicReactionsRecord,
@@ -126,23 +207,29 @@ def apply_target(snapshot, target, backup_dir=None, receiver_factory=None):
     before = _before_for(snapshot, target)
     if before is None:
         raise lighting.LightingError('rgb_unsupported', 'Нет исходной записи для безопасной записи.')
-    directory = Path(backup_dir) if backup_dir is not None else backup_directory()
+    _check_scope(snapshot, (before, target))
+    directory = _scoped_backup_directory(snapshot, backup_dir)
     lighting.backup(before, directory)
     factory = receiver_factory or lighting.Receiver
     with factory(before.device) as receiver:
-        return receiver.write(before, target, backup_dir=directory)
+        _validate_current_scope(receiver, snapshot)
+        result = receiver.write(before, target, backup_dir=directory)
+        return _read_verified_result(receiver, snapshot, result) if with_snapshot else result
 
 
-def apply_preset(snapshot, targets, backup_dir=None, receiver_factory=None):
+def apply_preset(snapshot, targets, backup_dir=None, receiver_factory=None, *, with_snapshot=False):
     """Apply a complete custom preset without carrying over old reactions."""
     if len(targets) != 2 or not all(supports_layer(snapshot, t.config) for t in targets):
         raise lighting.LightingError('rgb_unsupported', EXTENSIONS_REQUIRED)
     before = tuple(_before_for(snapshot, target) for target in targets)
     if any(record is None for record in before):
         raise lighting.LightingError('rgb_unsupported')
-    directory = Path(backup_dir) if backup_dir is not None else backup_directory()
+    _check_scope(snapshot, (*before, *targets))
+    directory = _scoped_backup_directory(snapshot, backup_dir)
     for record in before:
         lighting.backup(record, directory)
     factory = receiver_factory or lighting.Receiver
     with factory(before[0].device) as receiver:
-        return receiver.write_lighting_preset(before, targets, backup_dir=directory)
+        _validate_current_scope(receiver, snapshot)
+        result = receiver.write_lighting_preset(before, targets, backup_dir=directory)
+        return _read_verified_result(receiver, snapshot, result) if with_snapshot else result

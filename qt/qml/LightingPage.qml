@@ -32,6 +32,20 @@ Item {
     }
 
 
+    Dialog {
+        id: copyDialog
+        modal: true
+        anchors.centerIn: parent
+        title: tr("Копирование черновика")
+        width: 420
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onAccepted: bridge.copyPreviousProfileDraft()
+        contentItem: Label {
+            wrapMode: Text.WordWrap
+            color: theme.textMain
+            text: tr("Копировать изменения из другого профиля в текущий черновик? Его изменённые слои будут заменены. Запись произойдёт только по кнопке применения.")
+        }
+    }
     Popup {
         id: saveDialog
         parent: Overlay.overlay
@@ -231,6 +245,23 @@ Item {
             }
         }
 
+        RowLayout {
+            visible: bridge.copySourceProfile.length > 0
+            Layout.fillWidth: true
+            Layout.leftMargin: 24
+            Layout.rightMargin: 24
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: theme.warnColor
+                text: tr("Есть черновик другого профиля:") + " " + bridge.copySourceProfile
+            }
+            Button {
+                enabled: !bridge.busy
+                text: tr("Копировать в активный профиль…")
+                onClicked: copyDialog.open()
+            }
+        }
         StackLayout {
             id: lightingStack
             Layout.fillWidth: true

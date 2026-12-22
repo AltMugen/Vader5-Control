@@ -29,7 +29,7 @@ ScrollView {
     }
 
     ColumnLayout {
-        width: Math.max(680, overview.availableWidth - 48)
+        width: Math.max(0, overview.availableWidth - 48)
         x: 24
         y: 20
         spacing: 16
@@ -58,7 +58,7 @@ ScrollView {
                         color: theme.textDim
                         font.pixelSize: 13
                         lineHeight: 1.14
-                        text: bridge.hasSnapshot ? tr("Профиль ") + bridge.snapshot.profile + "   ·   " + tr("Обновлено в ") + bridge.snapshot.readTime
+                        text: bridge.hasSnapshot ? tr("Профиль ") + bridge.snapshot.profile + "   ·   " + (bridge.snapshotFresh ? tr("Обновлено в") : tr("Последний снимок")) + " " + bridge.snapshot.readTime
                               : tr("Подключите геймпад и считайте настройки. Пресеты можно посмотреть без подключения.")
                     }
                 }
