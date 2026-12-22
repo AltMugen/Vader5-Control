@@ -12,6 +12,7 @@ Item {
     }
     required property var firmware
     property var theme: null
+    property bool manualExpanded: false
 
     readonly property color cSurface: theme && theme.surface !== undefined ? theme.surface : "#1b1e26"
     readonly property color cSurfaceRaised: theme && theme.surfaceRaised !== undefined ? theme.surfaceRaised : "#222734"
@@ -36,7 +37,7 @@ Item {
     function targetHint(target) {
         if (target === "main") {
             return tr("main — MH2113 Main внутри геймпада. Подключите только геймпад кабелем, приёмник отключите. ") +
-                   tr("С 7.1.5.4 сначала используйте переход с обновлением SI и RF. На Linux команда запускается через sudo в терминале.")
+                   tr("Для перехода на 7.2 сначала проверьте совместимость SI и RF нативным планом. На Linux команда запускается через sudo в терминале.")
         }
         if (target === "rf") {
             return tr("rf — Telink B80 радио внутри геймпада. Подключите только геймпад кабелем, приёмник отключите.")
@@ -165,6 +166,7 @@ Item {
 
     ScrollView {
         id: scroll
+        objectName: "firmwareScroll"
         anchors.fill: parent
         clip: true
         contentWidth: availableWidth
@@ -177,7 +179,48 @@ Item {
             spacing: 16
 
             Rectangle {
+                visible: firmware.externalPending
                 Layout.fillWidth: true
+                implicitHeight: terminalLockInfo.implicitHeight + 24
+                radius: 10
+                color: "#352d1b"
+                border.color: firmwarePage.cWarn
+                ColumnLayout {
+                    id: terminalLockInfo
+                    x: 12; y: 12; width: parent.width - 24
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: firmwarePage.cWarn
+                        text: tr("Ожидается завершение внешней команды. Не отключайте устройство. Если терминал пропал, не продолжайте запись: после подтверждённого перезапуска ПК можно снять блокировку и заново выполнить inspect.")
+                    }
+                    Button {
+                        visible: firmware.recoveryAvailable
+                        text: tr("Снять блокировку после перезапуска")
+                        onClicked: firmware.recoverAfterRestart()
+                    }
+                }
+            }
+            NativeFirmwarePlan {
+                visible: !firmware.linksOnly
+                firmware: firmwarePage.firmware
+                theme: firmwarePage.theme
+                translator: firmwarePage.tr
+                onChooseBackend: binaryDialog.open()
+            }
+            Button {
+                objectName: "manualFirmwareToggle"
+                enabled: !firmware.busy && !(firmware.nativePlan || ({})).selectionLocked
+                visible: !firmware.linksOnly
+                Layout.fillWidth: true
+                text: firmwarePage.manualExpanded ? tr("Свернуть ручной режим")+"  ▴" : tr("Ручной режим, старые инструменты и ссылки")+"  ▾"
+                onClicked: firmwarePage.manualExpanded = !firmwarePage.manualExpanded
+                background: Rectangle { radius: 8; color: firmwarePage.cSurfaceRaised; border.color: firmwarePage.cBorder }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                visible: firmware.linksOnly || firmwarePage.manualExpanded
                 implicitHeight: sources.implicitHeight + 28
                 radius: 12
                 color: firmwarePage.cSurface
@@ -236,12 +279,14 @@ Item {
             }
 
             Label {
-                text: tr("Обновление и откат")
+                visible: firmwarePage.manualExpanded && !firmware.linksOnly && !(firmware.nativePlan || ({})).selectionLocked
+                text: tr("Ручная операция")
                 color: firmwarePage.cTextMain
                 font.pixelSize: 20
                 font.bold: true
             }
             Label {
+                visible: firmwarePage.manualExpanded && !firmware.linksOnly && !(firmware.nativePlan || ({})).selectionLocked
                 Layout.fillWidth: true
                 text: tr("Выберите локальный прошивальщик и образ .bin. Проверки не изменяют устройство. Для записи потребуется подтверждение в терминале. Восстановление после сбоя не поддерживается.")
                 color: firmwarePage.cTextDim
@@ -251,9 +296,9 @@ Item {
 
             // ------------------------------------------------------------
             Button {
-                visible: !firmware.linksOnly
+                visible: firmwarePage.manualExpanded && !firmware.linksOnly && !(firmware.nativePlan || ({})).selectionLocked
                 enabled: !firmware.busy
-                text: tr("Переход 7.1.5.4 ↔ 7.2.2.8")
+                text: tr("Старый заводской инструмент (Wine/DLL)")
                 onClicked: firmware.factoryMenu()
                 implicitHeight: 38
                 leftPadding: 16
@@ -262,40 +307,17 @@ Item {
                 contentItem: Label { text: parent.text; color: "#bcddff"; font.pixelSize: 13; font.bold: true; verticalAlignment: Text.AlignVCenter }
             }
             Label {
-                visible: !firmware.linksOnly
+                visible: firmwarePage.manualExpanded && !firmware.linksOnly && !(firmware.nativePlan || ({})).selectionLocked
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 color: firmwarePage.cTextDim
-                text: tr("Переход использует прежний заводской инструмент (SI на Linux — Wine/DLL). Нативная SI ещё не интегрирована. Для отката Main выберите официальный образ 7.1.5.4; SI и RF сохранятся.")
-            }
-            Rectangle {
-                visible: firmware.externalPending
-                Layout.fillWidth: true
-                implicitHeight: terminalLockInfo.implicitHeight + 24
-                radius: 10
-                color: "#352d1b"
-                border.color: firmwarePage.cWarn
-                ColumnLayout {
-                    id: terminalLockInfo
-                    x: 12; y: 12; width: parent.width - 24
-                    Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        color: firmwarePage.cWarn
-                        text: tr("Ожидается завершение внешней команды. Не отключайте устройство. Если терминал пропал, не продолжайте запись: после подтверждённого перезапуска ПК можно снять блокировку и заново выполнить inspect.")
-                    }
-                    Button {
-                        visible: firmware.recoveryAvailable
-                        text: tr("Снять блокировку после перезапуска")
-                        onClicked: firmware.recoverAfterRestart()
-                    }
-                }
+                text: tr("Резервный заводской инструмент использует Wine/DLL для SI на Linux. Предпочтителен нативный план выше; не смешивайте операции. Откат Main не меняет SI и RF.")
             }
             // Local binary selection
             // ------------------------------------------------------------
             Rectangle {
                 Layout.fillWidth: true
-                visible: !firmware.linksOnly
+                visible: firmwarePage.manualExpanded && !firmware.linksOnly && !(firmware.nativePlan || ({})).selectionLocked
                 implicitHeight: binaryColumn.implicitHeight + 32
                 radius: 12
                 color: firmwarePage.cSurface
@@ -394,7 +416,7 @@ Item {
             // ------------------------------------------------------------
             Rectangle {
                 Layout.fillWidth: true
-                visible: !firmware.linksOnly
+                visible: firmwarePage.manualExpanded && !firmware.linksOnly && !(firmware.nativePlan || ({})).selectionLocked
                 implicitHeight: imageColumn.implicitHeight + 32
                 radius: 12
                 color: firmwarePage.cSurface
@@ -568,7 +590,7 @@ Item {
             // ------------------------------------------------------------
             Rectangle {
                 Layout.fillWidth: true
-                visible: !firmware.linksOnly
+                visible: firmwarePage.manualExpanded && !firmware.linksOnly && !(firmware.nativePlan || ({})).selectionLocked
                 implicitHeight: checksColumn.implicitHeight + 32
                 radius: 12
                 color: firmwarePage.cSurface
@@ -731,7 +753,7 @@ Item {
             // ------------------------------------------------------------
             Rectangle {
                 Layout.fillWidth: true
-                visible: !firmware.linksOnly
+                visible: firmwarePage.manualExpanded && !firmware.linksOnly && !(firmware.nativePlan || ({})).selectionLocked
                 implicitHeight: flashColumn.implicitHeight + 32
                 radius: 12
                 color: "#241a1d"

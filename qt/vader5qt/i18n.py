@@ -15,6 +15,104 @@ _RAW = r'''
 Подключите геймпад и считайте настройки устройства, чтобы проверить поддержку маппингов и макросов.|||Connect the controller and read its settings to check mapping and macro support.
 Текущая прошивка не подтвердила поддержку маппингов и макросов GPA6.|||The current firmware has not confirmed GPA6 mapping and macro support.
 Маппинги и макросы GPA6 недоступны на текущей прошивке.|||GPA6 mappings and macros are unavailable on the current firmware.
+Встроенный|||Bundled
+Windows SI: аппаратная проверка не проводилась; запуск от администратора.|||Windows SI: hardware untested; run as administrator.
+Linux SI/Main: sudo в видимом терминале; SI требует изолированную USB-шину.|||Linux SI/Main: sudo in a visible terminal; SI requires an isolated USB bus.
+Встроенный native Go CLI доступен только для Linux/Windows x86-64.|||The bundled native Go CLI supports Linux/Windows x86-64 only.
+Предыдущая операция завершилась неоднозначно. Не повторяйте запись вслепую; inspect и новая осознанная группировка обязательны.|||The previous operation ended ambiguously. Do not retry blindly; inspect and explicitly regroup files first.
+После терминала требуется повторный inspect до следующего этапа.|||Inspect again after the terminal before the next stage.
+Повторно выполните inspect.|||Inspect again.
+Файлы распознаны по SHA-256. Выполните inspect.|||Files identified by SHA-256. Inspect the device.
+Встроенный бинарник не совпадает с закреплённым SHA-256.|||The bundled binary does not match the pinned SHA-256.
+Нужен встроенный закреплённый native Go CLI.|||The pinned native Go CLI is required.
+Бинарник изменился после выбора.|||The binary changed after selection.
+Операция недоступна.|||Operation unavailable.
+Native CLI проверка не пройдена.|||Native CLI check failed.
+Состояние считано native CLI.|||Device state read by native CLI.
+Verify и dry run пройдены. Запись только через отдельный терминал.|||Verify and dry run passed. Flashing only through a separate terminal.
+Не подтверждено состояние после прошивки. Не повторяйте запись.|||Post-flash state not confirmed. Do not retry.
+Ввод подтверждения только в native CLI. После его выхода обязательно inspect.|||Confirm only in the native CLI. Inspect again after it exits.
+Требуется inspect после терминала; автоматического повтора нет.|||Inspect is required after the terminal; no automatic retry.
+SI требует запуска приложения с правами администратора.|||SI requires running the app as administrator.
+Не удалось проверить права администратора.|||Could not verify administrator privileges.
+Для Main/SI необходим sudo.|||Main/SI requires sudo.
+Видимый терминал не найден.|||No visible terminal found.
+
+Своя сборка?|||Custom build?
+Своя сборка прошивки|||Custom firmware build
+Для новой кастомной сборки положите рядом с образом файл <имя образа>.json. Укажите модель, компонент, заявленную версию, SHA-256, размер и исходный commit. Затем выберите только образ.|||For a new custom build, put a <image name>.json file next to the image. Include model, target, declared version, SHA-256, size and source commit. Then select only the image.
+Версия из metadata заявлена автором, не удостоверена CLI. Перед записью обязательны verify и dry run. Поддерживаемые цели и версии: Main 7.2.2.8, RF 1.0.4.8, приёмник 0.4.8.5.|||The metadata version is declared by its author, not authenticated by the CLI. Verify and dry run are required before writing. Supported targets/versions: Main 7.2.2.8, RF 1.0.4.8, receiver 0.4.8.5.
+Нужен verify|||Verify required
+
+Проверки SI пройдены; следующий компонент не запускается автоматически.|||SI checks passed; the next component is not automatic.
+
+Требуется перед SI и Main.|||Required before SI and Main.
+Нужны исходный и новый образ, загрузчик.|||Source, target and loader required.
+Сначала совместимые RF и SI.|||RF and SI must be compatible first.
+Подключение отдельного приёмника.|||Separate receiver connection.
+Проверки RF пройдены; следующий компонент не запускается автоматически.|||RF checks passed; the next component is not automatic.
+Добавьте образы и выполните inspect.|||Add images and inspect.
+SI 3.5.1.8 и RF 1.0.3.2 несовместимы с Main 7.2.2.8.|||SI 3.5.1.8 and RF 1.0.3.2 are incompatible with Main 7.2.2.8.
+
+Нативный Go-прошивальщик|||Native Go flasher
+Проверенный backend|||Verified backend
+Нужен проверенный Go|||Verified Go required
+Выбрать…|||Choose…
+Проверьте локальный бинарник PR. Автоматического скачивания и обращения к серверу прошивок нет.|||Select the verified local PR binary. No automatic download or firmware-server requests.
+На этой платформе нативный план или запись не подтверждены. Используйте ручной режим только при подтверждённой совместимости.|||Native planning or writing is not confirmed on this platform. Use manual mode only with verified compatibility.
+Windows: экспериментальная поддержка; права администратора и подтверждения вводятся вручную. Физическая проверка Windows не проводилась.|||Windows support is experimental; administrator access and confirmations are manual. Windows hardware testing has not been performed.
+Перетащите файлы прошивки сюда|||Drop firmware files here
+Main / RF / SI / загрузчик / приёмник · несколько файлов .bin и .ufw. Выбор файлов не запускает запись.|||Main / RF / SI / loader / receiver · multiple .bin and .ufw files. Selecting files does not start writing.
+Выбрать файлы…|||Choose files…
+Выбрать образы прошивки|||Select firmware images
+Образы и загрузчики (*.bin *.ufw)|||Images and loaders (*.bin *.ufw)
+Выбранные файлы|||Selected files
+Очистить|||Clear
+Добавьте хотя бы один локальный образ. Неподтверждённые или конфликтующие файлы не попадут в план записи.|||Add at least one local image. Unverified or conflicting files will not enter the flash plan.
+SI · исходный образ|||SI · source image
+SI · новый образ|||SI · target image
+SI · загрузчик|||SI · loader
+Не определён|||Unknown
+Убрать из плана|||Remove from plan
+USB-приёмник|||USB receiver
+План по компонентам|||Component plan
+Устройство считано|||Device inspected
+Нужен inspect|||Inspect required
+Переход на 7.2: совместимые RF и SI до Main. Приёмник — отдельно. Каждый запуск подтверждается вручную, после записи нужен повторный inspect.|||For 7.2, compatible RF and SI must precede Main. Receiver is separate. Confirm each launch manually and inspect again after writing.
+План появится после считывания устройства и сопоставления образов.|||The plan appears after device inspection and image matching.
+Нет файла|||Missing file
+Заблокирован|||Blocked
+Нужен образ|||Image required
+К проверке|||Ready for checks
+Проверки пройдены|||Checks passed
+Уже совместим|||Already compatible
+Уже установлен|||Already installed
+Не требуется|||Not required
+Ожидает|||Pending
+Не проверен|||Unverified
+Несовместим|||Incompatible
+Переподключите|||Reconnect
+Проверен|||Verified
+Dry run пройден|||Dry run passed
+Проверка подключения и плана|||Connection and plan checks
+verify + dry run|||verify + dry run
+Прошить|||Flash
+Прошить…|||Flash…
+Выполните inspect и добавьте нужные образы. Проверки не изменяют устройство.|||Inspect the device and add the required images. Checks do not modify the device.
+Не хватает файлов:|||Missing files:
+Подтверждение записи компонента|||Confirm component flash
+Будет открыт терминал только для выбранного компонента. CLI повторно проверит устройство и попросит родное подтверждение; приложение не вводит пароль или подтверждение и не пишет в фоне.|||A terminal will open only for this component. The CLI rechecks the device and asks for its native confirmation; the app never enters passwords or confirmations or flashes in the background.
+Не отключайте USB и питание. Закройте Steam, Space Station и другие программы управления. После окончания требуется новое inspect; следующий компонент не запускается автоматически.|||Keep USB and power connected. Close Steam, Space Station and other controller apps. Inspect again afterwards; the next component never starts automatically.
+SI использует исходный образ, новый образ, загрузчик и резервную копию. Подтверждения и возможные права администратора — только в терминале.|||SI uses a source image, target image, loader and backup. Confirmations and administrator access are handled only in the terminal.
+Я понимаю риск и хочу открыть терминал|||I understand the risk and want to open the terminal
+Ход проверки|||Check progress
+Ручной режим, старые инструменты и ссылки|||Manual mode, legacy tools and links
+Свернуть ручной режим|||Collapse manual mode
+Ручная операция|||Manual operation
+Старый заводской инструмент (Wine/DLL)|||Legacy factory tool (Wine/DLL)
+Резервный заводской инструмент использует Wine/DLL для SI на Linux. Предпочтителен нативный план выше; не смешивайте операции. Откат Main не меняет SI и RF.|||The fallback factory tool uses Wine/DLL for SI on Linux. Prefer the native plan above; do not mix operations. Main rollback does not change SI or RF.
+Для перехода на 7.2 сначала проверьте совместимость SI и RF нативным планом. На Linux команда запускается через sudo в терминале.|||For a 7.2 transition, first check SI and RF compatibility with the native plan. On Linux the command runs with sudo in the terminal.
+
 Прослушать кнопку|||Listen for button
 Остановить прослушивание|||Stop listening
 Нажмите одну кнопку в течение 10 секунд. Закройте другие программы управления; назначение не изменяется.|||Press one button within 10 seconds. Close other controller apps; the binding does not change.

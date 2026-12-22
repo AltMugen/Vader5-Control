@@ -43,6 +43,12 @@ class OfflineReader:
 
 
 class OfflineFirmware(FirmwareController):
+    def _native_process(self, *args, **kwargs):
+        from vader5qt.firmware import FirmwareError
+        raise FirmwareError('Offline preview: native command execution disabled.')
+    def _native_launch_flash(self, *args, **kwargs):
+        from vader5qt.firmware import FirmwareError
+        raise FirmwareError('Offline preview: native terminal launch disabled.')
     def _start_action(self, action):
         self._set_status('Offline preview: command execution disabled.')
     def _launch_external(self, *args):
