@@ -91,7 +91,7 @@ ScrollView {
                     Item { Layout.fillWidth: true }
                     Button {
                         text: tr("Считать активный профиль")
-                        enabled: bridge.betaReadAvailable && !bridge.busy
+                        enabled: bridge.inputReadAvailable && !bridge.busy
                         onClicked: bridge.readTriggers()
                         background: Rectangle {
                             radius: 9
@@ -111,12 +111,13 @@ ScrollView {
 
                 Label {
                     Layout.fillWidth: true
-                    text: bridge.betaReason || bridge.triggersStatus
-                    color: bridge.betaReadAvailable ? page.theme.textMain : page.theme.warnColor
+                    text: bridge.gpa6Input ? bridge.gpa6InputReason : (bridge.betaReason || bridge.triggersStatus)
+                    color: bridge.inputReadAvailable ? page.theme.textMain : page.theme.warnColor
                     font.pixelSize: 12
                     wrapMode: Text.WordWrap
                 }
                 Label {
+                    visible: !bridge.gpa6Input
                     Layout.fillWidth: true
                     text: tr("Настройки записываются в память активного профиля; другие параметры профиля не меняются. Кривые триггеров попадают в общий обработанный буфер, включая расширенный ввод Native SDL.")
                     color: page.theme.textDim
@@ -126,7 +127,17 @@ ScrollView {
             }
         }
 
+        Gpa6Curves {
+            visible: bridge.gpa6Input
+            theme: page.theme
+            rows: bridge.gpa6InputData.triggers || []
+            titles: ["LT", "RT"]
+            sticks: false
+            translator: page.tr
+        }
+
         GridLayout {
+            visible: !bridge.gpa6Input
             Layout.fillWidth: true
             columns: page.availableWidth < 850 ? 1 : 2
             opacity: bridge.betaReadAvailable ? 1.0 : 0.62
@@ -257,6 +268,7 @@ ScrollView {
         }
 
         RowLayout {
+            visible: !bridge.gpa6Input
             Layout.fillWidth: true
             spacing: 10
             Button {

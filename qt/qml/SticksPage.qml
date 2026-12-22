@@ -81,7 +81,7 @@ ScrollView {
                     Item { Layout.fillWidth: true }
                     Button {
                         text: tr("Считать активный профиль")
-                        enabled: bridge.betaReadAvailable && !bridge.busy
+                        enabled: bridge.inputReadAvailable && !bridge.busy
                         onClicked: bridge.readSticks()
                         background: Rectangle {
                             radius: 9
@@ -101,12 +101,13 @@ ScrollView {
 
                 Label {
                     Layout.fillWidth: true
-                    text: bridge.betaReason || bridge.sticksStatus
-                    color: bridge.betaReadAvailable ? page.theme.textMain : page.theme.warnColor
+                    text: bridge.gpa6Input ? bridge.gpa6InputReason : (bridge.betaReason || bridge.sticksStatus)
+                    color: bridge.inputReadAvailable ? page.theme.textMain : page.theme.warnColor
                     font.pixelSize: 12
                     wrapMode: Text.WordWrap
                 }
                 Label {
+                    visible: !bridge.gpa6Input
                     Layout.fillWidth: true
                     text: tr("Настройки записываются в память активного профиля; другие параметры профиля не меняются. Кривые встроенного профиля показаны для справки. В Linux редактирование отключено: Native SDL читает стики до применения этих кривых. Аппаратные настройки ниже доступны отдельно.")
                     color: page.theme.textDim
@@ -116,7 +117,17 @@ ScrollView {
             }
         }
 
+        Gpa6Curves {
+            visible: bridge.gpa6Input
+            theme: page.theme
+            rows: bridge.gpa6InputData.sticks || []
+            titles: [tr("Левый стик"), tr("Правый стик")]
+            sticks: true
+            translator: page.tr
+        }
+
         GridLayout {
+            visible: !bridge.gpa6Input
             Layout.fillWidth: true
             columns: page.availableWidth < 850 ? 1 : 2
             opacity: bridge.betaReadAvailable ? 1.0 : 0.62
@@ -334,6 +345,7 @@ ScrollView {
         }
 
         RowLayout {
+            visible: !bridge.gpa6Input
             Layout.fillWidth: true
             spacing: 10
             Button {
@@ -368,7 +380,16 @@ ScrollView {
             }
         }
 
+        Label {
+            visible: bridge.gpa6Input
+            Layout.fillWidth: true
+            color: page.theme.textDim
+            text: tr("Аппаратные настройки GPA6 пока не поддерживаются.")
+            wrapMode: Text.WordWrap
+        }
+
         Rectangle {
+            visible: !bridge.gpa6Input
             Layout.fillWidth: true
             implicitHeight: hardwareColumn.implicitHeight + 30
             radius: 14

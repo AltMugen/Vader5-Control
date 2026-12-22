@@ -86,6 +86,7 @@ class Bridge(QObject):
         self._tester_timer.timeout.connect(self.pollTester)
 
         self._input_profiles = {}
+        self._gpa6_input = None
         self._input_originals = {}
         self._sticks_draft = None
         self._trigger_draft = None
@@ -161,8 +162,35 @@ class Bridge(QObject):
             return self._loc('Формат этой прошивки пока не поддерживается редактором.')
         return ''
 
+    @Property(bool, notify=snapshotChanged)
+    def gpa6Input(self):
+        return bool(self.state.snapshot and self.state.snapshot.dialect == 'gpa6')
+
+    @Property(bool, notify=snapshotChanged)
+    def inputReadAvailable(self):
+        return self.betaReadAvailable or bool(self.state.snapshot_fresh and
+            input_service.gpa6_input_available(self.state.snapshot))
+
+    @Property('QVariantMap', notify=inputChanged)
+    def gpa6InputData(self):
+        if not self.inputReadAvailable or not self.gpa6Input or not self._gpa6_input:
+            return {}
+        snapshot, result = self._gpa6_input
+        if snapshot != self.state.snapshot:
+            return {}
+        views = [curve.view() for curve in result.curves]
+        return {'profile': snapshot.config.profile + 1,
+                'sticks': views[:2], 'triggers': views[2:]}
+
+    @Property(str, notify=snapshotChanged)
+    def gpa6InputReason(self):
+        if not self.inputReadAvailable:
+            return self._loc('GPA6: считайте актуальный снимок поддерживаемой прошивки.')
+        return self._loc('GPA6: только чтение XMUL v10. Запись настроек пока отключена.')
+
     def _clear_legacy_settings(self):
         self._input_profiles.clear()
+        self._gpa6_input = None
         self._sticks_draft = None
         self._trigger_draft = None
         self._hardware_state = None
@@ -784,11 +812,11 @@ class Bridge(QObject):
 
     @Property(bool, notify=inputChanged)
     def sticksEditable(self):
-        return bool(input_service.backend.WINDOWS)
+        return bool(input_service.backend.WINDOWS) and not self.gpa6Input
 
     @Property(bool, notify=inputChanged)
     def triggersEditable(self):
-        return True
+        return not self.gpa6Input
 
     @Property(str, notify=inputChanged)
     def sticksStatus(self):
@@ -1021,6 +1049,8 @@ class Bridge(QObject):
         self._battery_preview = None
         old_key = self.state.draft_key
         fresh = self.state.apply_snapshot(payload['snapshot'])
+        self._gpa6_input = None
+        self.inputChanged.emit()
         if old_key != self.state.draft_key:
             self._clear_legacy_settings()
         if fresh:
@@ -1521,6 +1551,8 @@ class Bridge(QObject):
         if kind == 'animation' and self.state.animation_draft == before.get('animation'):
             self.state.animation_dirty = False
         self.state.apply_snapshot(result.snapshot)
+        self._gpa6_input = None
+        self.inputChanged.emit()
         self._status = ('Запись и сохранение подтверждены LSTA.' if result.persistence_verified else
                         'Запись подтверждена обратным чтением; постоянное сохранение не подтверждено.')
         self._error = ''
@@ -1637,6 +1669,26 @@ class Bridge(QObject):
 
     @Slot(str)
     def readInput(self, kind):
+        if self.gpa6Input:
+            if not self.inputReadAvailable or self._normalize_input_kind(kind) is None:
+                self._set_status(self.gpa6InputReason, self.gpa6InputReason)
+                return
+            if self.busy:
+                return
+            snapshot = self.state.snapshot
+            self._gpa6_input = None
+            self.inputChanged.emit()
+
+            def done(result):
+                if not self.state.snapshot_fresh or self.state.snapshot != snapshot:
+                    raise input_service.protocol.DeviceError('rgb_stale')
+                self._gpa6_input = (snapshot, result)
+                self.inputChanged.emit()
+                self._status = 'Кривые XMUL считаны. Запись отключена.'
+
+            self._run_job('read_gpa6_input', lambda: input_service.read_gpa6_input(snapshot),
+                          done, 'Чтение настроек активного профиля…')
+            return
         if self.state.snapshot is not None and not self.betaReadAvailable:
             self._set_status(self.betaReason, self.betaReason)
             return
@@ -1673,6 +1725,9 @@ class Bridge(QObject):
 
     @Slot(str)
     def applyInput(self, kind):
+        if self.gpa6Input:
+            self._set_status(self.gpa6InputReason, self.gpa6InputReason)
+            return
         self._stop_tester()
         if self.busy:
             return
@@ -1735,6 +1790,9 @@ class Bridge(QObject):
 
     @Slot(str)
     def restoreInput(self, kind):
+        if self.gpa6Input:
+            self._set_status(self.gpa6InputReason, self.gpa6InputReason)
+            return
         self._stop_tester()
         if self.busy:
             return

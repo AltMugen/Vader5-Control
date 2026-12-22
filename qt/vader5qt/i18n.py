@@ -38,6 +38,11 @@ _RAW = r'''
 Запись подтверждена обратным чтением; постоянное сохранение не подтверждено.|||Write verified by readback; persistence is not confirmed.
 Запись не подтверждена. Считайте устройство заново.|||Write was not confirmed. Read the controller again.
 Сначала считайте актуальное состояние устройства.|||First read the current controller state.
+GPA6: считайте актуальный снимок поддерживаемой прошивки.|||GPA6: read a current snapshot of supported firmware.
+GPA6: только чтение XMUL v10. Запись настроек пока отключена.|||GPA6: XMUL v10 read-only. Writing settings is disabled for now.
+Кривые XMUL считаны. Запись отключена.|||XMUL curves read. Writing is disabled.
+Запись отсутствует или пуста.|||Record absent or empty.
+Аппаратные настройки GPA6 пока не поддерживаются.|||GPA6 hardware settings are not supported yet.
 GPA6: этот редактор пока использует формат 7.1. Запись отключена.|||GPA6: this editor still uses the 7.1 format. Writing is disabled.
 Формат этой прошивки пока не поддерживается редактором.|||This firmware format is not supported by the editor yet.
 Дождитесь завершения операции перед закрытием окна.|||Wait for the operation to finish before closing the window.
