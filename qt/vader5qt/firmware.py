@@ -78,6 +78,7 @@ LINUX_TERMINALS = (
     ('x-terminal-emulator', ('-e',)),
     ('gnome-terminal', ('--',)),
     ('konsole', ('-e',)),
+    ('ghostty', ('--gtk-single-instance=false', '-e')),
     ('xfce4-terminal', ('-x',)),
     ('mate-terminal', ('-x',)),
     ('kitty', ()),
