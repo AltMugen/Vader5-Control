@@ -13,7 +13,7 @@ class NativeFirmwareQmlTests(unittest.TestCase):
         self.assertIn('onAccepted: owner.addUrls(selectedFiles)',section)
         self.assertIn('owner.addUrls(event.urls)',section)
         self.assertEqual(section.count('owner.addUrls('),2)
-        for roles in ('["main"]','["rf"]','["si-source","si-target","loader"]','["dongle"]'):
+        for roles in ('["main"]','["rf"]','["si-target"]','["dongle"]'):
             self.assertIn('roles:'+roles,ui)
         self.assertEqual(ui.count('FirmwareFilesSection {'),4)
         body=ui[ui.index('function addUrls'):ui.index('    Dialog {')]

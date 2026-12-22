@@ -17,7 +17,7 @@ from ux_smoke import Bridge, I18n, OfflineReader, OfflineFirmware
 
 FILES = [
     ('main','F5-Main-7.2.2.8.bin','7.2.2.8'),('rf','F5-RF-1.0.4.8.bin','1.0.4.8'),
-    ('si-source','SI_3.5.1.8.ufw','3.5.1.8'),('si-target','SI_3.6.0.5.ufw','3.6.0.5'),
+    ('si-target','SI_3.6.0.5.ufw','3.6.0.5'),
     ('loader','SI-loader.bin','—'),('dongle','F5-Dongle.bin','0.4.8.5'),
 ]
 
@@ -43,11 +43,11 @@ class FakeNative(OfflineFirmware):
                     'nextChip':'dongle' if inspected else '', 'dryRunReady':inspected and self.checked,'message':'','warnings':[],'missing':[],
                     'platformSupported':True,'platformWarning':'','canInspect':True,'canDryRun':inspected,'canFlash':inspected and self.checked,
                     'device':{'kind':'dongle','location':'fake','main':'7.2.2.8','si':'3.6.0.5','version':'0.4.8.4','crc':'abc12345'} if inspected else {}}
-        required=['rf','si-source','si-target','loader']
+        required=['rf','si-target','loader']
         missing=[kind for kind in required if not any(f['role']==kind for f in files)] if self.mode!='empty' else []
         inspected=self.mode=='inspected';valid=inspected and not missing and any(f['role']=='main' for f in files)
         stages=[{'chip':'rf','current':'1.0.4.8' if self.rf_done else '1.0.3.2','target':'1.0.4.8','status':'matched' if self.rf_done else 'ready' if valid else 'missing','required':True,'path':'/offline/F5-RF-1.0.4.8.bin' if valid else '', 'reason':'Требуется перед SI и Main.'},
-                {'chip':'si','current':'3.5.1.8','target':'3.6.0.5','status':'ready' if valid and self.rf_done else 'pending' if valid else 'missing','required':True,'path':'/offline/SI_3.6.0.5.ufw' if valid else '', 'reason':'Нужны исходный и новый образ, загрузчик.'},
+                {'chip':'si','current':'3.5.1.8','target':'3.6.0.5','status':'ready' if valid and self.rf_done else 'pending' if valid else 'missing','required':True,'path':'/offline/SI_3.6.0.5.ufw' if valid else '', 'reason':'Нужна новая прошивка SI и подготовка служебного компонента.'},
                 {'chip':'main','current':'7.1.5.4','target':'7.2.2.8','status':'blocked','required':True,'path':'/offline/F5-Main-7.2.2.8.bin','reason':'Сначала совместимые RF и SI.'},
                 {'chip':'dongle','current':'—','target':'4.6.7','status':'reconnect','required':False,'path':'','reason':'Подключение отдельного приёмника.'}] if inspected else []
         return {'files':files,'stages':stages,'ready':valid,'inspected':inspected,'binaryPinned':True,'busy':False,'nextChip':('si' if self.rf_done else 'rf') if valid else '',
@@ -62,6 +62,12 @@ class FakeNative(OfflineFirmware):
             name=Path(str(path)).name
             if name in [x[1] for x in FILES] and name not in self.chosen:self.chosen.append(name)
         self.checked=False;self.nativePlanChanged.emit()
+
+    @Slot()
+    def prepareSILoader(self):
+        self.calls.append(("prepare-service-only",))
+        if "SI-loader.bin" not in self.chosen:self.chosen.append("SI-loader.bin")
+        self.nativePlanChanged.emit()
 
     @Slot(str)
     def removeFirmwareFile(self,path):
@@ -131,7 +137,11 @@ def main(output):
                 select([FILES[0][1]]);click('nativeInspectButton')
                 assert firmware.nativePlan['missing'] and not find('nativeDryRunButton').property('enabled') and not find('nativeFlashButton').property('enabled')
                 assert window.grabWindow().save(str(out/f'{p}-missing.png'))
-                select([x[1] for x in FILES[1:]])
+                select([x[1] for x in FILES[1:] if x[0]!='loader'])
+                assert firmware.nativePlan['missing']==['loader']
+                assert not find('nativeFlashButton').property('enabled')
+                click('prepareSILoaderButton')
+                assert firmware.calls[-1]==('prepare-service-only',)
                 assert firmware.nativePlan['ready'] and find('nativeDryRunButton').property('enabled') and not find('nativeFlashButton').property('enabled')
                 click('nativeDryRunButton');assert find('nativeFlashButton').property('enabled')
                 assert window.grabWindow().save(str(out/f'{p}-ready.png'))
@@ -143,14 +153,14 @@ def main(output):
                 assert not find('nativeFlashButton').property('enabled') and not find('nativeDryRunButton').property('enabled')
                 assert firmware.nativePlan['nextChip']==''
                 # Explicit new inspect, then SI verify/dry-run and separate
-                # confirmation mentioning all three required SI artifacts.
+                # confirmation mentioning only target SI.
                 click('nativeInspectButton');assert firmware.nativePlan['nextChip']=='si'
                 click('nativeDryRunButton');click('nativeFlashButton')
                 dialog=find('nativeFlashDialog',QObject);assert dialog.property('visible')
                 assert not find('confirmNativeFlashButton').property('enabled')
                 requested=dialog.property('requestedFiles')
                 if hasattr(requested,'toVariant'):requested=requested.toVariant()
-                assert len(requested)==3,requested
+                assert len(requested)==1 and requested[0]["role"]=="si-target",requested
                 ack=find('nativeFlashAcknowledgement');ack.setProperty('checked',True);wait()
                 assert window.grabWindow().save(str(out/f'{p}-si-confirmation.png'))
                 click('confirmNativeFlashButton');assert firmware.calls[-1]==('terminal-only-fake','si')

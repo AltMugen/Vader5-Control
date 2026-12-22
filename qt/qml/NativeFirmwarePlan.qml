@@ -81,7 +81,8 @@ ColumnLayout {
             "Reported SI version meets requirement; not byte-verified":"Считанная версия SI соответствует требованию; побайтовое совпадение не проверено.",
             "Automatic SI downgrade refused":"Автоматический откат SI заблокирован.",
             "Native SI only supports Main 7.1.5.4, SI 3.5.1.8, RF exactly 1.0.4.8":"Обновление SI поддерживает только Main 7.1.5.4, SI 3.5.1.8 и строго RF 1.0.4.8.",
-            "Select exact source SI 3.5.1.8, target SI 3.6.0.5 and pinned BR23 loader":"Выберите точные SI 3.5.1.8 (исходник), SI 3.6.0.5 (новый образ) и закреплённый загрузчик BR23.",
+            "Select target SI 3.6.0.5":"Выберите образ SI 3.6.0.5.",
+            "Prepare the verified SI service loader":"Подготовьте служебный компонент SI.",
             "Complete exact RF 1.0.4.8 before SI":"Сначала завершите обновление до точной RF 1.0.4.8.",
             "Native SI experimental; source backup and root/admin required":"Обновление SI экспериментальна; нужны резервная копия исходника и права root/администратора.",
             "SI: isolated USB bus on Linux; Windows hardware not yet tested. No automatic retry.":"SI: изолированная USB-шина на Linux; физический Windows-тест пока не проводился. Автоматического повтора нет.",
@@ -125,7 +126,7 @@ ColumnLayout {
         let key = String(role || "").toLowerCase().replace(/[- ]/g,"_")
         let labels = {main:"Main", rf:"RF", dongle:tr("Приёмник"), si:"SI", si_source:tr("SI · исходный образ"),
             source_si:tr("SI · исходный образ"), si_old:tr("SI · исходный образ"),
-            si_target:tr("SI · новый образ"), target_si:tr("SI · новый образ"), si_new:tr("SI · новый образ"),
+            si_target:tr("SI · новая прошивка"), target_si:tr("SI · новый образ"), si_new:tr("SI · новый образ"),
             loader:tr("SI · загрузчик"), si_loader:tr("SI · загрузчик"), unknown:tr("Не определён")}
         return labels[key] || String(role || tr("Не определён"))
     }
@@ -177,7 +178,7 @@ ColumnLayout {
         property var requestedFiles: []
         function ask(){
             requestedChip=planView.plan.nextChip||"";requestedStage=planView.nextStage
-            requestedFiles=planView.files.filter(f=>String(requestedChip).toLowerCase()==="si" ? ["si-source","si-target","loader"].indexOf(String(f.role))>=0 : String(f.path)===String(requestedStage.path)||String(f.role)===String(requestedChip))
+            requestedFiles=planView.files.filter(f=>String(requestedChip).toLowerCase()==="si" ? String(f.role)==="si-target" : String(f.path)===String(requestedStage.path)||String(f.role)===String(requestedChip))
             ack.checked=false;open()
         }
         contentItem: ColumnLayout {
@@ -199,7 +200,7 @@ ColumnLayout {
                         }
                     }
                     Label {Layout.fillWidth:true;visible:!nativeFlashDialog.requestedFiles.length&&!!nativeFlashDialog.requestedStage.path;text:String(nativeFlashDialog.requestedStage.path||"");color:planView.theme.textDim;wrapMode:Text.WrapAnywhere;font.pixelSize:11}
-                    Label {Layout.fillWidth:true;visible:String(nativeFlashDialog.requestedChip).toLowerCase()==="si";text:planView.tr("SI использует исходный образ, новый образ, загрузчик и резервную копию. Подтверждения и возможные права администратора — только в терминале.");color:planView.theme.warnColor;wrapMode:Text.WordWrap;font.pixelSize:11}
+                    Label {Layout.fillWidth:true;visible:String(nativeFlashDialog.requestedChip).toLowerCase()==="si";text:planView.tr("SI будет считана и сверена с эталоном; полная резервная копия проверяется перед записью. Подтверждения и возможные права администратора — только в терминале.");color:planView.theme.warnColor;wrapMode:Text.WordWrap;font.pixelSize:11}
                 }
             }
             CheckBox {id:ack;objectName:"nativeFlashAcknowledgement";text:planView.tr("Я понимаю риск и хочу открыть терминал");Layout.fillWidth:true}
@@ -271,11 +272,11 @@ ColumnLayout {
         text:planView.plan.nextChip==="dongle" ? planView.tr("Для продолжения откройте окно обновления USB-приёмника.") : planView.planText(String(planView.plan.message||planView.tr("Считайте версии и добавьте нужные образы. Проверки не изменяют устройство.")))
     }
     Rectangle {
-        visible:planView.missing.length>0 || planView.warnings.length>0
+        visible:planView.missing.some(role=>role!=="loader") || planView.warnings.length>0
         Layout.fillWidth:true;implicitHeight:warningBody.implicitHeight+24;radius:10;color:"#30271d";border.color:planView.theme.warnColor
         ColumnLayout {
             id:warningBody;anchors.left:parent.left;anchors.right:parent.right;anchors.margins:12;y:12;spacing:5
-            Label{visible:planView.missing.length>0;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.warnColor;font.bold:true;text:planView.tr("Не хватает файлов:")+" "+planView.missing.map(role=>planView.roleLabel(role)).join(" · ")}
+            Label{visible:planView.missing.some(role=>role!=="loader");Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.warnColor;font.bold:true;text:planView.tr("Не хватает файлов:")+" "+planView.missing.filter(role=>role!=="loader").map(role=>planView.roleLabel(role)).join(" · ")}
             Repeater{model:planView.warnings;delegate:Label{required property var modelData;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.warnColor;text:"• "+planView.planText(String(modelData))}}
         }
     }
@@ -306,10 +307,33 @@ ColumnLayout {
         FirmwareFilesSection {
             objectName:"siFirmwareSection"
             owner:planView
-            roles:["si-source","si-target","loader"]
+            roles:["si-target"]
             heading:planView.tr("SI · вспомогательный контроллер")
-            description:planView.tr("Для обновления SI нужны исходная прошивка, новый образ и загрузчик. Если SI уже совместима, обновление не требуется.")
+            description:planView.tr("Выберите только новую прошивку SI. Текущая версия проверяется, резервная копия создаётся автоматически. Если SI уже совместима, обновление не требуется.")
             Layout.columnSpan:parent.columns
+        }
+    }
+
+    FileDialog {
+        id:localLoaderDialog
+        title:planView.tr("Выбрать локальный служебный компонент SI")
+        fileMode:FileDialog.OpenFile
+        nameFilters:["Binary (*.bin)"]
+        onAccepted:planView.addUrls(selectedFiles)
+    }
+    Rectangle {
+        visible:!!planView.plan.loaderPreparing || planView.missing.indexOf("loader")>=0
+        Layout.fillWidth:true;implicitHeight:loaderBody.implicitHeight+24;radius:10;color:planView.theme.surface;border.color:planView.theme.border
+        ColumnLayout {
+            id:loaderBody;anchors.left:parent.left;anchors.right:parent.right;anchors.margins:12;y:12;spacing:7
+            Label{Layout.fillWidth:true;text:planView.tr("Подготовка SI");font.bold:true;color:planView.theme.textMain}
+            Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.textDim;text:planView.tr("Для чтения резервной копии нужен служебный компонент. Его можно один раз загрузить с GitHub; программа проверит SHA-256 и сохранит локально.")}
+            RowLayout {
+                Layout.fillWidth:true
+                ActionButton{objectName:"prepareSILoaderButton";paletteSource:planView.theme;primary:true;text:planView.plan.loaderPreparing?planView.tr("Подготовка…"):planView.tr("Подготовить SI");enabled:!planView.locked&&!planView.selectionLocked;onClicked:planView.firmware.prepareSILoader()}
+                Button{text:planView.tr("Выбрать локальный файл…");enabled:!planView.locked&&!planView.selectionLocked;onClicked:localLoaderDialog.open()}
+                Item{Layout.fillWidth:true}
+            }
         }
     }
 

@@ -1,4 +1,4 @@
-"""Known-file, explicit-stage planner for native Go flasher commit 4af3901.
+"""Known-file, explicit-stage planner for native Go flasher commit 6418b36.
 
 Only exact locally supplied approved kit files can enter automatic grouping.
 No executable is run by this pure planner. Native CLI verifies each selected
@@ -14,10 +14,10 @@ import re
 import stat
 import time
 
-COMMIT="4af3901b9e592ef7db30e8c6cf3b9fb570ddb390"
+COMMIT="6418b3644b8e9fec2f0e1433dafe1de23637f96e"
 PINNED_BINARY={
-    "linux":"122878dcb0abd49814c551f35804c84bdfb1b5c094804fde99e736a8bdaf0973",
-    "win32":"bb9d140e2ffeb0dca60d0eb32d85f4368063b794ec9b6f441b89bbfe4471a64d",
+    "linux":"27dfa1b769d61f75556c2b2071577a1c510150b917f92e7988000289faee640f",
+    "win32":"f25da94c551e8dfd29188dc9137954d6b5be5cf60512bd9015f04922405412c7",
 }
 # Stock hashes from published F5 kit manifests and Go verifier; custom Main
 # is the byte-identical verified local d99a60b build (retains 7.2.2.8 version).
@@ -264,14 +264,14 @@ def make_plan(files,identity=None,completed=None):
                 else:
                     stages.append(_stage("si",identity.si,"3.6.0.5","blocked",f.path if f else "",reason="Automatic SI downgrade refused"))
             else:
-                absent=[role for role in ("si-source","si-target","loader") if role not in files]
+                absent=["si-target"] if f is None else (["loader"] if "loader" not in files else [])
                 missing.extend(absent)
                 if identity.main!="7.1.5.4" or identity.si!="3.5.1.8" or _version(identity.version)>_version("1.0.4.8"):
                     stages.append(_stage("si",identity.si,"3.6.0.5","blocked",f.path if f else "",
                         reason="Native SI only supports Main 7.1.5.4, SI 3.5.1.8, RF exactly 1.0.4.8"))
                 elif absent:
                     stages.append(_stage("si",identity.si,"3.6.0.5","missing",f.path if f else "",
-                        reason="Select exact source SI 3.5.1.8, target SI 3.6.0.5 and pinned BR23 loader"))
+                        reason="Select target SI 3.6.0.5" if f is None else "Prepare the verified SI service loader"))
                 elif identity.version!="1.0.4.8":
                     stages.append(_stage("si",identity.si,"3.6.0.5","pending",f.path,
                         reason="Complete exact RF 1.0.4.8 before SI"))
@@ -308,7 +308,7 @@ def make_plan(files,identity=None,completed=None):
 
 def bundled_binary_path(name):
     suffix=".exe" if name.startswith("win") else ""
-    return Path(__file__).resolve().parents[1]/"native-flasher"/("flydigi-vader-5-pro-flasher-4af3901"+suffix)
+    return Path(__file__).resolve().parents[1]/"native-flasher"/("flydigi-vader-5-pro-flasher-6418b36"+suffix)
 
 
 def next_stage(stages):
@@ -334,8 +334,7 @@ def flash_args(chip,f,files,backup=None):
         p=Path(backup)
         if p.exists() or p.is_symlink():
             raise PlanError("SI backup destination must not exist")
-        return ["flash","--loader",files["loader"].path,"--source",files["si-source"].path,
-                "--backup",str(p),"si",f.path]
+        return ["flash","--loader",files["loader"].path,"--backup",str(p),"si",f.path]
     return ["flash",chip,f.path]
 
 
@@ -367,10 +366,46 @@ def stage_command_files(binary,chip,files,directory):
 
     executable=copy_checked(binary["path"],directory/Path(binary["path"]).name,
                             binary["sha256"],binary["size"],True)
-    roles=("si-source","si-target","loader") if chip=="si" else (chip,)
+    roles=("si-target","loader") if chip=="si" else (chip,)
     staged={}
     for role in roles:
         f=files[role];suffix=".ufw" if role.startswith("si-") else ".bin"
         path=copy_checked(f.path,directory/(role+suffix),f.sha256,f.size)
         staged[role]=replace(f,path=path)
     return executable,staged
+
+# The publicly hosted loader is not included in the application or firmware.
+# A user may import the verified file or fetch the exact pinned revision once.
+LOADER_HASH="7384429e33ee1f340fbffe46aa928a0099c163e1374a40f6f9f27468a6f16ddf"
+LOADER_SIZE=11264
+LOADER_URL="https://raw.githubusercontent.com/kagaimiq/jl-uboot-tool/adb3f18889e88ac512ce0a3c4d8cc3d3cb30696a/data/loaderblobs/usb/br23loader.bin"
+
+def cache_loader(data, directory):
+    import os
+    import tempfile
+    if len(data)!=LOADER_SIZE or hashlib.sha256(data).hexdigest()!=LOADER_HASH:
+        raise PlanError("SI service loader integrity check failed")
+    directory=Path(directory)
+    directory.mkdir(mode=0o700,parents=True,exist_ok=True)
+    destination=directory/"br23loader.bin"
+    fd,tmp=tempfile.mkstemp(prefix=".loader-",dir=directory)
+    try:
+        with os.fdopen(fd,"wb") as stream:
+            stream.write(data);stream.flush();os.fsync(stream.fileno())
+        os.replace(tmp,destination)
+    finally:
+        if os.path.exists(tmp): os.unlink(tmp)
+    return classify_file(str(destination))
+
+def cached_loader(directory):
+    try:
+        item=classify_file(str(Path(directory)/"br23loader.bin"))
+        return item if item.role=="loader" else None
+    except PlanError:
+        return None
+
+def download_loader(directory):
+    from urllib.request import urlopen
+    with urlopen(LOADER_URL,timeout=15) as response:
+        data=response.read(LOADER_SIZE+1)
+    return cache_loader(data,directory)

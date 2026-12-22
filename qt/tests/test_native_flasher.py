@@ -37,12 +37,14 @@ class PlannerTests(unittest.TestCase):
         stages,missing,_=native.make_plan(files,wired())
         self.assertEqual([x["chip"] for x in stages],["rf","si","main","dongle"])
         self.assertEqual(native.next_stage(stages)["chip"],"rf")
-        for role in ("si-source","loader","si-target"):
+        for role in ("loader","si-target"):
             subset={k:v for k,v in files.items() if k!=role}
             stages,missing,_=native.make_plan(subset,wired())
             self.assertIn(role,missing)
             self.assertEqual(next(x for x in stages if x["chip"]=="si")["status"],"missing")
+        files.pop("si-source")
         stages,missing,_=native.make_plan(files,wired(rf="1.0.4.8",crc="24040e04"))
+        self.assertFalse(missing)
         self.assertEqual(native.next_stage(stages)["chip"],"si")
         stages,missing,_=native.make_plan(files,wired(si="3.6.0.5",rf="1.0.4.8",crc="24040e04"))
         self.assertEqual(native.next_stage(stages)["chip"],"main")
@@ -127,6 +129,38 @@ class PlannerTests(unittest.TestCase):
                 sidecar.write_text(json.dumps({**meta,**bad}))
                 with self.assertRaises(native.PlanError):native.classify_file(str(p))
 
+    def test_cache_integrity_and_single_si_selection(self):
+        blob=b"synthetic pinned loader"
+        target=b"synthetic target SI"
+        digest=hashlib.sha256(blob).hexdigest()
+        target_hash=hashlib.sha256(target).hexdigest()
+        known={digest:("loader","BR23",len(blob),"","loader"),
+               target_hash:("si-target","3.6.0.5",len(target),"12345678","current")}
+        with tempfile.TemporaryDirectory() as d,patch.object(native,"KNOWN",known),patch.object(native,"LOADER_HASH",digest),patch.object(native,"LOADER_SIZE",len(blob)):
+            root=Path(d);cache=root/"si-tools"
+            f=native.cache_loader(blob,cache)
+            self.assertEqual(native.cached_loader(cache),f)
+            with self.assertRaises(native.PlanError):native.cache_loader(b"bad",cache)
+            self.assertEqual(Path(f.path).read_bytes(),blob)
+            image=root/"target.ufw";image.write_bytes(target)
+            c=firmware.FirmwareController(terminal_state_dir=root/"active")
+            with patch.object(native,"download_loader") as net:
+                c.addFirmwareFiles([str(image)])
+                net.assert_not_called()
+            self.assertEqual(set(c._native_files),{"si-target","loader"})
+            c._native_verified_identity(wired(rf="1.0.4.8",crc="24040e04"))
+            self.assertFalse(c.nativePlan["missing"])
+            self.assertEqual(c.nativePlan["nextChip"],"si")
+            c.removeFirmwareFile(str(image))
+            self.assertEqual(c._native_files,{})
+            self.assertTrue(Path(f.path).exists())
+            Path(f.path).write_bytes(b"tampered")
+            self.assertIsNone(native.cached_loader(cache))
+            c.addFirmwareFiles([str(image)])
+            c._native_verified_identity(wired(rf="1.0.4.8",crc="24040e04"))
+            self.assertEqual(c.nativePlan["missing"],["loader"])
+            self.assertFalse(c.nativePlan["canFlash"])
+
     def test_verify_identity_and_si_arguments(self):
         f=artifact("si-target","3.6.0.5")
         text=f"Image: si, {f.size} bytes, CRC {f.crc}, factory SI 3.6.0.5 (flash payload CRC)\nSHA-256: {f.sha256}"
@@ -137,7 +171,7 @@ class PlannerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             backup=Path(d)/"backup.bin"
             args=native.flash_args("si",f,current_files(),backup)
-            self.assertEqual(args,["flash","--loader","/tmp/loader","--source","/tmp/si-source","--backup",str(backup),"si","/tmp/si-target"])
+            self.assertEqual(args,["flash","--loader","/tmp/loader","--backup",str(backup),"si","/tmp/si-target"])
             backup.touch()
             with self.assertRaises(native.PlanError):native.flash_args("si",f,current_files(),backup)
 

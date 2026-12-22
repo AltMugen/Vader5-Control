@@ -323,6 +323,7 @@ class FirmwareController(QObject):
     journalChanged = Signal()
     outputChanged = Signal()
     nativePlanChanged = Signal()
+    loaderPrepared = Signal(object)
 
     def __init__(self, parent=None, *, terminal_state_dir=None):
         super().__init__(parent)
@@ -334,6 +335,9 @@ class FirmwareController(QObject):
         self._external = False
         self._binary = None
         self._native_files = {}
+        self._loader_cache = self._terminal_dir.parent / "si-tools"
+        self._loader_preparing = False
+        self.loaderPrepared.connect(self._finish_loader_preparation)
         self._native_identity = None
         self._native_inspected_at = 0.0
         self._native_dry = None
@@ -428,7 +432,7 @@ class FirmwareController(QObject):
         stage = native.next_stage(stages)
         pinned = native.binary_pinned(self._binary,_platform_name())
         supported = native.platform_supported(_platform_name())
-        busy = self._busy or self._pad_busy() or bool(self._native_chain)
+        busy = self._busy or self._pad_busy() or bool(self._native_chain) or self._loader_preparing
         can_inspect = bool(pinned and supported and not busy and not self._links_only)
         ready = bool(stage and not missing and not any(s["status"]=="blocked" for s in stages)
                      and not self._native_uncertain and not self._native_postflight)
@@ -451,7 +455,9 @@ class FirmwareController(QObject):
                 'dryRunReady':dry,'canInspect':can_inspect,
                 'canDryRun':bool(can_inspect and ready),'canFlash':bool(can_inspect and dry),
                 'busy':busy,'message':self._native_message,
-                'selectionLocked':bool(self._native_postflight),
+                'selectionLocked':bool(self._native_postflight) or self._loader_preparing,
+                'loaderPreparing':self._loader_preparing,
+                'loaderReady': 'loader' in self._native_files,
                 'device':({'location':identity.location,'kind':identity.kind,'main':identity.main,
                            'si':identity.si,'version':identity.version,'crc':identity.crc} if identity else {})}
 
@@ -474,11 +480,23 @@ class FirmwareController(QObject):
 
     @Slot('QVariantList')
     def addFirmwareFiles(self, paths):
-        if self._busy or self._pad_busy() or self._links_only or self._native_postflight:
+        if self._busy or self._pad_busy() or self._loader_preparing or self._links_only or self._native_postflight:
             return
         try:
-            self._native_files = native.group_files(self._native_files,[self.localPath(p) for p in paths])
-        except (native.PlanError,FirmwareError,TypeError) as error:
+            files = native.group_files(self._native_files,[self.localPath(p) for p in paths])
+            old_si=files.pop("si-source",None)
+            if old_si is not None and not files:
+                raise native.PlanError("Выбран старый образ SI 3.5.1.8. Нужен новый образ SI 3.6.0.5.")
+            if "loader" in files:
+                loader=files.pop("loader")
+                if loader.path!=str((self._loader_cache/"br23loader.bin").resolve()):
+                    with open(loader.path,"rb") as stream:
+                        native.cache_loader(stream.read(native.LOADER_SIZE+1),self._loader_cache)
+            if "si-target" in files:
+                loader=native.cached_loader(self._loader_cache)
+                if loader is not None: files["loader"]=loader
+            self._native_files=files
+        except (native.PlanError,FirmwareError,TypeError,OSError) as error:
             self._native_message = str(error)
             self._set_status(str(error),str(error))
             return
@@ -488,21 +506,53 @@ class FirmwareController(QObject):
 
     @Slot(str)
     def removeFirmwareFile(self,path):
-        if self._busy or self._pad_busy() or self._native_postflight:
+        if self._busy or self._pad_busy() or self._loader_preparing or self._native_postflight:
             return
         roles=[r for r,f in self._native_files.items() if f.path==path]
         for role in roles:
             del self._native_files[role]
+        if "si-target" not in self._native_files:
+            self._native_files.pop("loader",None)
         self._native_reset()
         self.nativePlanChanged.emit()
 
     @Slot()
     def clearFirmwareFiles(self):
-        if self._busy or self._pad_busy() or self._native_postflight:
+        if self._busy or self._pad_busy() or self._loader_preparing or self._native_postflight:
             return
         self._native_files.clear()
         self._native_reset(files=True)
         self._native_message = ''
+        self.nativePlanChanged.emit()
+
+    @Slot()
+    def prepareSILoader(self):
+        if self._busy or self._pad_busy() or self._loader_preparing or self._native_postflight or self._links_only:
+            return
+        if "si-target" not in self._native_files:
+            return
+        self._loader_preparing=True
+        self._native_message="Подготовка служебного компонента SI…"
+        self.nativePlanChanged.emit()
+        def work():
+            try:
+                result=native.cached_loader(self._loader_cache) or native.download_loader(self._loader_cache)
+                self.loaderPrepared.emit(result)
+            except Exception as error:
+                self.loaderPrepared.emit(str(error))
+        threading.Thread(target=work,daemon=True).start()
+
+    @Slot(object)
+    def _finish_loader_preparation(self,result):
+        self._loader_preparing=False
+        if isinstance(result,native.FirmwareFile) and "si-target" in self._native_files:
+            self._native_files["loader"]=result
+            self._native_dry=None
+            self._native_message="Служебный компонент SI проверен. Выполните проверку без записи."
+            self._set_status(self._native_message)
+        else:
+            self._native_message="Не удалось подготовить служебный компонент SI: "+str(result)
+            self._set_status(self._native_message,self._native_message)
         self.nativePlanChanged.emit()
 
     @Slot()
@@ -598,7 +648,7 @@ class FirmwareController(QObject):
         f=self._native_files[role]
         self._native_dry=None
         self._native_stage=(chip,self._native_key(self._native_identity,stage))
-        roles=['si-source',role] if chip=='si' else [role]
+        roles=[role]
         self._native_chain=[(f'native-verify:{r}',native.verify_args(self._native_files[r])) for r in roles]
         self._native_chain.append(('native-dry',native.dry_args(chip,f)))
         try:

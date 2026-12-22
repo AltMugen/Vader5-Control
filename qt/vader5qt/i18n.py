@@ -12,6 +12,18 @@ except ImportError:  # pragma: no cover - offline tests may only have PyQt6
 
 
 _RAW = r'''
+Выберите только новую прошивку SI. Текущая версия проверяется, резервная копия создаётся автоматически. Если SI уже совместима, обновление не требуется.|||Select only the new SI firmware. The installed version is checked and a backup is created automatically. No update is needed if SI is already compatible.
+SI · новая прошивка|||SI · new firmware
+Подготовка SI|||SI setup
+Подготовить SI|||Prepare SI
+Подготовка…|||Preparing…
+Выбрать локальный файл…|||Choose local file…
+Выбрать локальный служебный компонент SI|||Choose local SI service component
+Для чтения резервной копии нужен служебный компонент. Его можно один раз загрузить с GitHub; программа проверит SHA-256 и сохранит локально.|||A service component is needed to read the backup. Download it once from GitHub; the app checks SHA-256 and caches it locally.
+SI будет считана и сверена с эталоном; полная резервная копия проверяется перед записью. Подтверждения и возможные права администратора — только в терминале.|||SI is read and compared with the reference; the full backup is verified before writing. Confirmations and administrator access stay in the terminal.
+Select target SI 3.6.0.5|||Select the SI 3.6.0.5 image
+Prepare the verified SI service loader|||Prepare the verified SI service component
+
 Используйте актуальный совместимый инструмент обновления. Перед записью считайте версии, проверьте образ и план без записи.|||Use a current compatible update tool. Before writing, read the versions and check the image and plan without writing.
 Образ должен соответствовать чипу: F5-Main.bin → Main, F5-RF.bin → RF, F5-Dongle.bin → приёмник. Telink-чипы не проверяют образ во время записи, поэтому обязательны проверка образа и плана без записи.|||The image must match its chip: F5-Main.bin → Main, F5-RF.bin → RF, F5-Dongle.bin → receiver. Telink chips do not check images during writing; the image and plan checks without writing are mandatory.
 Будет открыт терминал только для выбранного компонента. Перед записью инструмент повторно проверит устройство и запросит подтверждение. Приложение не вводит пароль или подтверждение и не пишет в фоне.|||A terminal will open only for this component. Before writing, the tool checks the device again and asks for confirmation. The app never enters passwords or confirmations or writes in the background.

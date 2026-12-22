@@ -7,7 +7,7 @@ source_dir=$(cd "$1" && pwd)
 output=$2
 go_bin=${3:-go}
 case "$go_bin" in */*) go_bin=$(realpath "$go_bin");; esac
-commit=4af3901b9e592ef7db30e8c6cf3b9fb570ddb390
+commit=6418b3644b8e9fec2f0e1433dafe1de23637f96e
 [ "$(git -C "$source_dir" rev-parse HEAD)" = "$commit" ] || { echo "Wrong Go source revision" >&2; exit 1; }
 [ -z "$(git -C "$source_dir" status --porcelain)" ] || { echo "Source must be clean" >&2; exit 1; }
 [ ! -e "$output" ] || { echo "Use a new empty output path" >&2; exit 1; }
@@ -16,12 +16,12 @@ output=$(cd "$output" && pwd)
 export GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off CGO_ENABLED=0 GOARCH=amd64 GOAMD64=v1 GOFLAGS=
 "$go_bin" version | grep -q '^go version go1\.27\.3 ' || { echo "Go 1.27.3 required" >&2; exit 1; }
 (cd "$source_dir"
-  GOOS=linux "$go_bin" build -mod=readonly -trimpath -buildvcs=true -ldflags '-X main.buildVersion=4af3901' -o "$output/flydigi-vader-5-pro-flasher-4af3901" .
-  GOOS=windows "$go_bin" build -mod=readonly -trimpath -buildvcs=true -ldflags '-X main.buildVersion=4af3901' -o "$output/flydigi-vader-5-pro-flasher-4af3901.exe" .
+  GOOS=linux "$go_bin" build -mod=readonly -trimpath -buildvcs=true -ldflags '-X main.buildVersion=6418b36' -o "$output/flydigi-vader-5-pro-flasher-6418b36" .
+  GOOS=windows "$go_bin" build -mod=readonly -trimpath -buildvcs=true -ldflags '-X main.buildVersion=6418b36' -o "$output/flydigi-vader-5-pro-flasher-6418b36.exe" .
 )
 cat > "$output/SHA256SUMS.txt" <<'EOF'
-122878dcb0abd49814c551f35804c84bdfb1b5c094804fde99e736a8bdaf0973  flydigi-vader-5-pro-flasher-4af3901
-bb9d140e2ffeb0dca60d0eb32d85f4368063b794ec9b6f441b89bbfe4471a64d  flydigi-vader-5-pro-flasher-4af3901.exe
+27dfa1b769d61f75556c2b2071577a1c510150b917f92e7988000289faee640f  flydigi-vader-5-pro-flasher-6418b36
+f25da94c551e8dfd29188dc9137954d6b5be5cf60512bd9015f04922405412c7  flydigi-vader-5-pro-flasher-6418b36.exe
 EOF
 (cd "$output" && sha256sum -c SHA256SUMS.txt)
 mkdir "$output/licenses"
