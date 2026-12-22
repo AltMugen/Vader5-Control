@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 ScrollView {
     id: page
+    objectName: "sticksScroll"
     function tr(text) {
         if (typeof i18n !== "undefined" && i18n)
             return i18n.tr(text, (typeof bridge !== "undefined" && bridge && bridge.language) ? bridge.language : "ru")
@@ -384,11 +385,12 @@ ScrollView {
             visible: bridge.gpa6Input
             Layout.fillWidth: true
             color: page.theme.textDim
-            text: tr("Аппаратные настройки GPA6 пока не поддерживаются.")
+            text: bridge.globalOptions.visible ? tr("Общие аппаратные настройки доступны в разделе «Обзор».") : tr("Аппаратные настройки GPA6 пока не поддерживаются.")
             wrapMode: Text.WordWrap
         }
 
         Rectangle {
+            objectName: "legacyHardwareControls"
             visible: !bridge.gpa6Input
             Layout.fillWidth: true
             implicitHeight: hardwareColumn.implicitHeight + 30

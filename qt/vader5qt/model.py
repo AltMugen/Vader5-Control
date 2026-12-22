@@ -129,6 +129,8 @@ LTCF_STEPS = (
 )
 
 ERROR_MESSAGES = {
+    "global_format": "Формат общих настроек не поддерживается.",
+    "global_verify": "Общие настройки не прошли проверку обратным чтением.",
     'rgb_missing': 'Совместимый приёмник не найден. Подключите USB-донгл и включите геймпад в режиме донгла.',
     'rgb_multiple': 'Подключено несколько донглов. Оставьте один для настройки подсветки.',
     'rgb_permission': 'Нет доступа к HID. Выдайте права на hidraw (vader5 n) и переподключите донгл.',
@@ -293,6 +295,7 @@ class DeviceSnapshot:
     read_at: float = 0.0
     lsta: LstaStatus | None = None
     state_token: tuple | None = None
+    global_raw: bytes | None = None
 
 
 @dataclass(frozen=True)

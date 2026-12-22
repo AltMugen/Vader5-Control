@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 ScrollView {
     id: overview
+    objectName: "overviewScroll"
     function tr(text) {
         if (typeof i18n !== "undefined" && i18n)
             return i18n.tr(text, (typeof bridge !== "undefined" && bridge && bridge.language) ? bridge.language : "ru")
@@ -135,8 +136,9 @@ ScrollView {
                 }
             }
         }
+        Gpa6Globals { theme: overview.theme; translator: overview.tr }
         Rectangle {
-            visible: bridge.thirdParty.visible
+            visible: bridge.thirdParty.visible && !bridge.globalOptions.visible
             Layout.fillWidth: true
             implicitHeight: accessControl.implicitHeight + 24
             radius: 12

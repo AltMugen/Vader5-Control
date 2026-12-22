@@ -14,7 +14,7 @@ import time
 
 from PySide6.QtCore import QObject, Property, QTimer, QUrl, Signal, Slot
 
-from . import access_service, compat, input_service, model, service, gpa6_vibration
+from . import global_options, access_service, compat, input_service, model, service, gpa6_vibration
 from .i18n import translate as _translate
 from .gpa6_input import edit_axes
 from . import gpa6_stick_basic
@@ -30,6 +30,7 @@ backend = compat.backend
 class Bridge(QObject):
     draftChanged = Signal()
     snapshotChanged = Signal()
+    globalChanged = Signal()
     presetChanged = Signal()
     tilesChanged = Signal()
     previewChanged = Signal()
@@ -51,6 +52,9 @@ class Bridge(QObject):
     def __init__(self, parent=None, *, prefs_path=None, backup_dir=None, reader=None):
         super().__init__(parent)
         self.state = model.AppState()
+        self._global_draft_source = None
+        self._global_draft = {}
+        self.snapshotChanged.connect(self.globalChanged.emit)
         self._backup_dir = Path(backup_dir) if backup_dir is not None else None
         self._prefs_path = (Path(prefs_path) if prefs_path is not None
                             else self._default_prefs_path())
@@ -348,6 +352,8 @@ class Bridge(QObject):
                       done, 'Запись кривых с резервной копией и проверкой…')
 
     def _clear_legacy_settings(self):
+        self._global_draft_source = None
+        self._global_draft = {}
         self._input_profiles.clear()
         self._gpa6_input = None
         self._gpa6_axis_changes = {}
@@ -464,6 +470,69 @@ class Bridge(QObject):
     @Property('QVariantMap', notify=snapshotChanged)
     def snapshot(self):
         return self._loc(model.snapshot_summary(self.state.snapshot, self.state))
+
+    @Property('QVariantMap', notify=globalChanged)
+    def globalOptions(self):
+        snapshot = self.state.snapshot
+        visible = bool(global_options.record_supported(snapshot) and snapshot.global_raw is not None)
+        current = bool(visible and self.state.snapshot_fresh)
+        writable = bool(current and global_options.editable(snapshot))
+        access = snapshot.info.get('access') if snapshot else None
+        values = global_options.view(snapshot.global_raw) if visible else {}
+        draft = self._global_draft if current and self._global_draft_source == snapshot else {}
+        for name, value in values.items():
+            value['changed'] = name in draft
+            value['value'] = draft.get(name, value['value'])
+        return {'visible': visible, 'writable': writable, 'fresh': current,
+                'claimed': bool(access and access.owner), 'values': values, 'pending': bool(draft)}
+
+    def _set_global_option(self, name, value):
+        if self.busy or not self.globalOptions['writable'] or name not in global_options.OPTIONS:
+            return
+        snapshot = self.state.snapshot
+        option = global_options.OPTIONS[name]
+        if not option.known(snapshot.global_raw[option.offset]) or not option.accepts(value):
+            return
+        if self._global_draft_source != snapshot:
+            self._global_draft_source = snapshot
+            self._global_draft = {}
+        if int(value) == snapshot.global_raw[option.offset]:
+            self._global_draft.pop(name, None)
+        else:
+            self._global_draft[name] = value
+        self.globalChanged.emit()
+
+    @Slot(str, bool)
+    def setGlobalBool(self, name, value):
+        self._set_global_option(name, value)
+
+    @Slot(str, int)
+    def setGlobalValue(self, name, value):
+        self._set_global_option(name, value)
+
+    @Slot()
+    def resetGlobalOptions(self):
+        if not self.busy:
+            self._global_draft_source = None
+            self._global_draft = {}
+            self.globalChanged.emit()
+
+    @Slot()
+    def applyGlobalOptions(self):
+        if self.busy or not self.globalOptions['writable'] or not self.globalOptions['pending']:
+            return
+        snapshot = self.state.snapshot
+        changes = dict(self._global_draft)
+
+        def done(written):
+            if self.state.snapshot != snapshot or not self.state.snapshot_fresh:
+                self.invalidate_snapshot()
+                raise input_service.protocol.DeviceError('rgb_stale')
+            self._on_read_finished({'ok': True, 'snapshot': written.snapshot})
+            self._status = 'Общие настройки проверены в RAM. Запись во флеш отложена; постоянное сохранение не подтверждено.'
+
+        self._run_job('write_global_options', lambda: global_options.apply(snapshot, changes, self._backup_dir),
+                      done, 'Запись общих настроек и проверка каждой опции…')
 
     @Property('QVariantMap', notify=snapshotChanged)
     def thirdParty(self):
@@ -1244,6 +1313,8 @@ class Bridge(QObject):
             return
         self._battery_preview = None
         old_key = self.state.draft_key
+        self._global_draft_source = None
+        self._global_draft = {}
         fresh = self.state.apply_snapshot(payload['snapshot'])
         self._gpa6_input = self._gpa6_motor = None
         self._gpa6_axis_changes = {}

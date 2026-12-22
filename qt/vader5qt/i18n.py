@@ -12,6 +12,29 @@ except ImportError:  # pragma: no cover - offline tests may only have PyQt6
 
 
 _RAW = r'''
+Общие настройки|||Global settings
+Применить общие настройки?|||Apply global settings?
+Настройки общие для всех профилей. Изменения вступают в силу только после применения.|||Settings apply to all profiles. Changes take effect only after Apply.
+Быстрая смена профилей (Fn + ABXY)|||Quick profile switching (Fn + ABXY)
+Turbo / локальные переназначения|||Turbo / local mapping
+Автокалибровка центра стиков|||Stick center auto-calibration
+Логотип как кнопка Xbox|||Logo as Xbox button
+Разрешение стиков|||Stick resolution
+Переход в сон|||Sleep timeout
+По умолчанию (15 мин)|||Default (15 min)
+Без тайм-аута при связи|||No timeout while linked
+мин|||min
+Сон: при потере связи — через 60 сек. Нулевое значение означает 15 мин по умолчанию. Отключение тайм-аута действует только при связи. При отключении стороннего доступа внешнее управление отзывается.|||Sleep: 60 sec when disconnected. Zero means the 15-min default. Disabling timeout applies only while linked. Disabling third-party access revokes external control.
+Разрешение меняет выходные отчёты; автокалибровка влияет на отслеживание центра. Дайте стикам покой при изменении этих параметров. Постоянное сохранение во Flash не подтверждается этим редактором.|||Resolution changes output reports; auto-calibration affects center tracking. Leave the sticks at rest when changing these. This editor does not verify flash persistence.
+Изменения действуют на все профили. Разрешение стиков меняет выходные отчёты, автокалибровка меняет отслеживание центра. Оставьте стики в покое и не переключайте профиль. Опции записываются по одной с резервной копией и проверкой RAM; сохраняются прошивкой позже. При ошибке перечитайте устройство, не повторяйте запись вслепую.|||Changes apply to all profiles. Stick resolution changes output reports; auto-calibration affects center tracking. Leave the sticks at rest and do not switch profiles. Options are written individually with backup and RAM verification; firmware saves them later. Read the controller again on error; do not retry blindly.
+Общие настройки проверены в RAM. Запись во флеш отложена; постоянное сохранение не подтверждено.|||Global settings verified in RAM. Flash save is deferred; persistence is not confirmed.
+Запись общих настроек и проверка каждой опции…|||Writing global settings and verifying each option…
+Формат общих настроек не поддерживается.|||Global settings format is unsupported.
+Общие настройки не прошли проверку обратным чтением.|||Global settings failed readback verification.
+Общие аппаратные настройки доступны в разделе «Обзор».|||Global hardware settings are available in Overview.
+Операция остановлена, возможна частичная запись.|||Operation stopped; partial write is possible.
+Считайте устройство заново; не повторяйте запись вслепую.|||Read the controller again; do not retry blindly.
+
 Основные|||Basic
 Расширенные (0–255)|||Advanced (0–255)
 Проценты изменяют только выбранный параметр. Пресет заменяет кривую, сохраняя мёртвую зону и форму стика.|||Percentages edit only the chosen parameter. A preset replaces the curve, preserving the dead zone and stick shape.
@@ -766,6 +789,7 @@ _REPLACEMENTS = [
      'LSTA (kind 11) is absent or not read; the owner is not guessed on older firmware.'),
 ]
 _REPLACEMENTS = [
+    (_re.compile(r'^Общие настройки: проверено (\d+)/(\d+)\.'), r'Global settings: verified \1/\2.'),
     ('Запись не подтверждена. Считайте устройство заново.', 'Write was not confirmed. Read the controller again.'),
     ('LSTA не прочитана после A7; сохранение не подтверждено.', 'LSTA was not read after A7; persistence was not confirmed.'),
     ('LSTA после A7: владелец, dirty или ошибка сохранения не подтверждены.', 'LSTA after A7: owner, dirty status or save status did not verify.'),

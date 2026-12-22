@@ -24,11 +24,12 @@ import shiboken6
 from vader5qt.bridge import Bridge
 from vader5qt.firmware import FirmwareController
 from vader5qt.i18n import I18n
-from vader5qt import service, input_service, compat, model, access_service, gpa6_vibration
+from vader5qt import service, input_service, compat, model, access_service, gpa6_vibration, global_options
 import synthetic
 from test_gpa6_input import envelope
 from test_gpa6_vibration import FeedbackTransport, feedback_fixture, haptic_fixture
-from test_tester_settings import stick_profile
+from test_tester_settings import stick_profile, hardware_state
+from test_global_options import GlobalTransport, global_fixture
 
 
 class OfflineReader:
@@ -95,7 +96,8 @@ def main(output=None, interactive=False):
             codec.ReactionSlot(codec.REACTION_BATTERY_OVERLAY, 1 << 25,
                                (0, 0, 0), 100, 1000),
         ) + (codec.ReactionSlot(),) * 7).validate().encode()
-        transport = FeedbackTransport()
+        blocks[1] = global_fixture()
+        transport = GlobalTransport()
         transport.blocks = blocks
         factory = synthetic.session_factory(transport)
         snap = service.read_device_snapshot(receiver_factory=factory)
@@ -128,7 +130,7 @@ def main(output=None, interactive=False):
                 raise model.UserError('Offline preview: operation disabled.')
             service.read_device_snapshot = lambda probe_custom=True, **kwargs: service.collect_snapshot(
                 synthetic.make_session(transport), probe_custom=probe_custom)
-            service.apply_target = service.apply_preset = access_service.apply = disabled
+            service.apply_target = service.apply_preset = access_service.apply = global_options.apply = disabled
             gpa6_vibration.apply_motors = gpa6_vibration.pulse = gpa6_vibration.apply_axes = disabled
             for name in ('read_input', 'apply_input', 'read_hardware', 'apply_hardware',
                          'read_motors', 'apply_motors', 'rumble', 'test_motors'):
@@ -141,14 +143,39 @@ def main(output=None, interactive=False):
             bridge._set_status('Offline preview: synthetic controller, writes and terminal commands disabled.')
             result = app.exec()
             shiboken6.delete(engine)
-            assert not transport.writes
+            assert not transport.writes and not transport.global_commands
             return result
+        def capture_global(name):
+            card = window.findChild(QQuickItem, 'globalOptionsCard')
+            scroll = window.findChild(QQuickItem, 'overviewScroll')
+            assert card and card.isVisible() and scroll
+            apply = window.findChild(QQuickItem, 'applyGlobalOptionsButton')
+            assert apply and not apply.property('enabled')
+            bridge.setGlobalBool('quickSwitch', True)
+            wait()
+            assert apply.property('enabled') and not transport.global_commands
+            bridge.resetGlobalOptions()
+            wait()
+            assert not apply.property('enabled')
+            assert right(card) <= window.width() - 12
+            flick = scroll.property('contentItem')
+            assert flick
+            y = card.mapToScene(QPointF()).y() - 88 + flick.property('contentY')
+            assert flick.setProperty('contentY', max(0,y))
+            wait()
+            assert window.grabWindow().save(str(output / name))
+            assert flick.setProperty('contentY', 0)
+            wait()
+
         for language in ('ru', 'en'):
             bridge.setLanguage(language)
             for page in (0, 1, 2, 4, 5, 6, 7):
                 assert QMetaObject.invokeMethod(window, 'navigate', Q_ARG('QVariant', page))
                 wait()
                 assert window.grabWindow().save(str(output / f'{language}-{page}.png'))
+                if page == 0:
+                    assert bridge.globalOptions['visible'] and not bridge.globalOptions['pending']
+                    capture_global(f'global-{language}.png')
                 if page == 5:
                     mode = window.findChild(QQuickItem, 'gpa6StickMode')
                     assert mode and not mode.property('advanced')
@@ -190,6 +217,9 @@ def main(output=None, interactive=False):
         window.setHeight(840)
         for language in ('ru', 'en'):
             bridge.setLanguage(language)
+            assert QMetaObject.invokeMethod(window, 'navigate', Q_ARG('QVariant', 0))
+            wait()
+            capture_global(f'wide-global-{language}.png')
             assert QMetaObject.invokeMethod(window, 'navigate', Q_ARG('QVariant', 4))
             wait()
             sticks = window.findChild(QQuickItem, 'testerStickPanel')
@@ -212,12 +242,14 @@ def main(output=None, interactive=False):
                     wait()
         # Same synthetic endpoint, modeled legacy 7.1.5.4 UI only. No flash.
         legacy = replace(snap, dialect='legacy', info={**snap.info, 'dialect':'legacy', 'firmware_value':0x7154,
-                         'firmware':'7.1.5.4'}, probes={}, capabilities=None, lsta=None, state_token=None)
+                         'firmware':'7.1.5.4'}, probes={}, capabilities=None, lsta=None, state_token=None,global_raw=None)
         bridge._on_read_finished({'ok':True, 'snapshot':legacy})
         assert bridge.betaReadAvailable and not bridge.gpa6Input and not bridge.gpa6AxisState['writable']
         record = input_service.input_settings.Profile(legacy.config.device, legacy.config.profile, stick_profile().raw)
         bridge._input_profiles['sticks'] = record
         bridge._populate_input('sticks', record)
+        bridge._populate_hardware(hardware_state())
+        assert not bridge.globalOptions['visible']
         for language in ('ru','en'):
             bridge.setLanguage(language)
             assert QMetaObject.invokeMethod(window, 'navigate', Q_ARG('QVariant', 5))
@@ -225,11 +257,19 @@ def main(output=None, interactive=False):
             mode = window.findChild(QQuickItem, 'gpa6StickMode')
             assert mode and not mode.isVisible()
             assert window.grabWindow().save(str(output / f'legacy-{language}-5.png'))
-        assert not transport.writes and not transport.saves and not transport.pulses, 'synthetic write leaked into UI preview'
+            hardware = window.findChild(QQuickItem, 'legacyHardwareControls')
+            scroll = window.findChild(QQuickItem, 'sticksScroll')
+            assert hardware and hardware.isVisible() and scroll
+            flick = scroll.property('contentItem')
+            y = hardware.mapToScene(QPointF()).y() - 88 + flick.property('contentY')
+            assert flick.setProperty('contentY', min(max(0,y), max(0,flick.property('contentHeight')-flick.height())))
+            wait()
+            assert window.grabWindow().save(str(output / f'legacy-hardware-{language}.png'))
+        assert not transport.writes and not transport.saves and not transport.pulses and not transport.global_commands, 'synthetic write leaked into UI preview'
         window.close()
         # Destroy QML before its referenced context objects (no null bindings).
         shiboken6.delete(engine)
-    print('30 screenshots: RU/EN GPA6 Basic/Advanced and legacy sticks, triggers, testers/motors + explicit idle/demo; zero writes.')
+    print('36 screenshots: RU/EN GPA6 globals and legacy hardware, sticks/triggers, testers/motors + explicit idle/demo; zero writes.')
     return 0
 
 

@@ -106,9 +106,19 @@ def collect_snapshot(receiver, probe_custom=True):
     else:
         capabilities = _disabled_capabilities('legacy')
         lsta = LstaStatus(False, 'legacy', detail='LSTA доступна только в GPA6')
-    return DeviceSnapshot(info=info, dialect=dialect, config=config,
-                          probes=probes, capabilities=capabilities,
-                          read_at=time.time(), lsta=lsta, state_token=state_before)
+    snapshot = DeviceSnapshot(info=info, dialect=dialect, config=config,
+                              probes=probes, capabilities=capabilities,
+                              read_at=time.time(), lsta=lsta, state_token=state_before)
+    # Add a qualified global record to the same explicit device snapshot, not
+    # a new page or implicit write. Older/unknown devices retain their path.
+    from . import global_options
+    if global_options.qualifies(snapshot):
+        probes[1] = _probe_digest(receiver, 1, True)
+        if receiver.gpa6_state() != state_before:
+            raise lighting.LightingError('rgb_stale')
+        if global_options.record_supported(snapshot):
+            snapshot = replace(snapshot, global_raw=global_options.read_from_receiver(receiver, snapshot))
+    return snapshot
 
 
 def read_device_snapshot(probe_custom=True, receiver_factory=None):
