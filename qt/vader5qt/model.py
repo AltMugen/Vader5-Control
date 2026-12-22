@@ -917,8 +917,8 @@ class AppState:
             return meta['quick']
         if self.selected_kind == 'standard':
             if self.draft.effect in ('per_led', 'frames'):
-                return {'color': 'frame', 'brightness': 'standard', 'speed': 'standard'}
-            return {'color': 'palette', 'brightness': 'standard', 'speed': 'standard'}
+                return {'color': 'frame', 'brightness': 'all', 'speed': 'standard'}
+            return {'color': 'palette', 'brightness': 'all', 'speed': 'standard'}
         if self.selected_kind == 'ltc':
             if self.ltc_draft.charge.mode and not self.ltc_draft.dot_brightness:
                 return {'color': 'charge', 'brightness': 'all', 'speed': 'refresh'}
@@ -1472,10 +1472,13 @@ class AppState:
             try:
                 config = codec.animation_from_frames(
                     [list(frame) for frame in self.draft.frames],
-                    self.draft.brightness, interval, self.draft.transition)
+                    100, interval, self.draft.transition)
+                config = replace(
+                    config,
+                    mask=(_percent_to_mask(self.draft.brightness),) * 10).validate()
             except codec.LightingCodecError as error:
                 raise UserError(f'Не удалось перенести кадры в LANT: {error}') from error
-            self.animation_draft = config.validate()
+            self.animation_draft = config
             self.animation_source = 'Из черновика · 10 кадров'
             self.animation_dirty = True
             self.animation_initialized = True

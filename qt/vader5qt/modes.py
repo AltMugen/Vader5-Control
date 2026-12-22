@@ -116,19 +116,19 @@ READY_MODES = (
     {'mode_id': 'ours_static_neon', 'title': 'Неоновая лента',
      'subtitle': 'Статика по каналам · 10 независимых LED', 'category': 'ours',
      'kind': 'standard', 'group': 'Статика', 'badge': 'Наш режим',
-     'quick': {'color': 'frame', 'brightness': 'standard', 'speed': 'standard'}},
+     'quick': {'color': 'frame', 'brightness': 'all', 'speed': 'standard'}},
     {'mode_id': 'ours_static_warm', 'title': 'Тёплый спектр',
      'subtitle': 'Статика по каналам · янтарь и медь', 'category': 'ours',
      'kind': 'standard', 'group': 'Статика', 'badge': 'Наш режим',
-     'quick': {'color': 'frame', 'brightness': 'standard', 'speed': 'standard'}},
+     'quick': {'color': 'frame', 'brightness': 'all', 'speed': 'standard'}},
     {'mode_id': 'ours_frames_wave', 'title': '10 кадров · волна',
      'subtitle': 'LANT 329 байт · 10 кадров × 10 LED', 'category': 'ours',
      'kind': 'standard', 'group': 'Кадры', 'badge': 'Наш режим',
-     'quick': {'color': 'frame', 'brightness': 'standard', 'speed': 'standard'}},
+     'quick': {'color': 'frame', 'brightness': 'all', 'speed': 'standard'}},
     {'mode_id': 'ours_frames_pulse', 'title': '10 кадров · пульс',
      'subtitle': 'LANT 329 байт · дыхание пятью кадрами', 'category': 'ours',
      'kind': 'standard', 'group': 'Кадры', 'badge': 'Наш режим',
-     'quick': {'color': 'frame', 'brightness': 'standard', 'speed': 'standard'}},
+     'quick': {'color': 'frame', 'brightness': 'all', 'speed': 'standard'}},
 )
 
 # Keep example IDs readable by older drafts, but out of the regular library.

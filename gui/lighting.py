@@ -903,11 +903,26 @@ def backup(config, directory):
     return path
 
 
+def _brightness_mask(brightness):
+    """Uniform LTCF/LANT per-channel mask for a 0..100 master brightness."""
+    return ((brightness * 255 + 50) // 100,) * 10
+
+
+def _mask_brightness(mask):
+    """Average LTCF/LANT mask as 0..100 master brightness."""
+    values = tuple(mask)
+    if not values:
+        return 0
+    return (sum(values) * 100 + (len(values) * 255) // 2) // (len(values) * 255)
+
+
 def per_channel_lighting_record(record, frame, brightness):
     """Build an LTCF record that renders a static 10-channel background.
 
     The display shows the LTCF background directly; the moving dot and the
     charging overlay are switched off so it stays a per-channel static light.
+    Brightness is kept in the composed-frame mask so channel colors remain
+    intact and can be edited independently.
     """
     if not isinstance(record, DynamicLightingRecord):
         raise LightingError('rgb_format')
@@ -927,7 +942,7 @@ def per_channel_lighting_record(record, frame, brightness):
     config = record.config
     charge = replace(config.charge, mode=CHARGE_OFF)
     updated = replace(config, background=tuple(colors), dot_brightness=0,
-                      mask=((brightness * 255 + 50) // 100,) * 10, charge=charge)
+                      mask=_brightness_mask(brightness), charge=charge)
     try:
         return record.changed(updated)
     except LightingCodecError as error:
@@ -935,14 +950,22 @@ def per_channel_lighting_record(record, frame, brightness):
 
 
 def custom_animation_record(record, frames, brightness, period, transition='smooth'):
-    """Build the proposed raw Animation record for 10-channel frame effects."""
+    """Build the proposed raw Animation record for 10-channel frame effects.
+
+    Brightness is stored in the Animation mask, not baked into frame colors,
+    so the same master brightness scales every channel and the detailed editor
+    can still adjust per-channel masks independently.
+    """
     if not isinstance(record, CustomAnimationRecord):
+        raise LightingError('rgb_format')
+    if type(brightness) is not int or not 0 <= brightness <= 100:
         raise LightingError('rgb_format')
     if type(period) is not int or not 0 <= period <= 100:
         raise LightingError('rgb_frames')
     interval = max(1, 10 - period // 10)
     try:
-        config = animation_from_frames(frames, brightness, interval, transition)
+        config = animation_from_frames(frames, 100, interval, transition)
+        config = replace(config, mask=_brightness_mask(brightness)).validate()
         return record.changed(config)
     except LightingCodecError as error:
         raise LightingError('rgb_frames', str(error)) from error
@@ -954,7 +977,9 @@ def saved_standard_effect(config, capabilities):
     The stock 7.2.2.8 LGHT record stays at `off` while a custom dynamic effect
     owns the LEDs.  If that is the case, recover a 10-channel frame animation
     from the Animation record (kind 10) or a per-channel static from the LTCF
-    background with the dot/charge switched off (kind 8).
+    background with the dot/charge switched off (kind 8).  The master
+    brightness is the average mask value, matching the quick brightness
+    slider.
     """
     if (getattr(config, 'format', None) != 'gpa6' or
             getattr(config, 'effect', None) != 'off' or capabilities is None):
@@ -967,7 +992,7 @@ def saved_standard_effect(config, capabilities):
                 'effect': 'frames',
                 'frames': [['#%02x%02x%02x' % tuple(color) for color in frame]
                            for frame in cfg.frames],
-                'brightness': 100,
+                'brightness': _mask_brightness(cfg.mask),
                 'period': max(0, min(100, (10 - cfg.interval) * 10)),
                 'transition': 'smooth',
             }
@@ -980,7 +1005,7 @@ def saved_standard_effect(config, capabilities):
             return {
                 'effect': 'per_led',
                 'frames': [['#%02x%02x%02x' % color for color in background]],
-                'brightness': 100,
+                'brightness': _mask_brightness(cfg.mask),
             }
     return None
 

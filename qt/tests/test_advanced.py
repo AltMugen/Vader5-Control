@@ -161,18 +161,61 @@ class PresetGridTests(unittest.TestCase):
         self.assertEqual(len(state.ltc_draft.background), 10)
 
         state.select_mode('ours_frames_wave')
-        state.draft = model.replace(state.draft, period=30, brightness=100)
+        state.draft = model.replace(state.draft, period=30, brightness=40)
         self.assertEqual(state.prepare_advanced_for_selection(), 5)
         self.assertEqual(len(state.animation_draft.frames), 10)
         self.assertEqual(state.animation_draft.interval, 7)
-        self.assertEqual(modes.preview_animation(state.animation_draft, 0.2)[0],
-                         model.animation_map(state)['frames'][2][0])
+        self.assertEqual(state.animation_draft.mask, (102,) * 10)
+        self.assertEqual(state.animation_draft.frames[0][0],
+                         modes.hex_rgb(modes._wave_frames()[0][0]))
+        self.assertEqual(model.preview_channels(state.draft, 0, False, 0.0),
+                         modes.preview_animation(state.animation_draft, 0.0))
 
         state.select_mode('ours_frames_pulse')
         self.assertEqual(state.prepare_advanced_for_selection(), 5)
         self.assertEqual(len(state.animation_draft.frames), 10)
         self.assertEqual(state.animation_draft.interval, 8)
+        self.assertEqual(state.animation_draft.mask, (230,) * 10)
         self.assertEqual(state.animation_draft.frames[1], ((0, 0, 0),) * 10)
+
+    def test_frames_preset_quick_brightness_uses_uniform_lant_mask(self):
+        transport = synthetic.FakeGpa6Transport(blocks=synthetic.make_blocks(
+            include_kind10=True, lsta=synthetic.lsta_bytes(owner=2, flags=2)))
+        snapshot = read_snapshot(transport)
+        state = model.AppState()
+        state.apply_snapshot(snapshot)
+        state.select_mode('ours_frames_wave')
+        state.set_quick_brightness(40)
+        self.assertEqual(state.quick_map()['brightness'], 40)
+        self.assertEqual(state.quick_map()['brightnessTarget'], 'all')
+        target = state.build_target_for('standard')
+        self.assertIsInstance(target, lighting.CustomAnimationRecord)
+        cfg = target.config
+        self.assertEqual(cfg.mask, (102,) * 10)
+        self.assertEqual(cfg.frames[0][0],
+                         modes.hex_rgb(modes._wave_frames()[0][0]))
+        self.assertEqual(cfg.frames[2][0],
+                         modes.hex_rgb(modes._wave_frames()[2][0]))
+        self.assertEqual(state.prepare_advanced_for_selection(), 5)
+        self.assertEqual(state.animation_draft.mask, (102,) * 10)
+        self.assertEqual(state.animation_draft.frames[0][0], cfg.frames[0][0])
+
+    def test_frames_snapshot_restores_master_brightness_from_mask(self):
+        frames = tuple(tuple(modes.hex_rgb(color) for color in frame)
+                       for frame in modes._wave_frames())
+        config = codec.AnimationConfig(frames=frames, interval=7,
+                                       mask=(102,) * 10).validate()
+        blocks = synthetic.make_blocks(
+            include_kind10=True, lsta=synthetic.lsta_bytes(owner=2, flags=2))
+        blocks[4] = synthetic.lght_block(0, 60, 50, ())
+        blocks[10] = config.encode()
+        snapshot = read_snapshot(synthetic.FakeGpa6Transport(blocks=blocks))
+        draft = model.draft_from_snapshot(snapshot)
+        self.assertEqual(draft.effect, 'frames')
+        self.assertEqual(draft.brightness, 40)
+        self.assertEqual(draft.frames[0][0], modes._wave_frames()[0][0])
+        preview = model.preview_channels(draft, 0, False, 0.0)
+        self.assertEqual(preview, modes.preview_animation(config, 0.0))
 
 
 class AdvancedCodecWorkflowTests(unittest.TestCase):
