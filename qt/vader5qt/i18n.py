@@ -184,6 +184,9 @@ ID используется ссылками в текущем слое. Изм�
 Запись кнопок макроса…|||Recording macro button events…
 Остановка записи событий…|||Stopping event recording…
 
+Яркость|||Brightness
+Скорость|||Speed
+Цвета|||Colors
 Не применено|||Not applied
 Настройки вступают в силу после нажатия «Применить».|||Settings take effect after clicking Apply.
 Фоновая подсветка не подтверждена текущей прошивкой. Применение недоступно.|||Background lighting is not confirmed by the current firmware. Apply is unavailable.
