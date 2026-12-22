@@ -7,8 +7,6 @@ Rectangle {
     property var theme
     readonly property var cfg: bridge.draft
     readonly property bool frameEffect: cfg.effect === "per_led" || cfg.effect === "frames"
-    readonly property bool paletteEffect: ["solid", "breathing", "gradient"].indexOf(cfg.effect) >= 0
-    readonly property bool animatedEffect: ["default", "flow", "breathing", "gradient", "frames"].indexOf(cfg.effect) >= 0
     function tr(text) { return i18n.tr(text, bridge.language) }
     function indexOfKey(items, key) {
         for (var i = 0; i < items.length; ++i)
@@ -46,7 +44,7 @@ Rectangle {
             Layout.fillWidth: true
             Label {
                 Layout.fillWidth: true
-                text: root.tr("Эффект")
+                text: root.tr("Каналы и кадры")
                 color: theme.textMain
                 font.pixelSize: 17
                 font.bold: true
@@ -62,55 +60,6 @@ Rectangle {
                     leftPadding: 12; rightPadding: 12
                 }
             }
-        }
-        ComboBox {
-            Layout.fillWidth: true
-            model: bridge.effects
-            textRole: "label"
-            currentIndex: root.indexOfKey(bridge.effects, root.cfg.effect)
-            enabled: !bridge.busy
-            onActivated: function(index) { bridge.setEffect(bridge.effects[index].key) }
-        }
-        Label { text: root.tr("Яркость") + " " + root.cfg.brightness + "%"; color: theme.textMain; visible: root.cfg.effect !== "off" }
-        ControlSlider {
-            Layout.fillWidth: true
-            visible: root.cfg.effect !== "off"
-            from: 0; to: 100; stepSize: 1
-            value: root.cfg.brightness
-            enabled: !bridge.busy
-            onMoved: bridge.setBrightness(Math.round(value))
-        }
-        Label { text: root.tr("Скорость") + " " + root.cfg.period; color: theme.textMain; visible: root.animatedEffect }
-        ControlSlider {
-            Layout.fillWidth: true
-            visible: root.animatedEffect
-            from: 0; to: 255; stepSize: 1
-            value: root.cfg.period
-            enabled: !bridge.busy
-            onMoved: bridge.setPeriod(Math.round(value))
-        }
-        Label { text: root.tr("Цвета"); color: theme.textMain; font.bold: true; visible: root.paletteEffect }
-        Flow {
-            Layout.fillWidth: true
-            visible: root.paletteEffect
-            spacing: 8
-            Repeater {
-                model: root.paletteEffect ? root.cfg.colors : []
-                delegate: HexColorField {
-                    theme: root.theme
-                    width: 142
-                    value: modelData
-                    enabled: !bridge.busy
-                    onEdited: function(color) { bridge.setColor(index, color) }
-                }
-            }
-        }
-        RowLayout {
-            visible: root.paletteEffect && root.cfg.effect !== "solid"
-            Button { text: "+"; enabled: !bridge.busy && root.cfg.colors.length < 8; onClicked: bridge.addColor() }
-            Button { text: "−"; enabled: !bridge.busy && root.cfg.colors.length > (root.cfg.effect === "gradient" ? 2 : 1); onClicked: bridge.removeColor() }
-            Button { text: "←"; enabled: !bridge.busy && root.cfg.colors.length > 1; onClicked: bridge.rotateColors(-1) }
-            Button { text: "→"; enabled: !bridge.busy && root.cfg.colors.length > 1; onClicked: bridge.rotateColors(1) }
         }
         Label { visible: root.frameEffect; text: root.tr("Цвета каналов"); color: theme.textMain; font.bold: true }
         Flow {

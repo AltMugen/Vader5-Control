@@ -120,7 +120,7 @@ REACTION_KINDS = (
 )
 REACTION_KIND_LABELS = dict(REACTION_KINDS)
 LTCF_STEPS = (
-    (6, 'Эффект'),
+    (6, 'Каналы и кадры'),
     (1, 'Фон и яркость'),
     (2, 'Наклон'),
     (3, 'Заряд'),
@@ -1534,7 +1534,9 @@ class AppState:
             if self.ltc_draft.dot_brightness:
                 return 2
             return 1
-        return {'standard': 6, 'ltrx': 4, 'animation': 5}[self.selected_kind]
+        if self.selected_kind == 'standard':
+            return 6 if self.draft.effect in ('per_led', 'frames') else 1
+        return {'ltrx': 4, 'animation': 5}[self.selected_kind]
 
     def prepare_advanced_for_selection(self):
         if self.selected_kind == 'ltc':

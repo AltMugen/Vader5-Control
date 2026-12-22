@@ -237,9 +237,9 @@ def _rollback_plan(files,identity,completed):
         elif identity.main!="7.1.5.4" or (main and stages[0]["status"]!="done"):
             status="pending";reason="Complete Main 7.1.5.4 rollback before SI"
         else:
-            status="ready";reason="SI rollback is simulation-tested only; full backup before write"
+            status="ready";reason="SI rollback requires full backup before write"
         stages.append(_stage("si",identity.si,si.version,status,si.path,reason=reason))
-        warnings.append("SI 3.6.0.5 to 3.5.1.8 has not been hardware-tested; keep power and USB stable.")
+        warnings.append("SI 3.6.0.5 to 3.5.1.8: keep power and USB stable.")
         warnings.append("SI: isolated USB bus on Linux; Windows hardware not yet tested. No automatic retry.")
     return stages,missing,warnings
 

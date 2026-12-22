@@ -389,6 +389,10 @@ ID используется ссылками в текущем слое. Изм�
 Текущая прошивка не подтвердила поддержку покадровой анимации. Кадры можно редактировать и сохранять локально.|||Frame animation is not confirmed by the current firmware. Frames can be edited and saved locally.
 Покадровая анимация — отдельный режим подсветки. Выберите кадр и канал в таблице; добавьте кадры для расширения анимации.|||Frame animation is a separate lighting mode. Select a frame and channel in the table; add frames to extend the animation.
 Эффект|||Effect
+Каналы и кадры|||Channels and frames
+Компоненты проверены|||Components checked
+Состояние устройства|||Device status
+Следующий компонент|||Next component
 Фон и яркость|||Background and brightness
 Кадры анимации|||Animation frames
 Настройки подсветки|||Lighting settings

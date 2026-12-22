@@ -53,7 +53,8 @@ class FakeNative(OfflineFirmware):
         return {'files':files,'stages':stages,'ready':valid,'inspected':inspected,'binaryPinned':True,'busy':False,'nextChip':('si' if self.rf_done else 'rf') if valid else '',
                 'dryRunReady':valid and self.checked,'message':('Проверки SI пройдены; следующий компонент не запускается автоматически.' if self.rf_done else 'Проверки RF пройдены; следующий компонент не запускается автоматически.') if self.checked else 'Добавьте образы и выполните inspect.',
                 'warnings':['SI 3.5.1.8 и RF 1.0.3.2 несовместимы с Main 7.2.2.8.'] if missing else [],'missing':missing,'platformSupported':True,
-                'platformWarning':'','canInspect':True,'canDryRun':valid,'canFlash':valid and self.checked}
+                'platformWarning':'','canInspect':True,'canDryRun':valid,'canFlash':valid and self.checked,
+                'device':{'kind':'rf','location':'USB/fake-port','main':'7.1.5.4','si':'3.5.1.8','version':'1.0.4.8' if self.rf_done else '1.0.3.2','crc':'abc12345'} if inspected else {}}
 
     @Slot('QVariantList')
     def addFirmwareFiles(self,paths):
@@ -135,6 +136,11 @@ def main(output):
                 assert not find('nativeFlashButton').property('enabled')
                 assert window.grabWindow().save(str(out/f'{p}-drop.png'))
                 select([FILES[0][1]]);click('nativeInspectButton')
+                assert not find('firmwareTechnicalDevice').isVisible()
+                click('firmwarePlanDetailsButton')
+                assert find('firmwareTechnicalDevice').isVisible()
+                click('firmwarePlanDetailsButton')
+                assert not find('firmwareTechnicalDevice').isVisible()
                 assert firmware.nativePlan['missing'] and not find('nativeDryRunButton').property('enabled') and not find('nativeFlashButton').property('enabled')
                 assert window.grabWindow().save(str(out/f'{p}-missing.png'))
                 select([x[1] for x in FILES[1:] if x[0]!='loader'])

@@ -154,6 +154,7 @@ Item {
                         spacing: 4
 
                         Button {
+                            objectName: "lightingPresetsTab"
                             text: tr("Пресеты")
                             onClicked: lightingRoot.subPage = 0
                             implicitHeight: 32

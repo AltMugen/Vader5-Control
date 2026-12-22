@@ -19,6 +19,10 @@ ColumnLayout {
     readonly property bool selectionLocked: locked || !!plan.selectionLocked
     readonly property var device: plan.device || ({})
     property bool technicalExpanded: false
+    property bool planExpanded: false
+    readonly property var controllerStages: stages.filter(row => row.chip !== "dongle")
+    readonly property var firstUnfinished: controllerStages.find(row => ["matched", "done"].indexOf(row.status) < 0) || ({})
+    readonly property bool planComplete: controllerStages.length > 0 && controllerStages.every(row => ["matched", "done"].indexOf(row.status) >= 0)
     readonly property var nextStage: stages.find(row => row.chip === plan.nextChip) || ({chip:"",current:"",target:"",path:"",reason:""})
     Layout.fillWidth: true
     spacing: 12
@@ -76,8 +80,8 @@ ColumnLayout {
             "SI rollback requires exact source SI 3.6.0.5 and RF 1.0.4.8":"Для отката SI нужны исходная SI 3.6.0.5 и RF 1.0.4.8.",
             "Select factory Main 7.1.5.4 before rolling back SI":"Выберите заводскую Main 7.1.5.4 перед откатом SI.",
             "Complete Main 7.1.5.4 rollback before SI":"Сначала завершите откат Main 7.1.5.4.",
-            "SI rollback is simulation-tested only; full backup before write":"Откат SI проверен на симуляции; перед записью создаётся полная резервная копия.",
-            "SI 3.6.0.5 to 3.5.1.8 has not been hardware-tested; keep power and USB stable.":"Откат SI 3.6.0.5 → 3.5.1.8 ещё не проверен на реальном паде. Не отключайте питание или USB.",
+            "SI rollback requires full backup before write":"Перед откатом SI создаётся полная резервная копия.",
+            "SI 3.6.0.5 to 3.5.1.8: keep power and USB stable.":"Во время отката SI не отключайте питание или USB.",
             "Connect controller by USB cable; unplug receiver first":"Подключите геймпад кабелем USB, сначала отключив приёмник.",
             "RF 1.0.4.8 is required before SI/Main":"Перед SI/Main требуется RF 1.0.4.8.",
             "Automatic RF downgrade refused":"Автоматический откат RF заблокирован.",
@@ -274,6 +278,20 @@ ColumnLayout {
             enabled:!planView.locked&&!!planView.plan.canFlash&&planView.plan.nextChip!=="dongle";onClicked:nativeFlashDialog.ask()
         }
     }
+    RowLayout {
+        Layout.fillWidth:true
+        visible: !!planView.plan.inspected || planView.controllerStages.length > 0
+        Label {
+            Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.planComplete?planView.theme.okColor:planView.theme.textDim;font.pixelSize:11
+            text:planView.planComplete ? planView.tr("Компоненты проверены") : planView.plan.nextChip && planView.plan.nextChip !== "dongle" ? planView.tr("Следующий компонент")+": "+planView.chipLabel(planView.plan.nextChip)+" — "+String(planView.nextStage.current||"—")+" → "+String(planView.nextStage.target||"—") : planView.planText(String(planView.firstUnfinished.reason||""))
+            visible: !!text
+        }
+        ToolButton {
+            objectName: "firmwarePlanDetailsButton"
+            text: planView.tr("Подробности") + (planView.planExpanded ? "  ▴" : "  ▾")
+            onClicked: planView.planExpanded = !planView.planExpanded
+        }
+    }
     Label {
         Layout.fillWidth:true;color:planView.plan.canFlash?planView.theme.okColor:planView.theme.textDim;wrapMode:Text.WordWrap;font.pixelSize:12
         text:planView.plan.nextChip==="dongle" ? planView.tr("Для продолжения откройте окно обновления USB-приёмника.") : planView.planText(String(planView.plan.message||planView.tr("Считайте версии и добавьте нужные образы. Проверки не изменяют устройство.")))
@@ -389,18 +407,19 @@ ColumnLayout {
     ColumnLayout {
         Layout.fillWidth:true;spacing:12
         Rectangle {
+            visible: planView.planExpanded && (!!planView.plan.inspected || planView.controllerStages.length > 0)
             Layout.fillWidth:true;Layout.preferredWidth:1;Layout.alignment:Qt.AlignTop;implicitHeight:stageBody.implicitHeight+24;radius:12;color:planView.theme.surface;border.color:planView.theme.border
             ColumnLayout {
                 id:stageBody;anchors.left:parent.left;anchors.right:parent.right;anchors.margins:12;y:12;spacing:7
                 RowLayout{
                     Layout.fillWidth:true
-                    Label{text:planView.tr("План по компонентам");color:planView.theme.textMain;font.bold:true;Layout.fillWidth:true}
-                    Label{text:planView.plan.inspected?planView.tr("Устройство считано"):planView.tr("Нужно считать версии");color:planView.plan.inspected?planView.theme.okColor:planView.theme.warnColor;font.pixelSize:11}
+                    Label{text:planView.planComplete ? planView.tr("Компоненты проверены") : planView.tr("Состояние устройства");color:planView.theme.textMain;font.bold:true;Layout.fillWidth:true}
+
                 }
-                Label{visible:!!planView.device.location;Layout.fillWidth:true;wrapMode:Text.WrapAnywhere;color:planView.theme.textMain;font.pixelSize:11;text:String(planView.device.location||"")+" · Main "+String(planView.device.main||"—")+" · SI "+String(planView.device.si||"—")+" · "+planView.chipLabel(planView.device.kind||"")+" "+String(planView.device.version||"—")+" · CRC "+String(planView.device.crc||"—")}
-                Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.textDim;font.pixelSize:11;text:planView.tr("Переход на 7.2: совместимые RF и SI до Main. Приёмник — отдельно. Каждый запуск подтверждается вручную, после записи нужно снова считать версии.")}
+                Label{objectName:"firmwareTechnicalDevice";visible:planView.planExpanded&&!!planView.device.location;Layout.fillWidth:true;wrapMode:Text.WrapAnywhere;color:planView.theme.textDim;font.pixelSize:11;text:String(planView.device.location||"")+" · CRC "+String(planView.device.crc||"—")}
+                Label{visible:planView.planExpanded;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.textDim;font.pixelSize:11;text:planView.tr("Переход на 7.2: совместимые RF и SI до Main. Приёмник — отдельно. Каждый запуск подтверждается вручную, после записи нужно снова считать версии.")}
                 Repeater {
-                    model:planView.stages.filter(row=>row.chip!=="dongle")
+                    model:planView.planExpanded ? planView.controllerStages : []
                     delegate:Rectangle {
                         id:stage;required property var modelData;readonly property string shownStatus: modelData.chip===planView.plan.nextChip && planView.plan.dryRunReady ? "verified" : String(modelData.status||"");Layout.fillWidth:true;implicitHeight:stageInfo.implicitHeight+14;radius:8;color:planView.theme.surfaceRaised;border.color:modelData.chip===planView.plan.nextChip?planView.theme.accent:planView.theme.border
                         ColumnLayout {
@@ -418,7 +437,7 @@ ColumnLayout {
                         }
                     }
                 }
-                Label{visible:!planView.stages.some(row=>row.chip!=="dongle");Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.textDim;text:planView.tr("План появится после считывания устройства и сопоставления образов.")}
+                Label{visible:planView.planExpanded&&!planView.controllerStages.length;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.textDim;text:planView.tr("План появится после считывания устройства и сопоставления образов.")}
             }
         }
     }

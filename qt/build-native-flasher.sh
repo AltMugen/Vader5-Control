@@ -37,7 +37,7 @@ cp "$goroot/LICENSE" "$output/licenses/go-LICENSE.txt"
 cat > "$output/NOTICE.txt" <<EOF
 Flydigi Vader 5 Pro native Go flasher, commit $commit
 Upstream: https://github.com/savely-krasovsky/flydigi-vader-5-pro-flasher
-Native SI experimental extension; Linux forward hardware-tested previously; reverse simulation only; Windows cross-build only.
+Native SI experimental extension; both directions hardware-tested on one Linux controller. Windows executable and simulated transfers tested in Wine; no Windows hardware validation.
 Go 1.27.3, CGO_ENABLED=0, amd64, source revision clean, -trimpath.
 MIT license and dependency notices in licenses/.
 No firmware images, SI loader binaries, proprietary DLLs or user backups included.

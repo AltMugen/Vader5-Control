@@ -14,7 +14,7 @@ class LightingDetailTests(unittest.TestCase):
             before = (state.draft, state.ltc_draft, state.animation_draft,
                       state.draft_dirty, state.ltc_dirty, state.animation_dirty,
                       state.selected_kind, state.selected_mode_id)
-            self.assertEqual(state.detail_step_for_selection(), 6)
+            self.assertEqual(state.detail_step_for_selection(), 6 if effect in ("frames", "per_led") else 1)
             self.assertEqual(before, (state.draft, state.ltc_draft, state.animation_draft,
                                      state.draft_dirty, state.ltc_dirty, state.animation_dirty,
                                      state.selected_kind, state.selected_mode_id))

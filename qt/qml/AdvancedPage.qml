@@ -18,6 +18,7 @@ Item {
     }
     readonly property var currentReaction: bridge.ltrxDraft.slots[reactionSlot]
     readonly property bool batterySlot: currentReaction && currentReaction.usesLtc === true
+    readonly property bool standardFrameEditor: bridge.draft.selectedKind === "standard" && (bridge.draft.effect === "per_led" || bridge.draft.effect === "frames")
     property bool keyboardBits: false
     property bool ltcMaskExpanded: false
     property bool animationMaskExpanded: false
@@ -143,7 +144,7 @@ Item {
                         spacing: 6
 
                         Repeater {
-                            model: bridge.steps
+                            model: bridge.steps.filter(step => step.key !== 6 || pageRoot.standardFrameEditor)
                             delegate: Button {
                                 text: modelData.label
                                 implicitHeight: 30
@@ -364,7 +365,7 @@ Item {
             }
 
             StandardLightingDetails {
-                visible: bridge.advancedStep === 6
+                visible: bridge.advancedStep === 6 && pageRoot.standardFrameEditor
                 Layout.fillWidth: true
                 theme: pageRoot.theme
             }
