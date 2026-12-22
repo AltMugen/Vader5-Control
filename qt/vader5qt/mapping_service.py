@@ -73,9 +73,19 @@ def _check_only_mapping_edits(before,after):
         h[24]=0            # layer count
     if a!=b:
         raise codec.MappingError('Non-mapping header bytes changed')
-    if tuple(x for x in old._tail if x[0] not in (33,34,35)) != tuple(
-            x for x in new._tail if x[0] not in (33,34,35)):
+    if tuple(x for x in old._tail if x[0] not in (32,33,34,35)) != tuple(
+            x for x in new._tail if x[0] not in (32,33,34,35)):
         raise codec.MappingError('Opaque or non-mapping TLV changed')
+    old_view,new_view=old.view(),new.view()
+    if tuple(x for x in old._tail if x[0]==32)!=tuple(x for x in new._tail if x[0]==32):
+        if not (old_view['metadataEditable'] and new_view['metadataEditable']):
+            raise codec.MappingError('Unsupported metadata changed')
+    if not old_view['metadataEditable']:
+        def identities(view):
+            return [(layer['id'],tuple(sorted(m['id'] for m in layer['macros'])))
+                    for layer in view['layers']]
+        if identities(old_view)!=identities(new_view):
+            raise codec.MappingError('Identity changes require recognized metadata')
     return old,new
 
 

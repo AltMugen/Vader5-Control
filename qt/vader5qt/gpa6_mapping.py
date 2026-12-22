@@ -261,6 +261,96 @@ def tail_view(tail,nlayers):
     return {'mouse':mouse,'tilt':tilt,'layerMasks':masks,'tailTags':[tag for tag,_ in tail]}
 
 
+def _metadata(tail, layers):
+    """Recognize only the official v1.9/v1.10 TLV 32 name structure.
+
+    The current firmware ignores it. Unsupported/malformed/ambiguous metadata
+    remains opaque and read-only; orphan references cannot be reassigned.
+    """
+    matches = [data for tag,data in tail if tag==32]
+    if not matches:
+        return True,b'',[]
+    if len(matches)!=1:
+        return False,None,[]
+    try:
+        r=Reader(matches[0])
+        name=r.take(r.byte());name.decode('utf-8',errors='strict')
+        count=r.byte()
+        entries=[];seen=set()
+        existing={(layer['id'],m['id']) for layer in layers for m in layer['macros']}
+        for _ in range(count):
+            layer,macro,length=r.take(3)
+            value=r.take(length);value.decode('utf-8',errors='strict')
+            key=(layer,macro)
+            require(key in existing and key not in seen,'Orphan/duplicate metadata name')
+            seen.add(key);entries.append((layer,macro,value))
+        require(r.pos==len(r.data),'Unexpected metadata suffix')
+        return True,name,entries
+    except (MappingError,UnicodeDecodeError):
+        return False,None,[]
+
+
+def _name_bytes(value):
+    require(type(value) is str,'Name must be text')
+    try:
+        raw=value.encode('utf-8',errors='strict')
+    except UnicodeEncodeError as error:
+        raise MappingError('Invalid UTF-8 name') from error
+    require(len(raw)<=255,'Name exceeds 255 UTF-8 bytes')
+    return raw
+
+
+def _metadata_bytes(name,entries):
+    value=bytearray([len(name)]);value.extend(name);value.append(len(entries))
+    for layer,macro,text in entries:
+        value.extend((layer,macro,len(text)));value.extend(text)
+    require(len(value)<=255,'Profile and macro names exceed 255-byte metadata limit')
+    return bytes(value)
+
+
+def _edit_metadata(op, old_layers, tail):
+    """Change only the relevant name entries, retaining name order and raw bytes."""
+    kind=op['op']
+    identity_change=kind in ('add_layer','remove_layer','add_macro','remove_macro')
+    identity_change = identity_change or (kind=='set_macro' and 'id' in op and
+        op['id']!=old_layers[op['layer']]['macros'][op['macro']]['id'])
+    requested_name=kind=='set_profile_name' or (kind in ('add_macro','set_macro') and 'name' in op)
+    if not identity_change and not requested_name:
+        return
+    editable,name,entries=_metadata(tail,old_layers)
+    require(editable,'Metadata is unknown, malformed or orphaned; identity/name edits refused')
+    original=(name,list(entries))
+    if kind=='set_profile_name':
+        name=_name_bytes(op['name'])
+    elif kind=='remove_layer':
+        entries=[entry for entry in entries if entry[0]!=op['layer']]
+    elif kind in ('add_macro','remove_macro','set_macro'):
+        layer=op['layer']
+        if kind=='add_macro':
+            macro=op['id']
+        else:
+            macro=old_layers[layer]['macros'][op['macro']]['id']
+        if kind=='remove_macro':
+            entries=[entry for entry in entries if entry[:2]!=(layer,macro)]
+        else:
+            new_id=op.get('id',macro)
+            if macro!=new_id:
+                entries=[(layer,new_id,val) if (l,m)==(layer,macro) else (l,m,val)
+                         for l,m,val in entries]
+            if 'name' in op:
+                value=_name_bytes(op['name']);key=(layer,new_id)
+                index=next((i for i,entry in enumerate(entries) if entry[:2]==key),None)
+                if index is None:
+                    if value:
+                        entries.append((layer,new_id,value))
+                elif value:
+                    entries[index]=(layer,new_id,value)
+                else:
+                    del entries[index]
+    if (name,entries)!=original:
+        _replace_tail(tail,32,_metadata_bytes(name,entries))
+
+
 def public(value):
     if isinstance(value,dict):
         return {k:public(v) for k,v in value.items() if not k.startswith('_')}
@@ -278,10 +368,18 @@ class MappingDocument:
     _origin: bytes
 
     def view(self):
-        return public({'layers':list(self._layers),
+        editable,name,entries=_metadata(self._tail,self._layers)
+        result=public({'layers':list(self._layers),
                        'holdMs':struct.unpack_from('<H',self._header,12)[0],
                        'doubleMs':struct.unpack_from('<H',self._header,14)[0],
+                       'metadataEditable':editable,
+                       'profileName':name.decode('utf-8') if editable else None,
                        **tail_view(self._tail,len(self._layers))})
+        names={(layer,macro):value.decode('utf-8') for layer,macro,value in entries}
+        for layer in result['layers']:
+            for macro in layer['macros']:
+                macro['name']=names.get((layer['id'],macro['id']),'') if editable else None
+        return result
 
 
 def encode(header,layers,tail):
@@ -439,7 +537,9 @@ def edit_mapping(document,operation):
     tail=list(current._tail);op=copy.deepcopy(operation)
     try:
         kind=op['op']
-        if kind in ('set_mouse','set_tilt','set_layer_mask'):
+        if kind=='set_profile_name':
+            pass  # Schema-checked metadata edit below.
+        elif kind in ('set_mouse','set_tilt','set_layer_mask'):
             _tail_edit(op,tail,len(layers))
         elif kind=='set_timings':
             hold, double=struct.unpack_from('<HH',header,12)
@@ -521,6 +621,7 @@ def edit_mapping(document,operation):
                 sections[side]=changed
             else:
                 raise MappingError('Unknown mapping operation')
+        _edit_metadata(op,current._layers,tail)
         return replace(parse_xmul(encode(header,layers,tail)), _origin=document._origin)
     except (KeyError,TypeError,IndexError,struct.error) as error:
         raise MappingError('Invalid mapping operation fields') from error

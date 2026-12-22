@@ -31,7 +31,7 @@ def fixture():
     inactive=bytes(range(1,50))
     stick=bytes([1,1,1])+zone+inactive+b'\0'
     # Known curve TLV with opaque bytes and unknown tail; preserve exact order.
-    tags=bytes([1,12,0,0,255,255,0,1,2,3,4,5,6,7,32,3,0xfa,0xfb,0xfc,255,0])
+    tags=bytes([1,12,0,0,255,255,0,1,2,3,4,5,6,7,32,2,0,0,200,3,0xfa,0xfb,0xfc,255,0])
     return envelope(header+layer+activator+macro+trigger+stick+tags)
 
 
@@ -210,3 +210,80 @@ class MappingTransportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root,self.assertRaises(mapping.MappingError):
             transport.apply_mapping(snap,before,unrelated,root,factory,allow_unpatched=True,sleep=lambda _:None)
         self.assertFalse(fake.commands)
+
+
+class MetadataTests(unittest.TestCase):
+    def setUp(self):
+        self.doc=mapping.parse_xmul(fixture())
+
+    def test_utf8_name_id_rename_delete_and_copy(self):
+        draft=edit(self.doc,'set_profile_name',name='Профиль')
+        draft=edit(draft,'set_macro',layer=0,macro=0,name='Комбо')
+        draft=edit(draft,'add_macro',layer=0,id=18,name='Другой',steps=[])
+        self.assertEqual(draft.view()['profileName'],'Профиль')
+        self.assertEqual([m['name'] for m in draft.view()['layers'][0]['macros']],['Комбо','Другой'])
+        old_tail=draft._tail
+        draft=edit(draft,'set_macro',layer=0,macro=0,id=20)
+        self.assertEqual(draft.view()['layers'][0]['activators'][0]['bindings'][0]['action']['code'],20)
+        self.assertEqual(draft.view()['layers'][0]['macros'][0]['name'],'Комбо')
+        self.assertEqual(tuple(x for x in old_tail if x[0]!=32),tuple(x for x in draft._tail if x[0]!=32))
+        draft=edit(draft,'remove_macro',layer=0,macro=1)
+        draft=edit(draft,'add_macro',layer=0,id=18,steps=[])
+        self.assertEqual(draft.view()['layers'][0]['macros'][1]['name'],'')
+        draft=edit(draft,'set_macro',layer=0,macro=0,name='')
+        self.assertEqual(draft.view()['layers'][0]['macros'][0]['name'],'')
+
+    def test_remove_layer_removes_names_only_in_that_layer(self):
+        draft=edit(self.doc,'set_macro',layer=0,macro=0,name='Keep')
+        draft=edit(draft,'add_layer')
+        draft=edit(draft,'add_macro',layer=1,id=17,name='Delete')
+        draft=edit(draft,'remove_layer',layer=1)
+        self.assertEqual(draft.view()['layers'][0]['macros'][0]['name'],'Keep')
+        draft=edit(draft,'add_layer')
+        draft=edit(draft,'add_macro',layer=1,id=17)
+        self.assertEqual(draft.view()['layers'][1]['macros'][0]['name'],'')
+
+    def test_invalid_metadata_remains_opaque_and_identity_mutations_refused(self):
+        def with_metadata(data,duplicate=False):
+            tail=[(tag,data if tag==32 else value) for tag,value in self.doc._tail]
+            if duplicate:
+                tail.append((32,b'\0\0'))
+            return mapping.parse_xmul(mapping.encode(self.doc._header,self.doc._layers,tail))
+        variants=[with_metadata(b'\xff'),with_metadata(b'\x01\xff\0'),
+                  with_metadata(b'\0\x01\0\xff\x01x'), # orphan macro ID
+                  with_metadata(b'\0\x02\0\x11\x01x\0\x11\x01y'), # duplicate ID
+                  with_metadata(b'\0\0suffix'),with_metadata(b'\0\0',True)]
+        for doc in variants:
+            self.assertFalse(doc.view()['metadataEditable'])
+            self.assertIsNone(doc.view()['profileName'])
+            self.assertIsNone(doc.view()['layers'][0]['macros'][0]['name'])
+            changed=edit(doc,'set_binding',layer=0,activator=0,binding=1,when=1,action=action(0,3))
+            self.assertEqual(changed._tail,doc._tail)
+            for op in ({'op':'set_macro','layer':0,'macro':0,'id':20},
+                       {'op':'add_macro','layer':0,'id':18},
+                       {'op':'add_layer'}, {'op':'set_profile_name','name':'x'}):
+                with self.assertRaises(mapping.MappingError):
+                    mapping.edit_mapping(doc,op)
+
+    def test_metadata_size_and_absent_metadata(self):
+        with self.assertRaises(mapping.MappingError):
+            edit(self.doc,'set_profile_name',name='я'*128)
+        draft=edit(self.doc,'set_profile_name',name='x'*253) # name length byte + count
+        self.assertEqual(len(next(value for tag,value in draft._tail if tag==32)),255)
+        with self.assertRaises(mapping.MappingError):
+            edit(draft,'set_macro',layer=0,macro=0,name='a')
+        absent=mapping.parse_xmul(mapping.encode(self.doc._header,self.doc._layers,
+                                                 [(t,v) for t,v in self.doc._tail if t!=32]))
+        self.assertTrue(absent.view()['metadataEditable'])
+        unchanged=edit(absent,'set_binding',layer=0,activator=0,binding=1,when=1,action=action(0,3))
+        self.assertNotIn(32,unchanged.view()['tailTags'])
+        changed=edit(unchanged,'set_macro',layer=0,macro=0,name='New')
+        self.assertIn(32,changed.view()['tailTags'])
+
+    def test_metadata_apply_allows_name_only_and_preserves_every_other_tlv(self):
+        fake,factory,snap,before,_=MappingTransportTests().setup()
+        draft=edit(before,'set_macro',layer=0,macro=0,name='New')
+        with tempfile.TemporaryDirectory() as root:
+            result=transport.apply_mapping(snap,before,draft,root,factory,allow_unpatched=True,sleep=lambda _:None)
+        self.assertEqual(result.document.view()['layers'][0]['macros'][0]['name'],'New')
+        self.assertEqual(tuple(x for x in before._tail if x[0]!=32),tuple(x for x in result.document._tail if x[0]!=32))
