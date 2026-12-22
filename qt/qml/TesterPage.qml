@@ -13,6 +13,9 @@ ScrollView {
     clip: true
     contentWidth: availableWidth
     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+    readonly property bool compact: availableWidth < 850
+    readonly property real stickSize: compact ? 162 : 196
+    readonly property real stickPanelWidth: 2 * stickSize + 54
 
     readonly property var rawButtons: [
         "a", "b", "x", "y", "select", "home", "start", "ls", "rs",
@@ -253,14 +256,16 @@ ScrollView {
 
         GridLayout {
             Layout.fillWidth: true
-            columns: page.availableWidth < 850 ? 1 : 2
+            columns: page.availableWidth < 700 ? 1 : 2
             columnSpacing: 14
             rowSpacing: 14
 
             Rectangle {
-                Layout.preferredWidth: 446
-                Layout.minimumWidth: 446
-                Layout.fillWidth: true
+                Layout.preferredWidth: page.stickPanelWidth
+                Layout.minimumWidth: page.stickPanelWidth
+                Layout.maximumWidth: page.availableWidth < 700 ? 16777215 : page.stickPanelWidth
+                Layout.fillWidth: page.availableWidth < 700
+                objectName: "testerStickPanel"
                 Layout.alignment: Qt.AlignTop
                 implicitHeight: sticksColumn.implicitHeight + 30
                 radius: 13
@@ -289,9 +294,9 @@ ScrollView {
                             ]
                             delegate: ColumnLayout {
                                 required property var modelData
-                                Layout.preferredWidth: 196
-                                Layout.minimumWidth: 196
-                                Layout.maximumWidth: 196
+                                Layout.preferredWidth: page.stickSize
+                                Layout.minimumWidth: page.stickSize
+                                Layout.maximumWidth: page.stickSize
                                 Layout.alignment: Qt.AlignHCenter
                                 spacing: 6
                                 RowLayout {
@@ -314,14 +319,14 @@ ScrollView {
                                     id: stickField
                                     readonly property real ax: page.axisValue(modelData.x)
                                     readonly property real ay: page.axisValue(modelData.y)
-                                    readonly property real gateSize: 166
+                                    readonly property real gateSize: page.stickSize - 30
                                     readonly property real travelRadius: gateSize / 2 - 9
-                                    Layout.preferredWidth: 196
-                                    Layout.minimumWidth: 196
-                                    Layout.maximumWidth: 196
-                                    Layout.preferredHeight: 196
-                                    Layout.minimumHeight: 196
-                                    Layout.maximumHeight: 196
+                                    Layout.preferredWidth: page.stickSize
+                                    Layout.minimumWidth: page.stickSize
+                                    Layout.maximumWidth: page.stickSize
+                                    Layout.preferredHeight: page.stickSize
+                                    Layout.minimumHeight: page.stickSize
+                                    Layout.maximumHeight: page.stickSize
                                     Layout.alignment: Qt.AlignHCenter
 
                                     Rectangle {
@@ -414,9 +419,9 @@ ScrollView {
                             ]
                             delegate: ColumnLayout {
                                 required property var modelData
-                                Layout.preferredWidth: 196
-                                Layout.minimumWidth: 196
-                                Layout.maximumWidth: 196
+                                Layout.preferredWidth: page.stickSize
+                                Layout.minimumWidth: page.stickSize
+                                Layout.maximumWidth: page.stickSize
                                 Layout.alignment: Qt.AlignHCenter
                                 spacing: 4
                                 RowLayout {
@@ -435,9 +440,9 @@ ScrollView {
                                     }
                                 }
                                 Rectangle {
-                                    Layout.preferredWidth: 196
-                                    Layout.minimumWidth: 196
-                                    Layout.maximumWidth: 196
+                                    Layout.preferredWidth: page.stickSize
+                                    Layout.minimumWidth: page.stickSize
+                                    Layout.maximumWidth: page.stickSize
                                     Layout.preferredHeight: 12
                                     height: 12
                                     radius: 6
@@ -466,6 +471,7 @@ ScrollView {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 330
                 Layout.minimumWidth: 250
+                objectName: "testerMotionPanel"
                 Layout.alignment: Qt.AlignTop
                 implicitHeight: sensorColumn.implicitHeight + 30
                 radius: 13

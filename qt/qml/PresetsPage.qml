@@ -370,9 +370,7 @@ Item {
                                     Layout.preferredWidth: implicitWidth
                                     Layout.minimumWidth: Math.min(implicitWidth, 120)
                                     wrapMode: Text.WordWrap
-                                    text: (bridge.quick.brightnessTarget === "all"
-                                           ? tr("Яркость всех каналов") : tr("Яркость"))
-                                          + " " + bridge.quick.brightness + "%"
+                                    text: tr("Яркость") + " " + bridge.quick.brightness + "%"
                                     color: theme.textDim
                                     font.pixelSize: 11
                                 }

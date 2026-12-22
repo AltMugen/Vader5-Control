@@ -829,7 +829,7 @@ Item {
                         Layout.fillWidth: true
                         spacing: 10
                         Label {
-                            text: tr("Яркость всех каналов")
+                            text: tr("Яркость")
                             color: theme.textDim
                             font.pixelSize: 11
                             Layout.preferredWidth: 150
@@ -1939,7 +1939,7 @@ Item {
                         Layout.fillWidth: true
                         spacing: 10
                         Label {
-                            text: tr("Яркость всех каналов")
+                            text: tr("Яркость")
                             color: theme.textDim
                             font.pixelSize: 11
                             Layout.preferredWidth: 150
