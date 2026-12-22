@@ -4,6 +4,9 @@ import QtQuick.Layouts
 
 ColumnLayout {
     id: box
+    objectName: sticks ? "gpa6StickMode" : "gpa6TriggerMode"
+    property bool advanced: false
+    readonly property bool rawMode: !sticks || advanced
     required property var theme
     required property var rows
     required property var titles
@@ -37,10 +40,20 @@ ColumnLayout {
         color: box.theme.textDim
         wrapMode: Text.WordWrap
     }
+    RowLayout {
+        Layout.fillWidth: true
+        visible: box.sticks && box.rows && box.rows.length === 2
+        ButtonGroup { id: modeGroup }
+        Button { text: box.translator("Основные"); checkable: true; checked: !box.advanced; ButtonGroup.group: modeGroup; onClicked: box.advanced = false
+            background: Rectangle { radius: 7; color: parent.checked ? "#25456d" : "#1c2433"; border.color: parent.checked ? box.theme.accent : box.theme.border } }
+        Button { text: box.translator("Расширенные (0–255)"); checkable: true; checked: box.advanced; ButtonGroup.group: modeGroup; onClicked: box.advanced = true
+            background: Rectangle { radius: 7; color: parent.checked ? "#25456d" : "#1c2433"; border.color: parent.checked ? box.theme.accent : box.theme.border } }
+        Item { Layout.fillWidth: true }
+    }
     Label {
         Layout.fillWidth: true
         visible: box.rows && box.rows.length === 2
-        text: box.translator("Нативные значения 0–255. X — вход, Y — выход; две крайние и до двух промежуточных точек. График показывает узлы, а не измеренный отклик геймпада.")
+        text: !box.rawMode ? box.translator("Проценты изменяют только выбранный параметр. Пресет заменяет кривую, сохраняя мёртвую зону и форму стика.") : box.translator("Нативные значения 0–255. X — вход, Y — выход; две крайние и до двух промежуточных точек. График показывает узлы, а не измеренный отклик геймпада.")
         color: box.theme.textDim
         wrapMode: Text.WordWrap
     }
@@ -89,7 +102,9 @@ ColumnLayout {
                         id: graph
                         visible: card.row.available
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 122
+                        Layout.preferredHeight: box.rawMode ? 122 : 90
+                        property bool showRaw: box.rawMode
+                        onShowRawChanged: requestPaint()
                         property var nodes: card.row.nodes
                         onNodesChanged: requestPaint()
                         onWidthChanged: requestPaint()
@@ -106,7 +121,8 @@ ColumnLayout {
                                 ctx.beginPath(); ctx.moveTo(l+(r-l)*i/4,t); ctx.lineTo(l+(r-l)*i/4,b); ctx.stroke()
                             }
                             ctx.fillStyle = "#a5b3c9"; ctx.font="10px sans-serif"
-                            ctx.fillText("255",0,t+4); ctx.fillText("0",12,b+3); ctx.fillText("0",l,b+13); ctx.fillText("255",r-18,b+13)
+                            let maxLabel = showRaw ? "255" : "100%"
+                            ctx.fillText(maxLabel,0,t+4); ctx.fillText("0",12,b+3); ctx.fillText("0",l,b+13); ctx.fillText(maxLabel,r-23,b+13)
                             if (!nodes || nodes.length < 2) return
                             ctx.beginPath(); ctx.strokeStyle="#65a4ff"; ctx.lineWidth=2.5
                             ctx.moveTo(px(nodes[0].x),py(nodes[0].y))
@@ -116,7 +132,7 @@ ColumnLayout {
                         }
                     }
                     Repeater {
-                        model: card.row.nodes || []
+                        model: box.rawMode ? (card.row.nodes || []) : []
                         delegate: RowLayout {
                             id: point
                             required property var modelData
@@ -151,10 +167,75 @@ ColumnLayout {
                         }
                     }
                     Button {
-                        visible: card.row.available
+                        visible: box.rawMode && card.row.available
                         text: box.translator("Добавить точку")
                         enabled: box.editable && card.row.nodes.length < 4
                         onClicked: bridge.addGpa6AxisPoint(card.row.tag)
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        visible: box.sticks && !box.rawMode && card.row.available
+                        spacing: 5
+                        Repeater {
+                            model: box.sticks && !box.rawMode && card.row.available ? [
+                                {key: "deadzone", title: box.translator("Мёртвая зона центра")},
+                                {key: "compensation", title: box.translator("Компенсация")},
+                                {key: "maxStart", title: box.translator("Начало максимума")},
+                                {key: "maxOutput", title: box.translator("Максимум выхода")}] : []
+                            delegate: RowLayout {
+                                required property var modelData
+                                readonly property var field: card.row.basic.fields[modelData.key]
+                                Layout.fillWidth: true
+                                Label { text: modelData.title; color: box.theme.textDim; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                                SpinBox {
+                                    Layout.preferredWidth: 120; Layout.preferredHeight: 31
+                                    from: field.min; to: field.max; value: field.value; editable: true
+                                    enabled: box.editable
+                                    onValueModified: bridge.setGpa6StickPercent(card.row.tag, modelData.key, value)
+                                }
+                                Label { text: "%"; color: box.theme.textDim }
+                            }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label { text: box.translator("Чувствительность"); color: box.theme.textDim; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                            ComboBox {
+                                id: preset
+                                Layout.preferredWidth: 177
+                                Layout.preferredHeight: 32
+                                enabled: box.editable
+                                property var keys: ["", "standard", "smooth", "fast", "dynamic", "gentle"]
+                                model: [box.translator("Пользовательская"), box.translator("Стандартная"), box.translator("Плавная"), box.translator("Быстрая"), box.translator("Динамическая"), box.translator("Мягкая")]
+                                currentIndex: card.row.available && card.row.basic ? Math.max(0, keys.indexOf(card.row.basic.preset)) : 0
+                                delegate: ItemDelegate {
+                                    required property int index
+                                    required property string modelData
+                                    width: preset.width
+                                    text: modelData
+                                    enabled: index > 0 && !!card.row.basic && card.row.basic.allowedPresets.indexOf(preset.keys[index]) >= 0
+                                    highlighted: preset.highlightedIndex === index
+                                }
+                                onActivated: if (currentIndex > 0) bridge.selectGpa6StickPreset(card.row.tag, keys[currentIndex])
+                            }
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            visible: card.row.available && !!card.row.basic && card.row.basic.allowedPresets.length < 5
+                            text: box.translator("Некоторые пресеты требуют меньшей мёртвой зоны.")
+                            color: box.theme.warnColor
+                            font.pixelSize: 10
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: box.sticks && card.row.available
+                        Label { text: box.translator("Форма стика"); color: box.theme.textDim; Layout.fillWidth: true }
+                        ButtonGroup { id: shapeGroup }
+                        Button { text: box.translator("Круг"); checkable: true; checked: !!card.row.clamp; enabled: box.editable; ButtonGroup.group: shapeGroup; onClicked: bridge.setGpa6AxisFlag(card.row.tag, "clamp", true)
+                            background: Rectangle { radius: 7; color: parent.checked ? "#25456d" : "#1c2433"; border.color: parent.checked ? box.theme.accent : box.theme.border } }
+                        Button { text: box.translator("Квадрат"); checkable: true; checked: !card.row.clamp; enabled: box.editable; ButtonGroup.group: shapeGroup; onClicked: bridge.setGpa6AxisFlag(card.row.tag, "clamp", false)
+                            background: Rectangle { radius: 7; color: parent.checked ? "#25456d" : "#1c2433"; border.color: parent.checked ? box.theme.accent : box.theme.border } }
                     }
                     Flow {
                         Layout.fillWidth: true
@@ -162,10 +243,10 @@ ColumnLayout {
                         spacing: 3
                         visible: box.sticks && card.row.available
                         Repeater {
-                            model: ["invertX", "invertY", "clamp"]
+                            model: ["invertX", "invertY"]
                             delegate: CheckBox {
                                 required property string modelData
-                                text: modelData === "invertX" ? "Invert X" : modelData === "invertY" ? "Invert Y" : "Clamp"
+                                text: modelData === "invertX" ? "Invert X" : "Invert Y"
                                 enabled: box.editable
                                 checked: !!card.row[modelData]
                                 onClicked: bridge.setGpa6AxisFlag(card.row.tag, modelData, checked)

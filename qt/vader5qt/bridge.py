@@ -17,6 +17,7 @@ from PySide6.QtCore import QObject, Property, QTimer, QUrl, Signal, Slot
 from . import access_service, compat, input_service, model, service, gpa6_vibration
 from .i18n import translate as _translate
 from .gpa6_input import edit_axes
+from . import gpa6_stick_basic
 
 lighting = compat.lighting
 codec = compat.dynamic_lighting
@@ -187,6 +188,8 @@ class Bridge(QObject):
         if self._gpa6_axis_changes:
             result = edit_axes(result, self._gpa6_axis_changes)
         views = [dict(curve.view(), tag=i + 1) for i, curve in enumerate(result.curves)]
+        for i in range(2):
+            views[i]['basic'] = gpa6_stick_basic.view(result.curves[i])
         return {'profile': snapshot.config.profile + 1,
                 'sticks': views[:2], 'triggers': views[2:]}
 
@@ -238,6 +241,34 @@ class Bridge(QObject):
             changes.pop(tag, None)
         self._gpa6_axis_changes = changes
         self.inputChanged.emit()
+
+    @Slot(int, str, int)
+    def setGpa6StickPercent(self, tag, field, value):
+        if tag not in (1, 2) or not self._axis_editable('sticks'):
+            return
+        curve = self._axis_mapping().curves[tag-1]
+        try:
+            nodes = gpa6_stick_basic.edit_percent(curve.nodes, field, value)
+        except ValueError:
+            self._set_status('Значение выходит за границы существующих точек.', 'input_format')
+            self.inputChanged.emit()
+            return
+        if nodes != curve.nodes:
+            self._edit_axis(tag, {'nodes': nodes})
+
+    @Slot(int, str)
+    def selectGpa6StickPreset(self, tag, name):
+        if tag not in (1, 2) or not self._axis_editable('sticks'):
+            return
+        curve = self._axis_mapping().curves[tag-1]
+        try:
+            nodes = gpa6_stick_basic.preset_nodes(curve.nodes, name)
+        except ValueError:
+            self._set_status('Уменьшите мёртвую зону для этого пресета.', 'input_format')
+            self.inputChanged.emit()
+            return
+        if nodes != curve.nodes:
+            self._edit_axis(tag, {'nodes': nodes})
 
     @Slot(int, int, str, int)
     def setGpa6AxisPoint(self, tag, index, axis, value):

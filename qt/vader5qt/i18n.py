@@ -12,6 +12,27 @@ except ImportError:  # pragma: no cover - offline tests may only have PyQt6
 
 
 _RAW = r'''
+Основные|||Basic
+Расширенные (0–255)|||Advanced (0–255)
+Проценты изменяют только выбранный параметр. Пресет заменяет кривую, сохраняя мёртвую зону и форму стика.|||Percentages edit only the chosen parameter. A preset replaces the curve, preserving the dead zone and stick shape.
+Мёртвая зона центра|||Center dead zone
+Компенсация|||Compensation
+Начало максимума|||Maximum output start
+Максимум выхода|||Maximum output
+Чувствительность|||Sensitivity
+Пользовательская|||Custom
+Стандартная|||Standard
+Плавная|||Smooth
+Быстрая|||Fast
+Динамическая|||Dynamic
+Мягкая|||Gentle
+Некоторые пресеты требуют меньшей мёртвой зоны.|||Some presets require a smaller dead zone.
+Форма стика|||Stick shape
+Круг|||Circle
+Квадрат|||Square
+Значение выходит за границы существующих точек.|||Value is outside existing point bounds.
+Уменьшите мёртвую зону для этого пресета.|||Reduce the dead zone for this preset.
+
 Применить кривые активного профиля?|||Apply active-profile curves?
 Нативные значения 0–255. X — вход, Y — выход; две крайние и до двух промежуточных точек. График показывает узлы, а не измеренный отклик геймпада.|||Native values 0–255. X is input, Y is output; two endpoints and up to two intermediate points. The graph shows nodes, not measured controller response.
 Завершите или сбросьте черновик другого раздела.|||Apply or discard the draft in the other section first.

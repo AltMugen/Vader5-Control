@@ -28,6 +28,7 @@ from vader5qt import service, input_service, compat, model, access_service, gpa6
 import synthetic
 from test_gpa6_input import envelope
 from test_gpa6_vibration import FeedbackTransport, feedback_fixture, haptic_fixture
+from test_tester_settings import stick_profile
 
 
 class OfflineReader:
@@ -148,6 +149,14 @@ def main(output=None, interactive=False):
                 assert QMetaObject.invokeMethod(window, 'navigate', Q_ARG('QVariant', page))
                 wait()
                 assert window.grabWindow().save(str(output / f'{language}-{page}.png'))
+                if page == 5:
+                    mode = window.findChild(QQuickItem, 'gpa6StickMode')
+                    assert mode and not mode.property('advanced')
+                    assert mode.setProperty('advanced', True)
+                    wait()
+                    assert window.grabWindow().save(str(output / f'advanced-{language}-5.png'))
+                    assert mode.setProperty('advanced', False)
+                    wait()
                 if page == 1:
                     label = window.findChild(QQuickItem, 'quickBrightnessLabel')
                     slider = window.findChild(QQuickItem, 'quickBrightnessSlider')
@@ -194,11 +203,33 @@ def main(output=None, interactive=False):
                 assert QMetaObject.invokeMethod(window, 'navigate', Q_ARG('QVariant', page))
                 wait()
                 assert window.grabWindow().save(str(output / f'wide-{language}-{page}.png'))
+                if page == 5:
+                    mode = window.findChild(QQuickItem, 'gpa6StickMode')
+                    assert mode and mode.setProperty('advanced', True)
+                    wait()
+                    assert window.grabWindow().save(str(output / f'wide-advanced-{language}-5.png'))
+                    assert mode.setProperty('advanced', False)
+                    wait()
+        # Same synthetic endpoint, modeled legacy 7.1.5.4 UI only. No flash.
+        legacy = replace(snap, dialect='legacy', info={**snap.info, 'dialect':'legacy', 'firmware_value':0x7154,
+                         'firmware':'7.1.5.4'}, probes={}, capabilities=None, lsta=None, state_token=None)
+        bridge._on_read_finished({'ok':True, 'snapshot':legacy})
+        assert bridge.betaReadAvailable and not bridge.gpa6Input and not bridge.gpa6AxisState['writable']
+        record = input_service.input_settings.Profile(legacy.config.device, legacy.config.profile, stick_profile().raw)
+        bridge._input_profiles['sticks'] = record
+        bridge._populate_input('sticks', record)
+        for language in ('ru','en'):
+            bridge.setLanguage(language)
+            assert QMetaObject.invokeMethod(window, 'navigate', Q_ARG('QVariant', 5))
+            wait()
+            mode = window.findChild(QQuickItem, 'gpa6StickMode')
+            assert mode and not mode.isVisible()
+            assert window.grabWindow().save(str(output / f'legacy-{language}-5.png'))
         assert not transport.writes and not transport.saves and not transport.pulses, 'synthetic write leaked into UI preview'
         window.close()
         # Destroy QML before its referenced context objects (no null bindings).
         shiboken6.delete(engine)
-    print('24 screenshots: RU/EN min-size and wide GPA6 curve editors, testers/motors + explicit idle/demo; zero writes.')
+    print('30 screenshots: RU/EN GPA6 Basic/Advanced and legacy sticks, triggers, testers/motors + explicit idle/demo; zero writes.')
     return 0
 
 
