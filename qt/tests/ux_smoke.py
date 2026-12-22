@@ -5,6 +5,7 @@ No physical input or firmware subprocess is opened. Preferences, fixture and
 terminal lock are isolated under a temporary directory.
 """
 import os
+from dataclasses import replace
 from pathlib import Path
 import sys
 import tempfile
@@ -25,6 +26,7 @@ from vader5qt.firmware import FirmwareController
 from vader5qt.i18n import I18n
 from vader5qt import service, input_service, compat, model
 import synthetic
+from test_gpa6_input import fixture
 
 
 class OfflineReader:
@@ -73,10 +75,37 @@ def main(output=None, interactive=False):
         def right(item):
             return item.mapToScene(QPointF(item.width(), 0)).x()
 
-        transport = synthetic.FakeGpa6Transport(blocks=synthetic.make_blocks(
-            lsta=synthetic.lsta_bytes(owner=1, flags=2)))
-        snap = service.read_device_snapshot(receiver_factory=synthetic.session_factory(transport))
+        # Invented calibration nodes and colors for the demo. No real profile
+        # or controller information is read or bundled in these fixtures.
+        blocks = synthetic.make_blocks(lsta=synthetic.lsta_bytes(owner=1, flags=2))
+        right_curve = bytes([0, 0, 255, 255, 2, 60, 38, 196, 209, 0, 0])
+        blocks[5] = fixture(bytes([2, 12]) + right_curve + bytes([4, 4, 11]) + right_curve)
+        codec = compat.dynamic_lighting
+        base = codec.default_config()
+        charge = replace(base.charge, mode=codec.CHARGE_OFF, layout=codec.CHARGE_ALL,
+                         brightness=100, band_count=1, band_mv=(0, 0, 0, 0),
+                         band_colors=((255, 190, 0),) + ((0, 0, 0),) * 3)
+        blocks[8] = replace(base, background=((0, 0, 180),) * 10,
+                            dot_color=(0, 240, 240), dot_brightness=100,
+                            mask=(128,) * 10, charge=charge).validate().encode()
+        blocks[9] = codec.LightingReactionsConfig(slots=(
+            codec.ReactionSlot(codec.REACTION_BATTERY_OVERLAY, 1 << 25,
+                               (0, 0, 0), 100, 1000),
+        ) + (codec.ReactionSlot(),) * 7).validate().encode()
+        transport = synthetic.FakeGpa6Transport(blocks=blocks)
+        factory = synthetic.session_factory(transport)
+        snap = service.read_device_snapshot(receiver_factory=factory)
         bridge._on_read_finished({'ok': True, 'snapshot': snap})
+        actual_gpa6_read = input_service.read_gpa6_input
+        input_service.read_gpa6_input = lambda snap: actual_gpa6_read(snap, receiver_factory=factory)
+        bridge.readSticks()
+        deadline = time.monotonic() + 5
+        while bridge.busy and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(.005)
+        assert not bridge.busy
+        assert all(row['available'] for key in ('sticks', 'triggers') for row in bridge.gpa6InputData[key])
+        assert not bridge.sticksEditable and not bridge.triggersEditable
         bridge.setExperimental(True)
         if interactive:
             # Even deliberate clicks can only use the synthetic transport or
@@ -120,6 +149,21 @@ def main(output=None, interactive=False):
                         assert sticks and motion
                         assert abs(sticks.mapToScene(QPointF()).y() - motion.mapToScene(QPointF()).y()) < 2, 'compact tester stacked'
                         assert right(sticks) <= motion.mapToScene(QPointF()).x() + 1 and right(motion) <= window.width() - 12
+        # Show explicit demo and idle for the same synthetic blue/cyan scene.
+        bridge.setLanguage('ru')
+        bridge.state.selected_kind = bridge.state.preview_kind = 'ltrx'
+        bridge.draftChanged.emit()
+        bridge._refresh_preview()
+        assert QMetaObject.invokeMethod(window, 'navigate', Q_ARG('QVariant', 1))
+        wait()
+        assert all(int(color[1:3], 16) == 0 for color in bridge.previewColors)
+        assert window.grabWindow().save(str(output / 'lighting-idle.png'))
+        bridge.togglePreview()
+        wait()
+        assert bridge.previewPlaying and bridge.previewColors == ['#805f00'] * 10
+        assert window.grabWindow().save(str(output / 'lighting-demo.png'))
+        bridge.togglePreview()
+        assert all(int(color[1:3], 16) == 0 for color in bridge.previewColors)
         window.setWidth(1240)
         window.setHeight(840)
         for language in ('ru', 'en'):
@@ -130,11 +174,11 @@ def main(output=None, interactive=False):
             motion = window.findChild(QQuickItem, 'testerMotionPanel')
             assert sticks.width() >= 446 and right(motion) <= window.width() - 12
             assert window.grabWindow().save(str(output / f'wide-{language}-4.png'))
-        assert not transport.writes, 'synthetic write leaked into UI preview'
+        assert not transport.writes and not transport.saves, 'synthetic write leaked into UI preview'
         window.close()
         # Destroy QML before its referenced context objects (no null bindings).
         shiboken6.delete(engine)
-    print('14 RU/EN min-size + 2 wide tester screenshots; bounds, spacing and side-by-side panels passed; no writes.')
+    print('18 screenshots: RU/EN min-size with GPA6 curves + 2 wide testers + explicit idle/demo; bounds, preview and side-by-side passed; zero writes.')
     return 0
 
 
