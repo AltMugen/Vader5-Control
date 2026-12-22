@@ -12,6 +12,9 @@ except ImportError:  # pragma: no cover - offline tests may only have PyQt6
 
 
 _RAW = r'''
+Выберите целевой образ SI (3.5.1.8 или 3.6.0.5). Текущая версия проверяется, резервная копия создаётся автоматически.|||Select the target SI image (3.5.1.8 or 3.6.0.5). The installed version is checked and a backup is created automatically.
+SI · целевая прошивка|||SI · target firmware
+
 Выберите только новую прошивку SI. Текущая версия проверяется, резервная копия создаётся автоматически. Если SI уже совместима, обновление не требуется.|||Select only the new SI firmware. The installed version is checked and a backup is created automatically. No update is needed if SI is already compatible.
 SI · новая прошивка|||SI · new firmware
 Подготовка SI|||SI setup

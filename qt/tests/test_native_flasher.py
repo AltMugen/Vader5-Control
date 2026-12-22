@@ -51,6 +51,40 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(stages[1]["status"],"matched")
         self.assertIn("not byte-verified",stages[1]["reason"])
 
+    def test_exact_reverse_main_before_si_and_roundtrip(self):
+        main=artifact("main","7.1.5.4","legacy")
+        old=artifact("si-target","3.5.1.8","legacy")
+        loader=artifact("loader","BR23","loader")
+        fs={"main":main,"si-target":old,"loader":loader}
+        current=wired("7.2.2.8","3.6.0.5","1.0.4.8","24040e04")
+        stages,missing,_=native.make_plan(fs,current)
+        self.assertEqual([x["chip"] for x in stages],["main","si"])
+        self.assertEqual([x["status"] for x in stages],["ready","pending"])
+        self.assertEqual(native.next_stage(stages)["chip"],"main")
+        self.assertFalse(missing)
+        stages,missing,_=native.make_plan({"si-target":old,"loader":loader},current)
+        self.assertEqual(missing,["main"])
+        self.assertIsNone(native.next_stage(stages))
+        stages,missing,_=native.make_plan({"main":main,"si-target":old},current)
+        self.assertIn("loader",missing)
+        landed=wired("7.1.5.4","3.6.0.5","1.0.4.8","24040e04")
+        done={"main":(main.sha256,landed.location,"done")}
+        stages,missing,_=native.make_plan(fs,landed,done)
+        self.assertEqual([x["status"] for x in stages],["done","ready"])
+        self.assertEqual(native.next_stage(stages)["chip"],"si")
+        bad=wired("7.1.5.4","3.6.0.6","1.0.4.8","24040e04")
+        stages,_,_=native.make_plan(fs,bad,done)
+        self.assertEqual(stages[1]["status"],"blocked")
+        restored=wired("7.1.5.4","3.5.1.8","1.0.4.8","24040e04")
+        stages,_,_=native.make_plan(fs,restored,{**done,"si":(old.sha256,restored.location,"done")})
+        self.assertIsNone(native.next_stage(stages))
+        forward={"main":current_files()["main"],"si-target":current_files()["si-target"],"loader":loader}
+        stages,missing,_=native.make_plan(forward,restored)
+        self.assertFalse(missing)
+        self.assertEqual(native.next_stage(stages)["chip"],"si")
+        stages,_,_=native.make_plan(forward,landed)
+        self.assertEqual(native.next_stage(stages)["chip"],"main")
+
     def test_same_version_main_never_assumed_installed(self):
         fs={"main":current_files()["main"]}
         identity=wired("7.2.2.8","3.6.0.5","1.0.4.8","24040e04")

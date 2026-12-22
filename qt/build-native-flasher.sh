@@ -7,7 +7,7 @@ source_dir=$(cd "$1" && pwd)
 output=$2
 go_bin=${3:-go}
 case "$go_bin" in */*) go_bin=$(realpath "$go_bin");; esac
-commit=6418b3644b8e9fec2f0e1433dafe1de23637f96e
+commit=3f534d92f81ff5879fe16a3204779f914d3aa0df
 [ "$(git -C "$source_dir" rev-parse HEAD)" = "$commit" ] || { echo "Wrong Go source revision" >&2; exit 1; }
 [ -z "$(git -C "$source_dir" status --porcelain)" ] || { echo "Source must be clean" >&2; exit 1; }
 [ ! -e "$output" ] || { echo "Use a new empty output path" >&2; exit 1; }
@@ -16,12 +16,12 @@ output=$(cd "$output" && pwd)
 export GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off CGO_ENABLED=0 GOARCH=amd64 GOAMD64=v1 GOFLAGS=
 "$go_bin" version | grep -q '^go version go1\.27\.3 ' || { echo "Go 1.27.3 required" >&2; exit 1; }
 (cd "$source_dir"
-  GOOS=linux "$go_bin" build -mod=readonly -trimpath -buildvcs=true -ldflags '-X main.buildVersion=6418b36' -o "$output/flydigi-vader-5-pro-flasher-6418b36" .
-  GOOS=windows "$go_bin" build -mod=readonly -trimpath -buildvcs=true -ldflags '-X main.buildVersion=6418b36' -o "$output/flydigi-vader-5-pro-flasher-6418b36.exe" .
+  GOOS=linux "$go_bin" build -mod=readonly -trimpath -buildvcs=true -ldflags '-X main.buildVersion=3f534d9' -o "$output/flydigi-vader-5-pro-flasher-3f534d9" .
+  GOOS=windows "$go_bin" build -mod=readonly -trimpath -buildvcs=true -ldflags '-X main.buildVersion=3f534d9' -o "$output/flydigi-vader-5-pro-flasher-3f534d9.exe" .
 )
 cat > "$output/SHA256SUMS.txt" <<'EOF'
-27dfa1b769d61f75556c2b2071577a1c510150b917f92e7988000289faee640f  flydigi-vader-5-pro-flasher-6418b36
-f25da94c551e8dfd29188dc9137954d6b5be5cf60512bd9015f04922405412c7  flydigi-vader-5-pro-flasher-6418b36.exe
+fe8c46d290aff56715bfc948d553b19431250e2408803fa6f691d8e017bc6e22  flydigi-vader-5-pro-flasher-3f534d9
+5b8f6419af4f189d17d0a28980ede7858c0519335285b05aab18cc29a4835123  flydigi-vader-5-pro-flasher-3f534d9.exe
 EOF
 (cd "$output" && sha256sum -c SHA256SUMS.txt)
 mkdir "$output/licenses"
@@ -37,7 +37,7 @@ cp "$goroot/LICENSE" "$output/licenses/go-LICENSE.txt"
 cat > "$output/NOTICE.txt" <<EOF
 Flydigi Vader 5 Pro native Go flasher, commit $commit
 Upstream: https://github.com/savely-krasovsky/flydigi-vader-5-pro-flasher
-Native SI experimental extension; Linux tested, Windows cross-build only.
+Native SI experimental extension; Linux forward hardware-tested previously; reverse simulation only; Windows cross-build only.
 Go 1.27.3, CGO_ENABLED=0, amd64, source revision clean, -trimpath.
 MIT license and dependency notices in licenses/.
 No firmware images, SI loader binaries, proprietary DLLs or user backups included.

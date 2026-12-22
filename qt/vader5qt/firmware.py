@@ -484,9 +484,7 @@ class FirmwareController(QObject):
             return
         try:
             files = native.group_files(self._native_files,[self.localPath(p) for p in paths])
-            old_si=files.pop("si-source",None)
-            if old_si is not None and not files:
-                raise native.PlanError("Выбран старый образ SI 3.5.1.8. Нужен новый образ SI 3.6.0.5.")
+            files.pop("si-source",None)
             if "loader" in files:
                 loader=files.pop("loader")
                 if loader.path!=str((self._loader_cache/"br23loader.bin").resolve()):

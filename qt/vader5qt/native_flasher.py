@@ -1,4 +1,4 @@
-"""Known-file, explicit-stage planner for native Go flasher commit 6418b36.
+"""Known-file, explicit-stage planner for native Go flasher commit 3f534d9.
 
 Only exact locally supplied approved kit files can enter automatic grouping.
 No executable is run by this pure planner. Native CLI verifies each selected
@@ -14,10 +14,10 @@ import re
 import stat
 import time
 
-COMMIT="6418b3644b8e9fec2f0e1433dafe1de23637f96e"
+COMMIT="3f534d92f81ff5879fe16a3204779f914d3aa0df"
 PINNED_BINARY={
-    "linux":"27dfa1b769d61f75556c2b2071577a1c510150b917f92e7988000289faee640f",
-    "win32":"f25da94c551e8dfd29188dc9137954d6b5be5cf60512bd9015f04922405412c7",
+    "linux":"fe8c46d290aff56715bfc948d553b19431250e2408803fa6f691d8e017bc6e22",
+    "win32":"5b8f6419af4f189d17d0a28980ede7858c0519335285b05aab18cc29a4835123",
 }
 # Stock hashes from published F5 kit manifests and Go verifier; custom Main
 # is the byte-identical verified local d99a60b build (retains 7.2.2.8 version).
@@ -31,7 +31,7 @@ KNOWN={
  "b8dae900e58b69fc6b0329bba89041042520d7aaf27860d44ca42e08a14d3eec":("rf","1.0.4.8",27380,"24040e04","current"),
  "c2f07c30f02bb844fc76bfd64abda985cfec2e340920a2cc7dc04d4a5dcc3c3a":("dongle","0.4.6.7",22212,"0be371f1","legacy"),
  "3116de578957f4745b794a75a412ab9ef6d098e3da4d639889bedc4e9edd2519":("dongle","0.4.8.5",27028,"f595a2b1","current"),
- "b9463b4cd73bd364144fb98997816bb52f134b8da03df2115d47f106de910005":("si-source","3.5.1.8",355552,"b3d5028e","source"),
+ "b9463b4cd73bd364144fb98997816bb52f134b8da03df2115d47f106de910005":("si-target","3.5.1.8",355552,"b3d5028e","legacy"),
  "4634d9594dbea7ed1bd981a791489e8c4352279842f86e84f60c336662eccb53":("si-target","3.6.0.5",355104,"44c2d50f","current"),
  "7384429e33ee1f340fbffe46aa928a0099c163e1374a40f6f9f27468a6f16ddf":("loader","BR23",11264,"","loader"),
 }
@@ -148,7 +148,7 @@ def group_files(old,paths):
     # Old SI source is intentionally permitted alongside current targets.
     families={f.family for f in files.values() if f.family not in ("source","loader")}
     if "legacy" in families and families-{"legacy"}:
-        raise PlanError("Mixed 7.1/7.2 firmware kits; only old SI source may accompany current kit")
+        raise PlanError("Mixed 7.1/7.2 firmware kits; choose images for one direction only")
     return files
 
 
@@ -204,6 +204,46 @@ def _version(v):
     return tuple(int(k) for k in v.split("."))
 
 
+def _rollback_plan(files,identity,completed):
+    """Main 7154 first, then exact stock SI 3518. Never downgrade RF/receiver."""
+    stages=[];missing=[]
+    warnings=["RF and receiver stay unchanged during rollback. Profile settings are not automatically restored."]
+    main=files.get("main");si=files.get("si-target")
+    requested=set(files)&{"main","rf","si-target","dongle"}
+    if requested-{"main","si-target"} or (main and (main.version!="7.1.5.4" or main.family!="legacy")) or (si and (si.version!="3.5.1.8" or si.family!="legacy")):
+        return [_stage("main","","7.1.5.4","blocked",reason="Rollback supports only exact Main 7.1.5.4 and SI 3.5.1.8; RF and receiver downgrade refused")],missing,warnings
+    if identity is None or identity.kind!="rf":
+        for chip,f in (("main",main),("si",si)):
+            if f: stages.append(_stage(chip,"",f.version,"pending" if identity is None else "reconnect",f.path,reason="Inspect the connected device first" if identity is None else "Connect controller by USB cable; unplug receiver first"))
+        return stages,missing,warnings
+    if main:
+        done=completed.get("main")== (main.sha256,identity.location,"done") and identity.main==main.version
+        status="blocked" if identity.main not in ("7.1.5.4","7.2.2.8") else "done" if done else "ready"
+        reason="Unsupported Main transition" if status=="blocked" else "Native CLI verified spare slot and restart; Main has no active CRC readback" if done else "Same Main version does not prove same binary; explicit flash required"
+        stages.append(_stage("main",identity.main,main.version,status,main.path,reason=reason))
+        if not si:
+            warnings.append("Main rollback does not roll back SI, RF, receiver or settings.")
+    if si:
+        if identity.si=="3.5.1.8":
+            done=completed.get("si")== (si.sha256,identity.location,"done")
+            status="done" if done else "matched"
+            reason="Native SI payload/backup verified by CLI; fresh reported version confirmed" if done else "Reported SI version meets requirement; not byte-verified"
+        elif identity.si!="3.6.0.5" or identity.version!="1.0.4.8" or identity.main not in ("7.1.5.4","7.2.2.8"):
+            status="blocked";reason="SI rollback requires exact source SI 3.6.0.5 and RF 1.0.4.8"
+        elif identity.main!="7.1.5.4" and not main:
+            missing.append("main");status="missing";reason="Select factory Main 7.1.5.4 before rolling back SI"
+        elif "loader" not in files:
+            missing.append("loader");status="missing";reason="Prepare the verified SI service loader"
+        elif identity.main!="7.1.5.4" or (main and stages[0]["status"]!="done"):
+            status="pending";reason="Complete Main 7.1.5.4 rollback before SI"
+        else:
+            status="ready";reason="SI rollback is simulation-tested only; full backup before write"
+        stages.append(_stage("si",identity.si,si.version,status,si.path,reason=reason))
+        warnings.append("SI 3.6.0.5 to 3.5.1.8 has not been hardware-tested; keep power and USB stable.")
+        warnings.append("SI: isolated USB bus on Linux; Windows hardware not yet tested. No automatic retry.")
+    return stages,missing,warnings
+
+
 def make_plan(files,identity=None,completed=None):
     """Plan next single component without choosing ports or inventing versions."""
     completed=completed or {}
@@ -215,10 +255,7 @@ def make_plan(files,identity=None,completed=None):
         warnings.append("Custom image version is locally declared, not authenticated by CLI; native Go must verify target and image before any dry run.")
     legacy=any(f.family=="legacy" for f in files.values())
     if legacy:
-        if requested!={"main"} or files["main"].version!="7.1.5.4" or set(files)!={"main"}:
-            return [_stage("main","","7.1.5.4","blocked",reason=
-                "Automatic downgrade of RF/dongle/SI is not supported. Select only exact Main 7.1.5.4 for deliberate rollback.")],missing,warnings
-        warnings.append("Main rollback does not roll back SI, RF, receiver or settings.")
+        return _rollback_plan(files,identity,completed)
     if identity is None:
         for chip in ("rf","si","main","dongle"):
             role="si-target" if chip=="si" else chip
@@ -308,7 +345,7 @@ def make_plan(files,identity=None,completed=None):
 
 def bundled_binary_path(name):
     suffix=".exe" if name.startswith("win") else ""
-    return Path(__file__).resolve().parents[1]/"native-flasher"/("flydigi-vader-5-pro-flasher-6418b36"+suffix)
+    return Path(__file__).resolve().parents[1]/"native-flasher"/("flydigi-vader-5-pro-flasher-3f534d9"+suffix)
 
 
 def next_stage(stages):

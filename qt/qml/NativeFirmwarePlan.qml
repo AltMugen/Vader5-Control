@@ -71,7 +71,13 @@ ColumnLayout {
         const ru={
             "Inspect the connected device first":"Сначала считайте версии подключённого устройства.",
             "Main rollback does not roll back SI, RF, receiver or settings.":"Откат Main не откатывает SI, RF, приёмник или настройки.",
-            "Automatic downgrade of RF/dongle/SI is not supported. Select only exact Main 7.1.5.4 for deliberate rollback.":"Автоматический откат RF/SI/приёмника не поддерживается. Для осознанного отката выберите только точный Main 7.1.5.4.",
+            "Rollback supports only exact Main 7.1.5.4 and SI 3.5.1.8; RF and receiver downgrade refused":"Откат поддерживает только точные Main 7.1.5.4 и SI 3.5.1.8. RF и приёмник не откатываются.",
+            "RF and receiver stay unchanged during rollback. Profile settings are not automatically restored.":"При откате RF и приёмник не меняются. Настройки профиля автоматически не восстанавливаются.",
+            "SI rollback requires exact source SI 3.6.0.5 and RF 1.0.4.8":"Для отката SI нужны исходная SI 3.6.0.5 и RF 1.0.4.8.",
+            "Select factory Main 7.1.5.4 before rolling back SI":"Выберите заводскую Main 7.1.5.4 перед откатом SI.",
+            "Complete Main 7.1.5.4 rollback before SI":"Сначала завершите откат Main 7.1.5.4.",
+            "SI rollback is simulation-tested only; full backup before write":"Откат SI проверен на симуляции; перед записью создаётся полная резервная копия.",
+            "SI 3.6.0.5 to 3.5.1.8 has not been hardware-tested; keep power and USB stable.":"Откат SI 3.6.0.5 → 3.5.1.8 ещё не проверен на реальном паде. Не отключайте питание или USB.",
             "Connect controller by USB cable; unplug receiver first":"Подключите геймпад кабелем USB, сначала отключив приёмник.",
             "RF 1.0.4.8 is required before SI/Main":"Перед SI/Main требуется RF 1.0.4.8.",
             "Automatic RF downgrade refused":"Автоматический откат RF заблокирован.",
@@ -126,7 +132,7 @@ ColumnLayout {
         let key = String(role || "").toLowerCase().replace(/[- ]/g,"_")
         let labels = {main:"Main", rf:"RF", dongle:tr("Приёмник"), si:"SI", si_source:tr("SI · исходный образ"),
             source_si:tr("SI · исходный образ"), si_old:tr("SI · исходный образ"),
-            si_target:tr("SI · новая прошивка"), target_si:tr("SI · новый образ"), si_new:tr("SI · новый образ"),
+            si_target:tr("SI · целевая прошивка"), target_si:tr("SI · новый образ"), si_new:tr("SI · новый образ"),
             loader:tr("SI · загрузчик"), si_loader:tr("SI · загрузчик"), unknown:tr("Не определён")}
         return labels[key] || String(role || tr("Не определён"))
     }
@@ -309,7 +315,7 @@ ColumnLayout {
             owner:planView
             roles:["si-target"]
             heading:planView.tr("SI · вспомогательный контроллер")
-            description:planView.tr("Выберите только новую прошивку SI. Текущая версия проверяется, резервная копия создаётся автоматически. Если SI уже совместима, обновление не требуется.")
+            description:planView.tr("Выберите целевой образ SI (3.5.1.8 или 3.6.0.5). Текущая версия проверяется, резервная копия создаётся автоматически.")
             Layout.columnSpan:parent.columns
         }
     }
