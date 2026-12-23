@@ -65,7 +65,7 @@ python -B -m unittest discover -s gui/tests
 
 ### Нативный Go-план прошивки
 
-- Выберите или перетащите локальные `.bin` и `.ufw` в отдельные секции Main, RF и SI. Обновление USB-приёмника вынесено в отдельное окно. Для SI выберите только целевой заводской образ 3.5.1.8 или 3.6.0.5; программа проверяет ожидаемый исходный физический payload по закреплённому SHA-256 и сохраняет полный дамп перед записью. Если служебный RAM-загрузчик ещё не сохранён локально, одноразовая кнопка подготовки получает его с закреплённого GitHub URL либо импортирует локальный файл; SHA-256 проверяется до применения. Добавление только классифицирует файлы; программа не запускает inspect или запись сама. Backend закреплён за commit `3f534d9`, проверяется SHA-256. Исходный Git bundle этого commit доступен среди файлов релиза v2.2.0. Нет автоматических скачиваний, только явная подготовка SI. В сборке `qt/native-flasher/` ожидаются соответствующие проверенные исполняемые файлы и уведомления о лицензии; иначе выберите подходящий локальный бинарник.
+- Выберите или перетащите локальные `.bin` и `.ufw` в отдельные секции Main, RF и SI. Обновление USB-приёмника вынесено в отдельное окно. Для SI выберите только целевой заводской образ 3.5.1.8 или 3.6.0.5; программа проверяет ожидаемый исходный физический payload по закреплённому SHA-256 и сохраняет полный дамп перед записью. Если служебный RAM-загрузчик ещё не сохранён локально, одноразовая кнопка подготовки получает его с закреплённого GitHub URL либо импортирует локальный файл; SHA-256 проверяется до применения. Добавление только классифицирует файлы; программа не запускает inspect или запись сама. Backend закреплён за commit `3f534d9`, проверяется SHA-256. Исходный Git bundle этого commit доступен среди файлов релизов v2.2.0 и v2.2.1. Нет автоматических скачиваний, только явная подготовка SI. В сборке `qt/native-flasher/` ожидаются соответствующие проверенные исполняемые файлы и уведомления о лицензии; иначе выберите подходящий локальный бинарник.
 - Для известной заводской или текущей проверенной сборки роль определяется точным отпечатком, а новые кастомные образы требуют явного локального metadata-файла рядом с образом (`<binary>.json`). Пример структуры, замените хеш, размер и commit реальными значениями:
 
 ```json
@@ -84,3 +84,32 @@ python -B -m unittest discover -s gui/tests
 - Порядок нативного перехода: RF 1.0.4.8 → SI 3.6.0.5 → Main 7.2.2.8; приёмник отдельно. Если свежий inspect подтверждает уже совместимую SI, дополнительный образ не нужен (версия не доказательство побайтного совпадения); для RF/приёмника проверяется и CRC, для Main равная версия не означает равный образ. При несовместимых SI/RF Main блокируется, даже если его файл выбран. Для SI нужен только целевой заводской UFW и проверенный локальный кеш RAM-загрузчика; исходная память проверяется по закреплённому SHA-256, полный бэкап автоматически сохраняется до записи. Для обратного перехода порядок Main 7.1.5.4 → SI 3.5.1.8, RF и приёмник не меняются.
 - Сначала inspect, затем verify + dry run только для следующего компонента. Запись — отдельное подтверждение с SHA-256 и видимый терминал, где CLI сам проверяет устройство и запрашивает ввод. Не вводим пароли или подтверждения и не запускаем следующий этап автоматически. После записи пройдите новый inspect. Ручной режим/старый заводской инструмент остаётся отдельно свёрнутым; не смешивайте сценарии. Windows проверен только в Wine, физический USB/SI не проверен; права администратора вводятся вручную. Восстановление после сбоя не обещано. Если BR23 не получил SCSI-интерфейс и журнал однозначно подтверждает, что запись не началась, после полного завершения терминала отключите USB, удерживайте Start 8 секунд, оставьте устройство выключенным минимум 20 секунд, затем включите и подключите кабель. Этот порядок наблюдался на одном аппарате и не гарантирует восстановление; заново считайте версии. При неопределённой записи не отключайте питание и не повторяйте прошивку вслепую.
 - `QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software python -B qt/tests/native_firmware_ui_smoke.py /tmp/vader-native-ui` — fake-план, реальное синтетическое drag/drop событие, покомпонентное подтверждение в UI без запуска CLI или доступа к устройству.
+
+
+### Optional HCFG v1 vibration source (firmware extension)
+
+The existing Vibration page exposes the selector only after reading an exact
+8-byte `HCFG` v1 record (A3 kind 12) on qualified custom GPA6 firmware, e.g. [AltMugen `altmugen-0.1.0-lighting.3`](https://github.com/AltMugen/flydigi-vader-5-pro-fw/releases/tag/altmugen-0.1.0-lighting.3). The Main version alone is not a capability check. Stock
+7.1/7.2 and older custom firmware retain their existing controls. The source
+selection is a separate active-profile draft, with explicit confirmation,
+backup and A4 full readback; HCFG firmware acknowledges its own synchronous
+storage on A4, so the app does not issue A7 for this record. An error requires
+fresh reading, not automatic retry or rollback. The backup can be restored
+by deliberately selecting the prior policy after a fresh scoped read.
+
+Source policies:
+- Auto: standard XInput mirrors grip vibration at pressed triggers; independent V2 Flydigi HID trigger signals take priority.
+- Game only: independent V2 trigger channels only. Standard two-channel game rumble does not drive trigger motors.
+- Linked to grip vibration: the corresponding grip signal drives a pressed trigger, without using independent LT/RT data.
+- Off: trigger motors suppressed, grip vibration and trigger input retained.
+
+Four-channel test: L grip, R grip, LT, RT, 250 ms nominal (five 50 ms pulses),
+three attempts to send all-zero data in finally. It does not change policy,
+HAPT or curves, and the protocol has no ACK for measured motor motion. Linked
+policy mirrors grips; Off suppresses triggers. Existing two-channel test is
+unchanged when HCFG is absent. All four independent Auto-mode channel requests were physically checked on one Linux controller using the corresponding custom firmware, over wired USB and 2.4 GHz. Game only, Linked and Off were physically checked over 2.4 GHz only. These checks used GUI vibration requests, not actual Steam games. This is not a measurement of motor strength or a guarantee for other hardware. Windows validation is limited to Wine with USB disabled.
+
+Offline verification: `python -m unittest discover -s qt/tests -p
+test_hcfg_vibration.py` and `QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
+python qt/tests/hcfg_ui_smoke.py /tmp/hcfg-preview`. No real controller or
+firmware writes are performed by these tests.

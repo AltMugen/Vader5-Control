@@ -7,7 +7,7 @@ platform=$1
 mkdir -p "$2" "$3"
 stage=$(realpath "$2")
 out=$(realpath "$3")
-version=${VERSION:-2.2.0}
+version=${VERSION:-2.2.1}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 name=Vader5-Control-$version
 dest=$stage/$name

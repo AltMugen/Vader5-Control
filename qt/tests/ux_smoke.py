@@ -173,6 +173,7 @@ def main(output=None, interactive=False):
                 synthetic.make_session(transport), probe_custom=probe_custom)
             service.apply_target = service.apply_preset = access_service.apply = global_options.apply = disabled
             gpa6_vibration.apply_motors = gpa6_vibration.pulse = gpa6_vibration.apply_axes = disabled
+            gpa6_vibration.apply_source = gpa6_vibration.pulse_four = disabled
             mapping_service.apply_mapping = macro_recording.record = macro_recording.listen = disabled
             for name in ('read_input', 'apply_input', 'read_hardware', 'apply_hardware',
                          'read_motors', 'apply_motors', 'rumble', 'test_motors'):

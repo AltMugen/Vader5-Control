@@ -12,6 +12,33 @@ except ImportError:  # pragma: no cover - offline tests may only have PyQt6
 
 
 _RAW = r'''
+Доступно на совместимой кастомной прошивке с HCFG v1. На штатной прошивке настройка скрыта.|||Available on compatible custom firmware with HCFG v1. Hidden on stock firmware.
+Сохраните или отмените изменение источника перед тестом.|||Save or discard changes to the trigger vibration source before testing.
+Активный источник: связь с рукоятками. Ползунки LT/RT не управляют триггерными моторами независимо.|||Active source: linked to grips. The LT/RT sliders do not drive the trigger motors independently.
+Активный источник: выключен. Триггерные моторы не сработают; вибрацию рукояток можно тестировать.|||Active source: off. Trigger motors will not run, but you can still test grip vibration.
+Авто|||Auto
+Сохранить источник триггерной вибрации?|||Save trigger vibration source?
+Изменится только источник триггерной вибрации активного профиля. Будут сделаны резервная копия и проверка обратным чтением. Не переключайте профиль до завершения. При ошибке перечитайте настройки, не повторяйте запись вслепую.|||Only the active profile’s trigger vibration source will change. A backup will be made and the setting will be read back for verification. Do not switch profiles until the operation completes. If it fails, read the settings again rather than retrying blindly.
+Источник триггерной вибрации|||Trigger vibration source
+Только из игры|||Game only
+Связана с рукоятками|||Linked to grip vibration
+Выключена|||Off
+При обычном XInput триггерные моторы повторяют вибрацию рукояток при нажатии; при четырёхканальном сигнале Flydigi HID получают независимую вибрацию.|||With standard XInput rumble, trigger motors follow grip vibration while the triggers are pressed. With four-channel Flydigi HID rumble, they receive independent trigger signals.
+Триггерные моторы реагируют только на отдельные каналы вибрации игры. При обычном XInput они не срабатывают.|||Trigger motors respond only to dedicated trigger vibration channels. They remain silent with standard XInput rumble.
+Триггерные моторы повторяют вибрацию соответствующих рукояток при нажатии, игнорируя отдельные сигналы для триггеров.|||When pressed, the trigger motors follow the corresponding grip motors, ignoring dedicated trigger vibration signals.
+Триггерные моторы выключены. Вибрация рукояток и работа самих триггеров сохраняются.|||Trigger motors are off. Grip vibration and trigger input continue to work.
+Сначала примените или отмените несохранённые изменения силы вибрации.|||Apply or discard unsaved vibration strength changes first.
+Отменить изменение|||Discard change
+Сохранить источник|||Save source
+Короткий тест четырёх каналов|||Short four-channel test
+Запрос вибрации длительностью 250 мс. Отклик моторов зависит от выбранного источника, HAPT и кривых. Тест не измеряет движение моторов; после него отправляется нулевой сигнал.|||A 250 ms vibration request. Motor response depends on the selected source, HAPT settings and curves. This test does not measure motor movement; an all-zero stop signal is sent afterwards.
+Левый триггер|||Left trigger
+Правый триггер|||Right trigger
+Тест четырёх каналов|||Four-channel test
+Источник вибрации сохранён прошивкой; активный профиль проверен. Flash отдельно не проверена.|||Firmware acknowledged saving the vibration source, and the active profile matched on readback. Flash memory was not independently verified.
+Запись источника вибрации с резервной копией…|||Saving vibration source and creating a backup…
+Команда четырёх каналов отправлена, нулевой сигнал отправлен; фактическое движение не проверено.|||Four-channel request and stop signal sent. Physical motor movement was not measured.
+Короткий тест четырёх каналов…|||Running a short four-channel test…
 Linux не видит все HID-интерфейсы геймпада. Если терминал завершён, переподключите USB, затем считайте версии. Не прошивайте при неполном подключении.|||Linux cannot see all controller HID interfaces. Once the terminal has exited, reconnect USB and read versions. Do not flash with incomplete connectivity.
 Результат записи не подтверждён. Не отключайте питание или USB, сохраните вывод терминала и не повторяйте запись вслепую.|||Writing result is unconfirmed. Keep power and USB connected, save terminal output, and do not retry blindly.
 

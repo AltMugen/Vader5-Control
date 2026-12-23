@@ -14,6 +14,12 @@ Configuration utility and SDL3 fixes for **Flydigi Vader 5 Pro** on Windows and 
 
 **Firmware target:** the build is focused on Main **7.2.2.8** and compatible custom firmware based on it. Support for legacy Main **7.1.5.4** is still preserved.
 
+### What's new in 2.2.1
+
+- **Trigger vibration source** on [AltMugen custom firmware `altmugen-0.1.0-lighting.3`](https://github.com/AltMugen/flydigi-vader-5-pro-fw/releases/tag/altmugen-0.1.0-lighting.3): Auto, Game only, Linked to grip vibration, and Off, saved for the active profile. Separate short tests for the left/right grip and LT/RT vibration channels.
+- The new controls appear only after reading an exact HCFG v1 record on a qualified custom GPA6 device. Ordinary stock and older custom firmware retain the existing controls; installing the application alone does not add firmware features.
+- On one physical Linux controller, all four independent Auto-mode channels were tested over wired USB and 2.4 GHz; Game only, Linked and Off were physically checked over 2.4 GHz only. These were GUI vibration requests, not tests in actual Steam games. Windows remains experimental (Wine software test only; no physical Windows hardware test).
+
 ### What's new in 2.2.0
 
 - **Portable Windows build**: extract the whole ZIP and run `Vader5-Control.exe`; Python, Qt and SDL are bundled.
@@ -54,7 +60,7 @@ Windows x64 is experimental. This release was tested **only under Wine**, withou
 Python **3.11–3.13** and a graphical desktop are required. Qt and SDL are bundled in the installer. Run from the downloads folder as a regular user (no `sudo`):
 
 ```bash
-bash Vader5-Control-2.2.0-Linux-x86_64.run
+bash Vader5-Control-2.2.1-Linux-x86_64.run
 ```
 
 Launch **Vader5 Control** from the application menu or run `~/.local/bin/vader5-control`. To update, close the application and run the new installer. To uninstall, run the installer with `--uninstall`; user presets are kept. The app installer does not modify Steam, Padctl, udev rules or system services.
@@ -101,6 +107,12 @@ For a native 7.1.5.4 → 7.2.2.8 transition, the required order is **RF 1.0.4.8 
 
 **Ориентация сборки:** основная работа рассчитана на Main **7.2.2.8** и совместимые кастомные прошивки на её основе. Поддержка legacy Main **7.1.5.4** пока сохраняется.
 
+### Что нового в 2.2.1
+
+- **Источник триггерной вибрации** на [кастомной прошивке AltMugen `altmugen-0.1.0-lighting.3`](https://github.com/AltMugen/flydigi-vader-5-pro-fw/releases/tag/altmugen-0.1.0-lighting.3): авто, только из игры, связь с рукоятками, выключено. Настройка сохраняется отдельно для активного профиля. Короткий тест четырёх каналов: левая/правая рукоятки и LT/RT.
+- Новые параметры появляются только после чтения точной записи HCFG v1 на совместимой кастомной GPA6-прошивке. На штатных и старых кастомных прошивках прежние параметры сохраняются; одного обновления приложения недостаточно для новых функций прошивки.
+- На одном реальном геймпаде под Linux проверены все четыре независимых канала режима «Авто» по USB и 2.4 ГГц, а режимы «Только из игры», «Связана с рукоятками» и «Выключена» — только по 2.4 ГГц. Использовались запросы вибрации из интерфейса; тесты в реальных играх Steam не проводились. Windows остаётся экспериментальной (программная проверка в Wine; без физического геймпада под Windows).
+
 ### Что нового в 2.2.0
 
 - **Переносимая сборка для Windows**: распакуйте весь ZIP и запустите `Vader5-Control.exe`; Python, Qt и SDL уже внутри.
@@ -141,7 +153,7 @@ Windows x64 экспериментальная. Сборка проверена 
 Нужны Python **3.11–3.13** и графическое окружение. Qt и SDL входят в установщик. Запустите из папки загрузок от обычного пользователя (без `sudo`):
 
 ```bash
-bash Vader5-Control-2.2.0-Linux-x86_64.run
+bash Vader5-Control-2.2.1-Linux-x86_64.run
 ```
 
 Запуск — **Vader5 Control** в меню приложений или `~/.local/bin/vader5-control`. Для обновления закройте приложение и запустите новый установщик. Для удаления запустите установщик с параметром `--uninstall`; пользовательские пресеты сохранятся. Установщик приложения не меняет Steam, Padctl, правила udev и системные службы.

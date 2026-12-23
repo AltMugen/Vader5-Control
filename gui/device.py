@@ -279,9 +279,11 @@ class Session:
 
     def read_ram_gpa6(self, ram_id, expected_slot=None):
         """Read a bounded RAM block by A3, checking slot, CRCs and fingerprints."""
-        if ram_id not in (1, 4, 5, 6, 8, 9, 10, 11):
+        if ram_id not in (1, 4, 5, 6, 8, 9, 10, 11, 12):
             raise ValueError('unsupported configuration RAM ID')
         slot, total, crc = self.gpa6_ram_info(ram_id)
+        if ram_id == 12 and total != 8:
+            raise DeviceError('device_format', 'HCFG must be exactly eight bytes')
         if expected_slot is not None and slot != expected_slot:
             raise DeviceError('rgb_profile')
         fingerprint = (slot, total, crc)
@@ -323,9 +325,11 @@ class Session:
     def write_ram_gpa6(self, ram_id, data, expected_slot, expected_before=None,
                        before_commit=None):
         """Stage and commit one RAM block with A4, verifying offsets and CRCs."""
-        if ram_id not in (4, 5, 8, 9, 10):
-            raise ValueError('only bounded lighting, mapping and custom-lighting RAM writes are supported')
+        if ram_id not in (4, 5, 8, 9, 10, 12):
+            raise ValueError('only bounded lighting, mapping and custom-profile RAM writes are supported')
         data = bytes(data)
+        if ram_id == 12 and (len(data) != 8 or data[:5] != b'HCFG\x01' or data[5] > 3 or data[6:] != b'\0\0' or expected_before is None or before_commit is None):
+            raise ValueError('HCFG requires exact v1 record and scoped precommit guards')
         if not 1 <= len(data) <= 4096:
             raise ValueError('configuration block out of bounds')
         crc = zlib.crc32(data) & 0xffffffff

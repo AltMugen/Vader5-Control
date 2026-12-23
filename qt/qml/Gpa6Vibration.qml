@@ -28,6 +28,75 @@ ColumnLayout {
         }
     }
 
+    Dialog {
+        id: confirmSource
+        objectName: "hcfgConfirmDialog"
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        width: 440
+        title: box.tr("Сохранить источник триггерной вибрации?")
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onAccepted: bridge.applyGpa6Source()
+        contentItem: Label {
+            width: confirmSource.availableWidth
+            color: box.theme.textMain
+            wrapMode: Text.WordWrap
+            text: box.tr("Изменится только источник триггерной вибрации активного профиля. Будут сделаны резервная копия и проверка обратным чтением. Не переключайте профиль до завершения. При ошибке перечитайте настройки, не повторяйте запись вслепую.")
+        }
+    }
+
+    Rectangle {
+        objectName: "hcfgSourceCard"
+        visible: bridge.gpa6SourceAvailable
+        Layout.fillWidth: true
+        implicitHeight: sourceBody.implicitHeight + 26
+        radius: 13
+        color: box.theme.surface
+        border.color: bridge.gpa6SourcePending ? box.theme.warnColor : box.theme.border
+        ColumnLayout {
+            id: sourceBody
+            anchors.left: parent.left; anchors.right: parent.right; anchors.margins: 14
+            y: 13; spacing: 8
+            Label { text: box.tr("Источник триггерной вибрации"); color: box.theme.textMain; font.bold: true; font.pixelSize: 15 }
+            Label {
+                Layout.fillWidth: true
+                color: box.theme.textDim
+                wrapMode: Text.WordWrap
+                font.pixelSize: 11
+                text: box.tr("Доступно на совместимой кастомной прошивке с HCFG v1. На штатной прошивке настройка скрыта.")
+            }
+            ComboBox {
+                id: hcfgSourceCombo
+                objectName: "hcfgSourceSelector"
+                Layout.fillWidth: true
+                enabled: bridge.gpa6SourceWritable && !bridge.busy
+                model: [box.tr("Авто"), box.tr("Только из игры"), box.tr("Связана с рукоятками"), box.tr("Выключена")]
+                onActivated: bridge.setGpa6SourcePolicy(currentIndex)
+                Binding { target: hcfgSourceCombo; property: "currentIndex"; value: bridge.gpa6SourcePolicy; restoreMode: Binding.RestoreNone }
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: box.theme.textDim
+                text: [box.tr("При обычном XInput триггерные моторы повторяют вибрацию рукояток при нажатии; при четырёхканальном сигнале Flydigi HID получают независимую вибрацию."),
+                       box.tr("Триггерные моторы реагируют только на отдельные каналы вибрации игры. При обычном XInput они не срабатывают."),
+                       box.tr("Триггерные моторы повторяют вибрацию соответствующих рукояток при нажатии, игнорируя отдельные сигналы для триггеров."),
+                       box.tr("Триггерные моторы выключены. Вибрация рукояток и работа самих триггеров сохраняются.")][bridge.gpa6SourcePolicy] || ""
+            }
+            Label {
+                visible: bridge.gpa6MotorPending
+                Layout.fillWidth: true; wrapMode: Text.WordWrap; color: box.theme.warnColor
+                text: box.tr("Сначала примените или отмените несохранённые изменения силы вибрации.")
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Button { text: box.tr("Отменить изменение"); enabled: bridge.gpa6SourcePending && !bridge.busy; onClicked: bridge.resetGpa6SourceDraft() }
+                Item { Layout.fillWidth: true }
+                Button { objectName: "hcfgApplyButton"; text: box.tr("Сохранить источник"); enabled: bridge.gpa6SourceWritable && bridge.gpa6SourcePending && !bridge.busy; onClicked: confirmSource.open() }
+            }
+        }
+    }
+
     Rectangle {
         Layout.fillWidth: true
         implicitHeight: intro.implicitHeight + 26
@@ -87,7 +156,7 @@ ColumnLayout {
                     Label { text: box.titles[index]; color: box.theme.textMain; font.bold: true; Layout.fillWidth: true }
                     CheckBox {
                         visible: row && row.canEnable
-                        enabled: row && row.editable && !bridge.busy
+                        enabled: row && row.editable && !bridge.busy && !bridge.gpa6SourcePending
                         checked: row && row.enabled
                         text: box.tr("Включено")
                         onClicked: bridge.setGpa6MotorEnabled(row.tag, checked)
@@ -108,7 +177,7 @@ ColumnLayout {
                         id: strengthSlider
                         Layout.fillWidth: true
                         from: 0; to: 100; stepSize: 1
-                        enabled: row && row.editable && !bridge.busy
+                        enabled: row && row.editable && !bridge.busy && !bridge.gpa6SourcePending
                         onMoved: bridge.setGpa6MotorStrength(row.tag, Math.round(value))
                     }
                     Binding { target: strengthSlider; property: "value"; value: row ? row.strength : 0; restoreMode: Binding.RestoreNone }
@@ -141,10 +210,11 @@ ColumnLayout {
         visible: bridge.gpa6MotorRows.length === 4
         Button { text: box.tr("Сбросить черновик"); enabled: bridge.gpa6MotorPending && !bridge.busy; onClicked: bridge.resetGpa6MotorDraft() }
         Item { Layout.fillWidth: true }
-        Button { text: box.tr("Применить и запросить сохранение"); enabled: bridge.gpa6MotorPending && bridge.gpa6MotorWriteEnabled && !bridge.busy; onClicked: confirmApply.open() }
+        Button { text: box.tr("Применить и запросить сохранение"); enabled: bridge.gpa6MotorPending && bridge.gpa6MotorWriteEnabled && !bridge.busy && !bridge.gpa6SourcePending; onClicked: confirmApply.open() }
     }
     Rectangle {
         Layout.fillWidth: true
+        objectName: "gpa6PulseCard"
         implicitHeight: pulseBody.implicitHeight + 26
         radius: 13
         color: box.theme.surface
@@ -156,15 +226,26 @@ ColumnLayout {
             anchors.margins: 14
             y: 13
             spacing: 8
-            Label { text: box.tr("Короткий тест L/R"); color: box.theme.textMain; font.bold: true; font.pixelSize: 15 }
+            Label { text: bridge.gpa6SourceAvailable ? box.tr("Короткий тест четырёх каналов") : box.tr("Короткий тест L/R"); color: box.theme.textMain; font.bold: true; font.pixelSize: 15 }
             Label {
                 Layout.fillWidth: true
-                text: box.tr("250 мс игрового отклика. Физические моторы зависят от активных режимов и кривых. Независимый тест четырёх моторов пока недоступен.")
+                text: bridge.gpa6SourceAvailable
+                    ? box.tr("Запрос вибрации длительностью 250 мс. Отклик моторов зависит от выбранного источника, HAPT и кривых. Тест не измеряет движение моторов; после него отправляется нулевой сигнал.")
+                    : box.tr("250 мс игрового отклика. Физические моторы зависят от активных режимов и кривых. Независимый тест четырёх моторов пока недоступен.")
                 color: box.theme.textDim
                 wrapMode: Text.WordWrap
             }
+            Label {
+                visible: bridge.gpa6SourceAvailable && (bridge.gpa6SourceStoredPolicy === 2 || bridge.gpa6SourceStoredPolicy === 3 || bridge.gpa6SourcePending)
+                Layout.fillWidth: true; color: box.theme.warnColor; wrapMode: Text.WordWrap
+                text: bridge.gpa6SourcePending ? box.tr("Сохраните или отмените изменение источника перед тестом.")
+                    : bridge.gpa6SourceStoredPolicy === 2 ? box.tr("Активный источник: связь с рукоятками. Ползунки LT/RT не управляют триггерными моторами независимо.")
+                    : box.tr("Активный источник: выключен. Триггерные моторы не сработают; вибрацию рукояток можно тестировать.")
+            }
             Repeater {
-                model: [box.tr("Левый канал"), box.tr("Правый канал")]
+                model: bridge.gpa6SourceAvailable
+                     ? [box.tr("Левая рукоятка"), box.tr("Правая рукоятка"), box.tr("Левый триггер"), box.tr("Правый триггер")]
+                     : [box.tr("Левый канал"), box.tr("Правый канал")]
                 delegate: RowLayout {
                     required property string modelData
                     required property int index
@@ -172,9 +253,10 @@ ColumnLayout {
                     Label { text: modelData; color: box.theme.textDim; Layout.preferredWidth: 130 }
                     ControlSlider {
                         id: pulseSlider
+                        objectName: "gpa6PulseSlider" + index
                         Layout.fillWidth: true
                         from: 0; to: 100; stepSize: 1
-                        enabled: bridge.gpa6TestAvailable && !bridge.busy
+                        enabled: bridge.gpa6TestAvailable && !bridge.busy && !bridge.gpa6SourcePending
                         onMoved: bridge.setRumbleLevel(index, Math.round(value))
                     }
                     Binding { target: pulseSlider; property: "value"; value: bridge.rumbleLevels[index]; restoreMode: Binding.RestoreNone }
@@ -182,8 +264,9 @@ ColumnLayout {
                 }
             }
             Button {
-                text: box.tr("Тест игрового отклика L/R")
-                enabled: bridge.gpa6TestAvailable && !bridge.busy
+                objectName: "gpa6PulseButton"
+                text: bridge.gpa6SourceAvailable ? box.tr("Тест четырёх каналов") : box.tr("Тест игрового отклика L/R")
+                enabled: bridge.gpa6TestAvailable && !bridge.busy && !bridge.gpa6SourcePending
                 onClicked: bridge.testGpa6Vibration()
             }
         }
