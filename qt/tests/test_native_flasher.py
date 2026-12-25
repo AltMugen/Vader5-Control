@@ -32,6 +32,21 @@ def wired(main="7.1.5.4",si="3.5.1.8",rf="1.0.2.4",crc="29fee9d3"):
 
 
 class PlannerTests(unittest.TestCase):
+    def test_native_flasher_release_pins(self):
+        root=Path(__file__).resolve().parents[2]
+        for platform_name in ("linux", "win32"):
+            path=native.bundled_binary_path(platform_name)
+            self.assertIn(native.COMMIT[:7],path.name)
+            self.assertRegex(native.PINNED_BINARY[platform_name],r"^[a-f0-9]{64}$")
+            if (root/"BUILD-COMMIT").is_file():
+                self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(),native.PINNED_BINARY[platform_name])
+                self.assertEqual((path.parent/"SOURCE-COMMIT.txt").read_text().strip(),native.COMMIT)
+            else:
+                for script in (root/"packaging/bundle.sh",root/"qt/build-native-flasher.sh"):
+                    text=script.read_text()
+                    self.assertIn(path.name,text)
+                    self.assertIn(native.PINNED_BINARY[platform_name],text)
+
     def test_exact_upgrade_order_and_missing_si_artifacts(self):
         files=current_files()
         stages,missing,_=native.make_plan(files,wired())

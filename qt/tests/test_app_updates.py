@@ -55,6 +55,12 @@ class ApplicationUpdateTests(unittest.TestCase):
     def test_version_packaging_source(self):
         self.assertIsNotNone(updates.version_key(updates.current_version()))
         script=Path(__file__).resolve().parents[2]/'packaging'/'bundle.sh'
+        if not script.is_file():
+            # Packaged releases intentionally omit build scripts, but carry a
+            # stamped version and source revision instead.
+            stamp=script.parents[1]/'BUILD-COMMIT'
+            self.assertRegex(stamp.read_text().strip(),r'^[a-f0-9]{40}$')
+            return
         text=script.read_text()
         self.assertIn('cat qt/APP-VERSION',text)
         self.assertIn('"$dest/qt/APP-VERSION"',text)
