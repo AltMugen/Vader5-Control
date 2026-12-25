@@ -7,7 +7,7 @@ source_dir=$(cd "$1" && pwd)
 output=$2
 go_bin=${3:-go}
 case "$go_bin" in */*) go_bin=$(realpath "$go_bin");; esac
-commit=57b1769eb2a7c853c4ef5acd46b101f4b00ce3fd
+commit=91785945a855d38e1fbadb9d11b31260d97af783
 [ "$(git -C "$source_dir" rev-parse HEAD)" = "$commit" ] || { echo "Wrong Go source revision" >&2; exit 1; }
 [ -z "$(git -C "$source_dir" status --porcelain)" ] || { echo "Source must be clean" >&2; exit 1; }
 [ ! -e "$output" ] || { echo "Use a new empty output path" >&2; exit 1; }
@@ -16,12 +16,12 @@ output=$(cd "$output" && pwd)
 export GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off CGO_ENABLED=0 GOARCH=amd64 GOAMD64=v1 GOFLAGS=
 "$go_bin" version | grep -q '^go version go1\.27\.3 ' || { echo "Go 1.27.3 required" >&2; exit 1; }
 (cd "$source_dir"
-  GOOS=linux "$go_bin" build -mod=readonly -trimpath -buildvcs=true -o "$output/flydigi-vader-5-pro-flasher-57b1769" .
-  GOOS=windows "$go_bin" build -mod=readonly -trimpath -buildvcs=true -o "$output/flydigi-vader-5-pro-flasher-57b1769.exe" .
+  GOOS=linux "$go_bin" build -mod=readonly -trimpath -buildvcs=true -ldflags '-X main.buildVersion=9178594' -o "$output/flydigi-vader-5-pro-flasher-9178594" .
+  GOOS=windows "$go_bin" build -mod=readonly -trimpath -buildvcs=true -ldflags '-X main.buildVersion=9178594' -o "$output/flydigi-vader-5-pro-flasher-9178594.exe" .
 )
 cat > "$output/SHA256SUMS.txt" <<'EOF'
-a7507e5d00a5b2564286e407757dabda4ea92899dd1f489fba6009982d6dbb80  flydigi-vader-5-pro-flasher-57b1769
-806f0704ca37f3cbc8e1b3745035cd6115616086812afb9af3ba54d41ddf7c0a  flydigi-vader-5-pro-flasher-57b1769.exe
+5135810b6238358c162d8db4c476fa777ed1c1be596f03ded86e44b7daae77d4  flydigi-vader-5-pro-flasher-9178594
+00b3f16dbab1001252cc0424f692fbb54f419f5b0c8f1277168292c22c796fa8  flydigi-vader-5-pro-flasher-9178594.exe
 EOF
 (cd "$output" && sha256sum -c SHA256SUMS.txt)
 mkdir "$output/licenses"
@@ -38,7 +38,7 @@ cp "$goroot/LICENSE" "$output/licenses/go-LICENSE.txt"
 cat > "$output/NOTICE.txt" <<EOF
 Flydigi Vader 5 Pro native Go flasher, commit $commit
 Upstream: https://github.com/savely-krasovsky/flydigi-vader-5-pro-flasher
-Exact BR23 flash identities 0xcd7113 and 0xcd7013 only; no other safety checks weakened.
+Exact BR23 flash identities 0xcd7113 and 0xcd7013 only. Default exact factory source; opt-in narrowly validated factory SI 3.6.0.5 palette changes with exact stock reference and all other bytes checked. Typed pre-write refusal may preserve backup and verify one guarded normal return; no blind retry.
 Read-only SI backup uses two matching full reads and unchanged controller return checks. Windows requires elevated administrator process before mode entry. Read-only backup on one custom Main 7.2.2.8 / SI 3.6.0.5 / RF 1.0.4.8 Windows controller was verified; physical Windows SI programming not tested. Main GUI write, spare-slot readback and normal return were verified on one physical Windows controller; RF and receiver writes not tested.
 Go 1.27.3, CGO_ENABLED=0, amd64, source revision clean, -trimpath.
 MIT license and dependency notices in licenses/.

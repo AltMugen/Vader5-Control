@@ -97,6 +97,7 @@ ColumnLayout {
             "Select target SI 3.6.0.5":"Выберите образ SI 3.6.0.5.",
             "Prepare the verified SI service loader":"Подготовьте служебный компонент SI.",
             "Complete exact RF 1.0.4.8 before SI":"Сначала завершите обновление до точной RF 1.0.4.8.",
+            "Explicit factory SI restoration; exact source validation and full backup required":"Явное восстановление заводской SI; обязательна проверка исходника и полный бэкап.",
             "Native SI experimental; source backup and root/admin required":"Обновление SI экспериментальна; нужны резервная копия исходника и права root/администратора.",
             "SI: isolated USB bus on Linux; Windows hardware not yet tested. No automatic retry.":"SI: изолированная USB-шина на Linux; физический Windows-тест пока не проводился. Автоматического повтора нет.",
             "Unsupported Main transition":"Переход Main не поддерживается.",
@@ -213,6 +214,7 @@ ColumnLayout {
                         }
                     }
                     Label {Layout.fillWidth:true;visible:!nativeFlashDialog.requestedFiles.length&&!!nativeFlashDialog.requestedStage.path;text:String(nativeFlashDialog.requestedStage.path||"");color:planView.theme.textDim;wrapMode:Text.WrapAnywhere;font.pixelSize:11}
+                    Label {visible:String(nativeFlashDialog.requestedChip).toLowerCase()==="si"&&!!planView.plan.compatibleEnabled;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.warnColor;text:planView.tr("Вы разрешили только проверяемые изменения палитры SI. Заводской эталон проверен; остальные байты должны совпасть. При несоответствии запись будет заблокирована.")}
                     Label {objectName:"siConfirmationNotice";Layout.fillWidth:true;visible:String(nativeFlashDialog.requestedChip).toLowerCase()==="si";text:planView.tr("Перед записью SI проверяется полная резервная копия.")+(planView.plan.siConfirmationNotice?" "+planView.tr(planView.plan.siConfirmationNotice):"");color:planView.theme.warnColor;wrapMode:Text.WordWrap;font.pixelSize:11}
                 }
             }
@@ -286,6 +288,17 @@ ColumnLayout {
             }
             Label {visible:!planView.planComplete&&!planView.plan.siAdminNeeded;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.textDim;text:planView.plan.canFlash?planView.tr("Следующий компонент проверен."):planView.planText(String(planView.firstUnfinished.reason||""))}
         }
+    }
+    RowLayout {
+        objectName:"compatibleSIRow"
+        visible:!!planView.plan.compatibleEligible||!!planView.plan.compatibleEnabled||!!planView.plan.compatibleLoading
+        Layout.fillWidth:true;spacing:8
+        CheckBox {objectName:"compatibleSICheck";Layout.fillWidth:true;text:planView.tr("Разрешить восстановление SI, если изменена только палитра подсветки");checked:!!planView.plan.compatibleEnabled;enabled:!planView.selectionLocked&&(!!planView.plan.compatibleEligible||checked);onToggled:planView.firmware.setCompatibleSI(checked)}
+        FirmwareActionButton {objectName:"compatibleSICancel";visible:!!planView.plan.compatibleLoading;paletteSource:planView.theme;text:planView.tr("Отменить загрузку");enabled:!planView.plan.loaderCancelling;onClicked:planView.firmware.cancelSILoader()}
+    }
+    Label {
+        visible:!!planView.plan.compatibleEligible||!!planView.plan.compatibleEnabled||!!planView.plan.compatibleLoading;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.textDim;font.pixelSize:11
+        text:planView.tr("Только заводской эталон SI 3.6.0.5 и известные изменения цветов. Другие модификации заблокированы.")+(planView.plan.compatibleStatus?" "+planView.tr(planView.plan.compatibleStatus):"")
     }
     RowLayout {
         objectName:"siAdminRestartRow"

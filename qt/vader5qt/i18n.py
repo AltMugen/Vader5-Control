@@ -50,6 +50,13 @@ Factory SI mirror is not available for this kit|||Factory SI mirror is not avail
 Запись SI отменена до её начала; бэкап сохранён. Геймпад вернулся в обычный режим. Считайте версии заново.|||SI programming was cancelled before it began; backup saved. The controller returned to normal mode. Read versions again.
 Запись SI не началась; бэкап сохранён. Возврат геймпада не подтверждён. После завершения терминала проверьте режим устройства; если остался BR23, выполните ручное восстановление. Не повторяйте запись.|||SI programming did not begin; backup saved. Controller return is unconfirmed. Once the terminal closes, check the device mode; if still in BR23, recover it manually. Do not retry flashing.
 Запись SI не началась; бэкап и возврат геймпада не подтверждены. После завершения терминала проверьте режим устройства; если остался BR23, выполните ручное восстановление. Не повторяйте запись.|||SI programming did not begin; backup and controller return are unconfirmed. Once the terminal closes, check the device mode; if still in BR23, recover it manually. Do not retry flashing.
+Разрешить восстановление SI, если изменена только палитра подсветки|||Allow SI restoration if only the lighting palette was modified
+Только заводской эталон SI 3.6.0.5 и известные изменения цветов. Другие модификации заблокированы.|||Only the factory SI 3.6.0.5 reference and known color changes are accepted. Other modifications are blocked.
+Заводской эталон SI 3.6.0.5 проверен.|||Factory SI 3.6.0.5 reference verified.
+Загрузка заводского эталона SI 3.6.0.5…|||Downloading the factory SI 3.6.0.5 reference…
+Загрузка заводского эталона SI отменена.|||Factory SI reference download cancelled.
+Вы разрешили только проверяемые изменения палитры SI. Заводской эталон проверен; остальные байты должны совпасть. При несоответствии запись будет заблокирована.|||Only verifiable SI palette changes are authorized. The factory reference is verified; all other bytes must match. Any mismatch blocks programming.
+SI уже соответствует заводскому образу. Запись не требовалась; считайте версии снова.|||SI already matches the factory image. No programming was required; read versions again.
 Для SI нужны права администратора.|||SI requires administrator privileges.
 Перезапустить от имени администратора|||Restart as administrator
 Откройте Vader5-Control.exe от имени администратора в папке программы.|||Open Vader5-Control.exe as administrator from the application folder.

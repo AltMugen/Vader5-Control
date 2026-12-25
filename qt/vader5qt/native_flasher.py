@@ -1,4 +1,4 @@
-"""Known-file, explicit-stage planner for native Go flasher commit 57b1769.
+"""Known-file, explicit-stage planner for native Go flasher commit 9178594.
 
 Only exact locally supplied approved kit files can enter automatic grouping.
 No executable is run by this pure planner. Native CLI verifies each selected
@@ -14,10 +14,10 @@ import re
 import stat
 import time
 
-COMMIT="57b1769eb2a7c853c4ef5acd46b101f4b00ce3fd"
+COMMIT="91785945a855d38e1fbadb9d11b31260d97af783"
 PINNED_BINARY={
-    "linux":"a7507e5d00a5b2564286e407757dabda4ea92899dd1f489fba6009982d6dbb80",
-    "win32":"806f0704ca37f3cbc8e1b3745035cd6115616086812afb9af3ba54d41ddf7c0a",
+    "linux":"5135810b6238358c162d8db4c476fa777ed1c1be596f03ded86e44b7daae77d4",
+    "win32":"00b3f16dbab1001252cc0424f692fbb54f419f5b0c8f1277168292c22c796fa8",
 }
 # Stock hashes from published F5 kit manifests and Go verifier; custom Main
 # is the byte-identical verified local d99a60b build (retains 7.2.2.8 version).
@@ -35,6 +35,9 @@ KNOWN={
  "4634d9594dbea7ed1bd981a791489e8c4352279842f86e84f60c336662eccb53":("si-target","3.6.0.5",355104,"44c2d50f","current"),
  "7384429e33ee1f340fbffe46aa928a0099c163e1374a40f6f9f27468a6f16ddf":("loader","BR23",11264,"","loader"),
 }
+FACTORY_SI3605_HASH="4634d9594dbea7ed1bd981a791489e8c4352279842f86e84f60c336662eccb53"
+FACTORY_SI3518_HASH="b9463b4cd73bd364144fb98997816bb52f134b8da03df2115d47f106de910005"
+
 ROLE_ORDER=("main","rf","si-source","si-target","loader","dongle")
 FRESH_SECONDS=120
 
@@ -131,6 +134,13 @@ def classify_file(path):
     if len(data)!=size:
         raise PlanError("Recognized artifact size mismatch")
     return FirmwareFile(role,str(p),p.name,digest,size,version,crc,family)
+
+
+def classify_compatible_reference(path):
+    f=classify_file(path)
+    if f.sha256!=FACTORY_SI3605_HASH or f.role!='si-target' or f.version!='3.6.0.5' or f.family!='current':
+        raise PlanError("Compatible SI source must be the exact factory SI 3.6.0.5 UFW")
+    return f
 
 
 def group_files(old,paths):
@@ -247,7 +257,7 @@ def _rollback_plan(files,identity,completed):
     return stages,missing,warnings
 
 
-def make_plan(files,identity=None,completed=None):
+def make_plan(files,identity=None,completed=None,*,compatible_restore=False):
     """Plan next single component without choosing ports or inventing versions."""
     completed=completed or {}
     stages=[];warnings=[];missing=[]
@@ -302,9 +312,17 @@ def make_plan(files,identity=None,completed=None):
             if _version(identity.si)>=_version("3.6.0.5"):
                 if identity.si=="3.6.0.5":
                     done=bool(f and completed.get("si")== (f.sha256,identity.location,"done"))
-                    stages.append(_stage("si",identity.si,"3.6.0.5","done" if done else "matched",f.path if f else "",
-                        reason=("Native SI payload/backup verified by CLI; fresh reported version confirmed" if done else
-                                "Reported SI version meets requirement; not byte-verified")))
+                    if (compatible_restore and not done and f and f.sha256==FACTORY_SI3605_HASH and
+                            identity.main=="7.1.5.4" and identity.version=="1.0.4.8"):
+                        if "loader" not in files:
+                            missing.append("loader")
+                            stages.append(_stage("si",identity.si,"3.6.0.5","missing",f.path,reason="Prepare the verified SI service loader"))
+                        else:
+                            stages.append(_stage("si",identity.si,"3.6.0.5","ready",f.path,reason="Explicit factory SI restoration; exact source validation and full backup required"))
+                    else:
+                        stages.append(_stage("si",identity.si,"3.6.0.5","done" if done else "matched",f.path if f else "",
+                            reason=("Native SI payload/backup verified by CLI; fresh reported version confirmed" if done else
+                                    "Reported SI version meets requirement; not byte-verified")))
                 else:
                     stages.append(_stage("si",identity.si,"3.6.0.5","blocked",f.path if f else "",reason="Automatic SI downgrade refused"))
             else:
@@ -352,7 +370,7 @@ def make_plan(files,identity=None,completed=None):
 
 def bundled_binary_path(name):
     suffix=".exe" if name.startswith("win") else ""
-    return Path(__file__).resolve().parents[1]/"native-flasher"/("flydigi-vader-5-pro-flasher-57b1769"+suffix)
+    return Path(__file__).resolve().parents[1]/"native-flasher"/("flydigi-vader-5-pro-flasher-9178594"+suffix)
 
 
 def next_stage(stages):
@@ -367,22 +385,32 @@ def verify_args(f):
     return ["verify","si" if f.role.startswith("si-") else f.role,f.path]
 
 
-def dry_args(chip,f):
-    return ["flash","--dry-run",chip,f.path]
+def dry_args(chip,f,compatible_source=None):
+    args=["flash","--dry-run"]
+    if compatible_source is not None:
+        if chip!="si" or compatible_source.sha256!=FACTORY_SI3605_HASH or f.sha256 not in (FACTORY_SI3518_HASH,FACTORY_SI3605_HASH):
+            raise PlanError("Compatible SI source/target must be the exact factory images")
+        args += ["--compatible-lighting-source","--source",compatible_source.path]
+    return args+[chip,f.path]
 
 
-def flash_args(chip,f,files,backup=None):
+def flash_args(chip,f,files,backup=None,compatible_source=None):
     if chip=="si":
         if not backup:
             raise PlanError("New private SI backup destination required")
         p=Path(backup)
         if p.exists() or p.is_symlink():
             raise PlanError("SI backup destination must not exist")
-        return ["flash","--loader",files["loader"].path,"--backup",str(p),"si",f.path]
+        args=["flash","--loader",files["loader"].path,"--backup",str(p)]
+        if compatible_source is not None:
+            if compatible_source.sha256!=FACTORY_SI3605_HASH or f.sha256 not in (FACTORY_SI3518_HASH,FACTORY_SI3605_HASH):
+                raise PlanError("Compatible SI source/target must be the exact factory images")
+            args += ["--compatible-lighting-source","--source",compatible_source.path]
+        return args+["si",f.path]
     return ["flash",chip,f.path]
 
 
-def stage_command_files(binary,chip,files,directory):
+def stage_command_files(binary,chip,files,directory,compatible_source=None):
     """Private immutable copies for the explicit terminal launch.
 
     Exact bytes rehashed after copy, closing accidental rebuild/race windows
@@ -416,6 +444,12 @@ def stage_command_files(binary,chip,files,directory):
         f=files[role];suffix=".ufw" if role.startswith("si-") else ".bin"
         path=copy_checked(f.path,directory/(role+suffix),f.sha256,f.size)
         staged[role]=replace(f,path=path)
+    if compatible_source is not None:
+        if chip!="si" or classify_compatible_reference(compatible_source.path)!=compatible_source:
+            raise PlanError("Compatible SI source changed before terminal")
+        f=compatible_source
+        path=copy_checked(f.path,directory/"si-factory-reference.ufw",f.sha256,f.size)
+        staged["si-factory-reference"]=replace(f,path=path)
     return executable,staged
 
 # The publicly hosted loader is not included in the application or firmware.

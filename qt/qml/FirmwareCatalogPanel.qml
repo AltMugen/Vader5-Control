@@ -56,7 +56,7 @@ Rectangle {
             if(allComplete)workflowMessage=tr("Все выбранные компоненты проверены. Дополнительная запись не требуется.")
             else if(receiverReconnect)workflowMessage=tr("Геймпад готов. Отключите кабель, подключите только USB-приёмник, включите и спарьте геймпад, затем нажмите кнопку проверки.")
             else workflowMessage=tr("Проверьте план ниже. Если комплект неполный, очистите его и выберите нужные файлы здесь.")
-        } else if (phase==="dry") {phase="";workflowMessage=plan.canFlash?tr("Проверки пройдены. Запись запускается только отдельным подтверждением ниже."):tr("Автоподготовка остановлена: проверьте сообщение ниже.")}
+        } else if (phase==="dry") {phase="";workflowMessage=plan.siAdminNeeded?"":plan.canFlash?tr("Проверки пройдены. Запись запускается только отдельным подтверждением ниже."):tr("Автоподготовка остановлена: проверьте сообщение ниже.")}
     }
     Timer { running: panel.visible && panel.phase!==""; repeat:true; interval:150; onTriggered:panel.advance() }
     Connections {

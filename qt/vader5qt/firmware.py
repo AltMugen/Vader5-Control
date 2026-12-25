@@ -329,6 +329,7 @@ class FirmwareController(QObject):
     nativeTerminalFinished = Signal(str,int)
     loaderPrepared = Signal(object)
     backupLoaderPrepared = Signal(object)
+    compatibleSourcePrepared = Signal(object)
     loaderRetrying = Signal(int,int)
     siBackupChanged = Signal()
 
@@ -342,6 +343,12 @@ class FirmwareController(QObject):
         self._external = False
         self._binary = None
         self._native_files = {}
+        self._compatible_requested=False
+        self._compatible_source=None
+        self._compatible_loading=False
+        self._compatible_status=''
+        self.compatibleSourcePrepared.connect(self._finish_compatible_source)
+
         self._loader_cache = self._terminal_dir.parent / "si-tools"
         self._loader_preparing = False
         self.loaderPrepared.connect(self._finish_loader_preparation)
@@ -430,6 +437,7 @@ class FirmwareController(QObject):
 
     def _native_selection_changed(self):
         self._admin_restart_status=''
+        self._compatible_requested=False;self._compatible_source=None;self._compatible_status=''
         self._native_identity = None
         self._native_dry = None
         self._native_completed.clear()
@@ -442,11 +450,67 @@ class FirmwareController(QObject):
             return None
         return self._native_identity
 
+    def _compatible_context(self,identity):
+        target=self._native_files.get('si-target')
+        return bool(target and target.sha256 in (native.FACTORY_SI3605_HASH,native.FACTORY_SI3518_HASH)
+                    and identity and identity.kind=='rf' and identity.main=='7.1.5.4'
+                    and identity.si=='3.6.0.5' and identity.version=='1.0.4.8'
+                    and not self._native_uncertain and not self._native_postflight
+                    and (self._native_completed.get('si') or (None,None,None))[2]!='done')
+
+    def _native_plan(self,identity):
+        return native.make_plan(self._native_files,identity,self._native_completed,
+                                compatible_restore=bool(self._compatible_requested and self._compatible_source and self._compatible_context(identity)))
+
+    @Slot(bool)
+    def setCompatibleSI(self,enabled):
+        if self._busy or self._external or self._pad_busy() or self._loader_preparing or self._backup_loading or self._compatible_loading or self._native_postflight:
+            return
+        if not enabled:
+            self._compatible_requested=False;self._compatible_source=None;self._compatible_status=''
+            self._native_dry=None;self.nativePlanChanged.emit();return
+        if not self._compatible_context(self._native_fresh_identity()):return
+        self._compatible_requested=True;self._compatible_source=None;self._native_dry=None
+        self._native_completed.pop('si',None)
+        target=self._native_files['si-target']
+        if target.sha256==native.FACTORY_SI3605_HASH:
+            try:
+                self._compatible_source=native.classify_compatible_reference(target.path)
+                self._compatible_status='Заводской эталон SI 3.6.0.5 проверен.'
+            except (OSError,native.PlanError) as error:
+                self._compatible_requested=False
+                self._compatible_status='Не удалось подготовить заводской эталон SI: '+str(error)
+            self.nativePlanChanged.emit();return
+        self._compatible_loading=True;self._compatible_status='Загрузка заводского эталона SI 3.6.0.5…'
+        cancel=threading.Event();self._loader_cancel=cancel;self._loader_retry_attempt=0
+        self.nativePlanChanged.emit()
+        def work():
+            try:
+                from . import firmware_catalog as catalog
+                asset=catalog.factory_si_mirror()
+                read=catalog.retry_read(catalog.fetch,cancel,self.loaderRetrying.emit)
+                download=catalog.download(asset,self._terminal_dir.parent/'firmware-source-reference',read)
+                catalog._check_cancel(cancel)
+                result=native.classify_compatible_reference(download['path'])
+                self.compatibleSourcePrepared.emit(result)
+            except Exception as error:self.compatibleSourcePrepared.emit(str(error))
+        threading.Thread(target=work,daemon=True).start()
+
+    @Slot(object)
+    def _finish_compatible_source(self,result):
+        cancelled=bool(self._loader_cancel and self._loader_cancel.is_set())
+        self._loader_cancel=None;self._loader_retry_attempt=0;self._compatible_loading=False
+        if not cancelled and isinstance(result,native.FirmwareFile) and self._compatible_requested:
+            self._compatible_source=result;self._compatible_status='Заводской эталон SI 3.6.0.5 проверен.'
+        else:
+            self._compatible_requested=False;self._compatible_source=None
+            self._compatible_status='Загрузка заводского эталона SI отменена.' if cancelled else 'Не удалось подготовить заводской эталон SI: '+str(result)
+        self._native_dry=None;self.nativePlanChanged.emit()
+
     @Property('QVariantMap', notify=nativePlanChanged)
     def nativePlan(self):
         identity = self._native_fresh_identity()
-        stages, missing, warnings = native.make_plan(
-            self._native_files, identity, self._native_completed)
+        stages, missing, warnings = self._native_plan(identity)
         if identity and identity.kind == 'dongle' and self._native_completed:
             # Show prior verified stages even after changing attachments.
             old = []
@@ -461,10 +525,11 @@ class FirmwareController(QObject):
         stage = native.next_stage(stages)
         pinned = native.binary_pinned(self._binary,_platform_name())
         supported = native.platform_supported(_platform_name())
-        busy = self._busy or self._pad_busy() or bool(self._native_chain) or self._loader_preparing or self._backup_loading or self._admin_restarting
+        busy = self._busy or self._pad_busy() or bool(self._native_chain) or self._loader_preparing or self._backup_loading or self._compatible_loading or self._admin_restarting
         can_inspect = bool(pinned and supported and not busy and not self._links_only)
         ready = bool(stage and not missing and not any(s["status"]=="blocked" for s in stages)
-                     and not self._native_uncertain and not self._native_postflight)
+                     and not self._native_uncertain and not self._native_postflight
+                     and (not self._compatible_requested or (self._compatible_source is not None and self._compatible_context(identity))))
         dry = bool(ready and self._native_dry == self._native_key(identity,stage))
         warning = '' if supported else 'Встроенный native Go CLI доступен только для Linux/Windows x86-64.'
         first_unfinished = next((s for s in stages if s['status'] not in ('matched','done')), None)
@@ -490,15 +555,18 @@ class FirmwareController(QObject):
                 'siNotice':si_notice if si_context and not admin_needed else '', 'siConfirmationNotice':si_confirmation,
                 'siAdminNeeded':admin_needed,'adminRestartAvailable':self._admin_restart_callback is not None,
                 'adminRestartStatus':self._admin_restart_status,'siPrewriteResult':self._si_prewrite_result,
+                'compatibleEligible':self._compatible_context(identity),'compatibleEnabled':self._compatible_requested,
+                'compatibleLoading':self._compatible_loading,'compatibleStatus':self._compatible_status,
+                'compatibleReady':bool(self._compatible_source),'compatibleSource':self._compatible_source.name if self._compatible_source else '',
                 'nextChip':stage['chip'] if stage else '',
                 'dryRunReady':dry,'canInspect':can_inspect,
                 'canDryRun':bool(can_inspect and ready),'canFlash':bool(can_inspect and dry and not (admin_needed and stage and stage['chip']=='si')),
                 'busy':busy,'message':self._native_message,
-                'selectionLocked':bool(self._native_postflight) or self._loader_preparing or self._backup_loading,
+                'selectionLocked':bool(self._native_postflight) or self._loader_preparing or self._backup_loading or self._compatible_loading,
                 'loaderPreparing':self._loader_preparing,
-                'loaderRetryAttempt':self._loader_retry_attempt if self._loader_preparing else 0,
+                'loaderRetryAttempt':self._loader_retry_attempt if self._loader_preparing or self._compatible_loading else 0,
                 'loaderRetryTotal':self._loader_retry_total,
-                'loaderCancelling':bool(self._loader_preparing and self._loader_cancel and self._loader_cancel.is_set()),
+                'loaderCancelling':bool((self._loader_preparing or self._compatible_loading) and self._loader_cancel and self._loader_cancel.is_set()),
                 'loaderReady': 'loader' in self._native_files,
                 'device':({'location':identity.location,'kind':identity.kind,'main':identity.main,
                            'si':identity.si,'version':identity.version,'crc':identity.crc} if identity else {})}
@@ -507,11 +575,13 @@ class FirmwareController(QObject):
         if not identity or not stage or not self._binary:
             return None
         return (self._binary['sha256'],identity.key(),stage['chip'],
-                tuple((r,f.sha256,f.path) for r,f in sorted(self._native_files.items())))
+                tuple((r,f.sha256,f.path) for r,f in sorted(self._native_files.items())),
+                (self._compatible_source.sha256,self._compatible_source.path) if self._compatible_requested and self._compatible_source else None)
 
     def _native_reset(self, *, files=False):
         self._si_prewrite_result=''
         self._admin_restart_status=''
+        self._compatible_requested=False;self._compatible_source=None;self._compatible_status=''
         self._native_identity = None
         self._native_dry = None
         self._native_stage = None
@@ -524,7 +594,7 @@ class FirmwareController(QObject):
 
     @Slot('QVariantList')
     def addFirmwareFiles(self, paths):
-        if self._busy or self._pad_busy() or self._loader_preparing or self._links_only or self._native_postflight:
+        if self._busy or self._pad_busy() or self._loader_preparing or self._compatible_loading or self._links_only or self._native_postflight:
             return
         try:
             files = native.group_files(self._native_files,[self.localPath(p) for p in paths])
@@ -548,7 +618,7 @@ class FirmwareController(QObject):
 
     @Slot(str)
     def removeFirmwareFile(self,path):
-        if self._busy or self._pad_busy() or self._loader_preparing or self._native_postflight:
+        if self._busy or self._pad_busy() or self._loader_preparing or self._compatible_loading or self._native_postflight:
             return
         try:
             local=Path(self.localPath(path))
@@ -572,7 +642,7 @@ class FirmwareController(QObject):
 
     @Slot()
     def clearFirmwareFiles(self):
-        if self._busy or self._pad_busy() or self._loader_preparing or self._native_postflight:
+        if self._busy or self._pad_busy() or self._loader_preparing or self._compatible_loading or self._native_postflight:
             return
         self._native_files.clear()
         self._native_reset(files=True)
@@ -587,13 +657,13 @@ class FirmwareController(QObject):
 
     @Slot()
     def cancelSILoader(self):
-        if self._loader_cancel is not None and (self._loader_preparing or self._backup_loading):
+        if self._loader_cancel is not None and (self._loader_preparing or self._backup_loading or self._compatible_loading):
             self._loader_cancel.set();self._loader_retry_attempt=0
             self.nativePlanChanged.emit();self.siBackupChanged.emit()
 
     @Slot()
     def prepareSILoader(self):
-        if self._busy or self._pad_busy() or self._loader_preparing or self._backup_loading or self._native_postflight or self._links_only:
+        if self._busy or self._pad_busy() or self._loader_preparing or self._backup_loading or self._compatible_loading or self._native_postflight or self._links_only:
             return
         if "si-target" not in self._native_files:
             return
@@ -644,7 +714,7 @@ class FirmwareController(QObject):
         if not (_platform_name().startswith('win') and not self._windows_si_admin()
                 and self._admin_restart_callback and mode in ('automatic','manual','backup')
                 and not (self._busy or self._external or self._pad_busy() or self._native_chain
-                         or self._loader_preparing or self._backup_loading or self._native_postflight
+                         or self._loader_preparing or self._backup_loading or self._compatible_loading or self._native_postflight
                          or self._native_uncertain or self._admin_restarting or self._links_only)):
             return
         if mode=='backup':
@@ -669,7 +739,7 @@ class FirmwareController(QObject):
                      ((identity.main=='7.1.5.4' and identity.si in ('3.5.1.8','3.6.0.5')) or
                       (identity.main=='7.2.2.8' and identity.si=='3.6.0.5')))
         blocked=bool(self._busy or self._pad_busy() or self._loader_preparing or self._backup_loading or
-                     self._native_postflight or self._native_uncertain or self._links_only or self._admin_restarting)
+                     self._native_postflight or self._native_uncertain or self._links_only or self._compatible_loading or self._admin_restarting)
         return {'supported':allowed,'current':bool(identity and identity.main=='7.2.2.8'),
                 'device':f'{identity.main} / SI {identity.si} / RF {identity.version}' if identity else '',
                 'loader':self._backup_loader.path if self._backup_loader else '',
@@ -790,6 +860,8 @@ class FirmwareController(QObject):
             raise FirmwareError('Бинарник изменился после выбора.')
         if check_files:
             native.verify_files(self._native_files)
+            if self._compatible_requested and (not self._compatible_source or native.classify_compatible_reference(self._compatible_source.path)!=self._compatible_source):
+                raise native.PlanError('Compatible SI source changed; reselect it')
 
     def _native_process(self, action, args):
         if self._busy or self._pad_busy() or self._links_only:
@@ -864,7 +936,9 @@ class FirmwareController(QObject):
         self._native_stage=(chip,self._native_key(self._native_identity,stage))
         roles=[role]
         self._native_chain=[(f'native-verify:{r}',native.verify_args(self._native_files[r])) for r in roles]
-        self._native_chain.append(('native-dry',native.dry_args(chip,f)))
+        if chip=='si' and self._compatible_requested and self._compatible_source:
+            self._native_chain.append(('native-verify-reference',native.verify_args(self._compatible_source)))
+        self._native_chain.append(('native-dry',native.dry_args(chip,f,self._compatible_source if chip=='si' and self._compatible_requested else None)))
         try:
             self._native_next()
         except (FirmwareError,native.PlanError) as error:
@@ -900,7 +974,9 @@ class FirmwareController(QObject):
                 self._native_fail('Не подтверждено состояние после прошивки. Не повторяйте запись.',uncertain=True)
                 return
             self._native_completed[chip]=(digest,identity.location,"done")
-        stages,_,_=native.make_plan(self._native_files,identity,self._native_completed)
+            if chip=="si":
+                self._compatible_requested=False;self._compatible_source=None;self._compatible_status=""
+        stages,_,_=self._native_plan(identity)
         # Mark fresh matched prerequisites so a subsequent receiver inspect
         # can distinguish a verified wired stage from an unseen one.
         for stage in stages:
@@ -921,6 +997,9 @@ class FirmwareController(QObject):
         try:
             if action=='native-inspect':
                 self._native_verified_identity(native.parse_inspect(output))
+            elif action=='native-verify-reference':
+                native.parse_verify(output,self._compatible_source)
+                self._native_next()
             elif action.startswith('native-verify:'):
                 role=action.split(':',1)[1]
                 native.parse_verify(output,self._native_files[role])
@@ -935,7 +1014,7 @@ class FirmwareController(QObject):
                     raise native.PlanError('Устройство изменилось во время dry run; выполните inspect снова.')
                 if 'Warning: SI ' in output:
                     raise native.PlanError('SI несовместим с выбранным Main; завершите SI первым.')
-                stages,missing,_=native.make_plan(self._native_files,identity,self._native_completed)
+                stages,missing,_=self._native_plan(identity)
                 stage=native.next_stage(stages)
                 if missing or not stage or stage['chip']!=chip or self._native_key(identity,stage)!=key:
                     raise native.PlanError('План изменился после dry run.')
@@ -949,7 +1028,7 @@ class FirmwareController(QObject):
                 identity=native.parse_inspect(output)
                 if not self._native_identity or identity.key()!=self._native_identity.key():
                     raise native.PlanError('Устройство изменилось перед записью. Повторите inspect.')
-                stages,missing,_=native.make_plan(self._native_files,identity,self._native_completed)
+                stages,missing,_=self._native_plan(identity)
                 stage=native.next_stage(stages)
                 if missing or not stage or stage['chip']!=chip or self._native_key(identity,stage)!=key:
                     raise native.PlanError('План изменился перед записью.')
@@ -999,8 +1078,11 @@ class FirmwareController(QObject):
         self._terminal_dir.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
         self._native_staging=Path(tempfile.mkdtemp(prefix='native-stage-',dir=self._terminal_dir.parent))
         try:
-            executable,staged=native.stage_command_files(self._binary,chip,self._native_files,self._native_staging)
-            args=native.flash_args(chip,staged[role],staged,backup)
+            source=self._compatible_source if chip=="si" and self._compatible_requested and self._compatible_context(identity) else None
+            if chip=="si" and self._compatible_requested and source is None:
+                raise native.PlanError("Compatible SI source is not confirmed")
+            executable,staged=native.stage_command_files(self._binary,chip,self._native_files,self._native_staging,compatible_source=source)
+            args=native.flash_args(chip,staged[role],staged,backup,compatible_source=staged.get("si-factory-reference"))
             command=[executable,*args]
             if sudo:
                 command=[sudo,'--',*command]
@@ -1138,6 +1220,15 @@ class FirmwareController(QObject):
         return "Результат записи не подтверждён. Не отключайте питание или USB, сохраните вывод терминала и не повторяйте запись вслепую."
 
     @staticmethod
+    def _si_saved_backup_matches(output, backup):
+        if not backup:return False
+        try:
+            p=Path(backup)
+            hashes=re.findall(r'Private full SI backup saved and verified: 524288 bytes, SHA-256 ([0-9a-f]{64})\.',output)
+            return p.is_file() and not p.is_symlink() and p.stat().st_size==524288 and len(hashes)==1 and _sha256_file(p)==hashes[0]
+        except OSError:return False
+
+    @staticmethod
     def _si_prewrite_hint(output,backup):
         """Recognize only the pinned native command's terminal evidence.
         Never infer no-write/normal return from a generic error string.
@@ -1147,15 +1238,9 @@ class FirmwareController(QObject):
         markers=re.findall(r'^SI_PREWRITE_RETURN_(VERIFIED|UNVERIFIED) backup_saved=(true|false)\s*$',output,re.MULTILINE)
         if len(markers)!=1:return ''
         state,saved=markers[0]
-        if saved=='true' and backup:
-            try:
-                p=Path(backup)
-                hashes=re.findall(r'Private full SI backup saved and verified: 524288 bytes, SHA-256 ([0-9a-f]{64})\.',output)
-                saved='true' if p.is_file() and not p.is_symlink() and p.stat().st_size==524288 and len(hashes)==1 and _sha256_file(p)==hashes[0] else 'false'
-            except OSError:saved='false'
-        else:saved='false'
+        saved='true' if saved=='true' and FirmwareController._si_saved_backup_matches(output,backup) else 'false'
         if state=='VERIFIED' and 'Original controller returned at' in output:
-            if saved=='true' and 'physical flash does not match pinned' in low:
+            if saved=='true' and ('physical flash does not match pinned' in low or 'unrecognized si source, compatibility rejected' in low):
                 return 'Исходная SI не распознана. Запись не началась; бэкап сохранён. Геймпад вернулся в обычный режим. Считайте версии и заново выберите совместимый Main; не повторяйте SI вслепую.'
             if saved=='true':
                 return 'Запись SI отменена до её начала; бэкап сохранён. Геймпад вернулся в обычный режим. Считайте версии заново.'
@@ -1209,6 +1294,8 @@ class FirmwareController(QObject):
                 self._si_prewrite_result=exact
                 message=exact
                 self._native_uncertain=True
+        if code==0 and chip=='si' and not backup and 'SI_NOOP_RETURN_VERIFIED backup_saved=true' in self._last_output and 'Original controller returned at' in self._last_output and self._si_saved_backup_matches(self._last_output,flash_backup):
+            message='SI уже соответствует заводскому образу. Запись не требовалась; считайте версии снова.'
         if backup:
             self._si_backup_pending=None
             self._si_backup_output=str(backup)
@@ -1234,7 +1321,10 @@ class FirmwareController(QObject):
             self._set_backup_status(message)
         if code!=0 and chip:
             self._native_message=message
-        self._append_journal('ok' if code == 0 else 'warning', message, exit_code=code, text=self._last_output)
+        journal_output=self._last_output
+        if chip=='si' and self._si_saved_backup_matches(self._last_output,flash_backup):
+            journal_output+='\nBackup: '+str(flash_backup)
+        self._append_journal('ok' if code == 0 else 'warning', message, exit_code=code, text=journal_output)
         self._set_status(message, '' if code == 0 else message)
         self.stateChanged.emit()
         # Only the verified terminal completion marker of an actual native
