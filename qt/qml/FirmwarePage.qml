@@ -295,7 +295,7 @@ Item {
                     width: parent.width - 32
                     spacing: 9
                     Label {
-                        text: tr("Проекты Савелия Красовского") + "  ·  GitHub"
+                        text: tr("Проекты savely-krasovsky") + "  ·  GitHub"
                         color: firmwarePage.cTextMain
                         font.bold: true
                         font.pixelSize: 15

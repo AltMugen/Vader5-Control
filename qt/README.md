@@ -93,12 +93,9 @@ flasher and pinned native executable are unchanged. Set
 `VADER5_FIRMWARE_CATALOG=0` when launching to disable the catalog; packagers can
 omit all three module files and the existing app will still start in legacy mode.
 
-The catalog lists three pinned Flydigi CDN images from [the upstream flashing
-documentation](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw/blob/master/docs/flashing.md),
-plus individual `.bin`/`.ufw` assets from the two public GitHub release repositories.
-No archives or executable files are downloaded. Direct official SI and older stock
-version images are not listed because a public direct vendor endpoint has not been
-verified. The fork publishes a known stock SI 3.6.0.5 image separately. For a stock or upstream kit lacking SI, the explicitly selected, default-off factory mirror option downloads only the exact 355104-byte factory image from the pinned AltMugen preview 3 URL, SHA-256 `4634d9594dbea7ed1bd981a791489e8c4352279842f86e84f60c336662eccb53`. It is not a custom SI and does not substitute other components. Firmware compatibility still depends on the existing device plan.
+The catalog lists two complete, unmodified factory kits (Main 7.1.5.4 and 7.2.2.8) from the dedicated [AltMugen stock firmware mirror](https://github.com/AltMugen/flydigi-vader-5-pro-stock-firmware), plus individual `.bin`/`.ufw` assets from the two GitHub release repositories. Each factory file has an exact pinned URL, size and SHA-256. No archives or executable files are downloaded. The older kit exposes only Main 7.1.5.4 and factory SI 3.5.1.8 to the automatic rollback workflow; historical RF 1.0.2.4 and USB 0.4.6.7 are reference-only. The supported rollback leaves RF and receiver unchanged, restores Main first, then SI, and is not a full factory restoration. The existing native transition and backup gates remain unchanged.
+
+For an upstream kit lacking SI, the explicitly selected, default-off factory mirror option downloads only the exact 355104-byte factory SI 3.6.0.5 image from the same dedicated mirror, SHA-256 `4634d9594dbea7ed1bd981a791489e8c4352279842f86e84f60c336662eccb53`. It is not a custom SI and does not substitute other components. Firmware compatibility still depends on the existing device plan.
 
 Downloads require a user click; individual requests retry temporary connection/TLS failures at most twice (three attempts total), with a visible retry count and Cancel. Certificate/trust, HTTP status, redirect, digest, size and schema failures are not retried. Cancellation prevents adding a kit; partially received data cannot enter the plan. GitHub transport SHA-256 digests and pinned stock
 hashes are checked before saving. Unknown/no-digest images cannot be added to the
@@ -159,12 +156,12 @@ Offline UI: `QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software PYTHONPATH=qt
 python qt/tests/firmware_catalog_ui_smoke.py /tmp/vader-tabs-smoke` exercises all
 three tabs, complete synthetic kit, read-only inspect/loader/dry-run sequence,
 release details, enabled/disabled catalog mode and RU/EN screenshots. It never
-runs a physical command. Actual official catalog lacks a verified direct SI source; the explicit pinned factory SI option can complete the kit. Otherwise a partial group can only proceed if the planner confirms the installed SI is compatible. `qt/tests/catalog_retry_ui_smoke.py` checks bounded retries and cancellation with simulated TLS interruption and no device call.
+runs a physical command. Both factory kits use the dedicated pinned mirror. Incomplete upstream kits can explicitly select only the verified factory SI option; partial groups require compatible installed components. `qt/tests/catalog_retry_ui_smoke.py` checks bounded retries and cancellation with simulated TLS interruption and no device call.
 
 ### Application update notifications
 
 Vader5 Control checks the public stable GitHub Releases endpoint in the
-background once at startup (unless disabled in **About → App updates**).
+background once at startup (unless disabled in **Settings → App updates**).
 The same page allows manual checks and opening the release page. Only the
 numeric stable release version is compared with the installed version.
 Pre-releases, drafts, network errors and ignored versions do not show a

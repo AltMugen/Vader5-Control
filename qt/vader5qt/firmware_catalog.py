@@ -64,11 +64,22 @@ def fork_review(source, tag, role, sha):
     return 0,''
 
 
-STOCK = (
-    ('main','OTA_F5_MH2113_Refactor_V7228_1130.bin','16f5c6e953fa14758bc337e9f61c5ecad75dd7a01918b7a72a66763d82a542db'),
-    ('rf','OTA_F5_8208_V1048_1130.bin','b8dae900e58b69fc6b0329bba89041042520d7aaf27860d44ca42e08a14d3eec'),
-    ('dongle','OTA_F5_Dongle_V0485_1130.bin','3116de578957f4745b794a75a412ab9ef6d098e3da4d639889bedc4e9edd2519'),
-)
+STOCK_REPO = 'AltMugen/flydigi-vader-5-pro-stock-firmware'
+STOCK = {
+    '7.2.2.8': (
+        ('main','Main-7.2.2.8.bin','16f5c6e953fa14758bc337e9f61c5ecad75dd7a01918b7a72a66763d82a542db'),
+        ('si-target','SI-3.6.0.5.ufw','4634d9594dbea7ed1bd981a791489e8c4352279842f86e84f60c336662eccb53'),
+        ('rf','RF-1.0.4.8.bin','b8dae900e58b69fc6b0329bba89041042520d7aaf27860d44ca42e08a14d3eec'),
+        ('dongle','Dongle-0.4.8.5.bin','3116de578957f4745b794a75a412ab9ef6d098e3da4d639889bedc4e9edd2519'),
+    ),
+    '7.1.5.4': (
+        ('main','Main-7.1.5.4.bin','3b81a4ad188da14afd97384dae24f5bbd1e1434468a850ec5555eaf1fa3c637d'),
+        ('si-target','SI-3.5.1.8.ufw','b9463b4cd73bd364144fb98997816bb52f134b8da03df2115d47f106de910005'),
+        ('rf','RF-1.0.2.4.bin','bcfd943b4aa1c3f8f7fe631056f0e14483b287cab98eb49a0152bc00a2696c16'),
+        ('dongle','Dongle-0.4.6.7.bin','c2f07c30f02bb844fc76bfd64abda985cfec2e340920a2cc7dc04d4a5dcc3c3a'),
+    ),
+}
+
 
 
 class CatalogError(Exception):
@@ -100,25 +111,35 @@ class Asset:
                 'reviewedPreview':reviewed,'sourceCommit':commit,'auditedUpstream':AUDITED_UPSTREAM}
 
 
+STOCK_REVISIONS = {
+    '7.2.2.8': {'main':'7.2.2.8','rf':'1.0.4.8','dongle':'0.4.8.5','si-target':'3.6.0.5'},
+    '7.1.5.4': {'main':'7.1.5.4','rf':'1.0.2.4','dongle':'0.4.6.7','si-target':'3.5.1.8'},
+}
+ROLLBACK_RELEASE = '7.1.5.4 kit'
+
+def expected_versions(source, release):
+    return STOCK_REVISIONS['7.1.5.4' if source=='stock' and release==ROLLBACK_RELEASE else '7.2.2.8']
+
 def stock_assets():
-    return [Asset('stock', '7.2.2.8 kit', role, native.KNOWN[sha][1], name,
-                  STOCK_BASE+name, STOCK_DOC, native.KNOWN[sha][2], sha)
-            for role, name, sha in STOCK]
+    base='https://github.com/'+STOCK_REPO+'/releases/'
+    return [Asset('stock', version+' kit', role, native.KNOWN[sha][1], name,
+                  base+'download/stock-'+version+'/'+name,
+                  base+'tag/stock-'+version, native.KNOWN[sha][2], sha)
+            for version, rows in STOCK.items() for role, name, sha in rows]
 
 
 # Explicit mirror of the exact *factory* SI 3.6.0.5 image; not the fork's
 # custom Main or the user's personal SI. Only this fixed asset is allowed to
 # supplement otherwise incomplete stock/upstream current kits.
-FACTORY_SI_MIRROR_TAG='altmugen-0.1.0-lighting.3'
+FACTORY_SI_MIRROR_TAG='stock-7.2.2.8'
 FACTORY_SI_MIRROR_SIZE=355104
 FACTORY_SI_MIRROR_NAME='SI-3.6.0.5.ufw'
-FACTORY_SI_MIRROR_URL='https://github.com/AltMugen/flydigi-vader-5-pro-fw/releases/download/'+FACTORY_SI_MIRROR_TAG+'/'+FACTORY_SI_MIRROR_NAME
+FACTORY_SI_MIRROR_URL='https://github.com/'+STOCK_REPO+'/releases/download/'+FACTORY_SI_MIRROR_TAG+'/'+FACTORY_SI_MIRROR_NAME
 
 
 def factory_si_mirror():
-    return Asset('fork',FACTORY_SI_MIRROR_TAG,'si-target','3.6.0.5',FACTORY_SI_MIRROR_NAME,
-                 FACTORY_SI_MIRROR_URL,'https://github.com/AltMugen/flydigi-vader-5-pro-fw/releases/tag/'+FACTORY_SI_MIRROR_TAG,
-                 FACTORY_SI_MIRROR_SIZE,FACTORY_SI_HASH,True)
+    return Asset('stock','7.2.2.8 kit','si-target','3.6.0.5',FACTORY_SI_MIRROR_NAME,FACTORY_SI_MIRROR_URL,
+                 'https://github.com/'+STOCK_REPO+'/releases/tag/'+FACTORY_SI_MIRROR_TAG,FACTORY_SI_MIRROR_SIZE,FACTORY_SI_HASH)
 
 
 def _url_host(url):
@@ -281,9 +302,9 @@ def _atomic_write(directory, name, data):
 
 def download(asset, cache, read=fetch):
     if asset.source == 'stock':
-        if asset not in stock_assets():
+        if asset not in stock_assets() and asset != factory_si_mirror():
             raise CatalogError('Invalid stock asset')
-        mode = 'stock'
+        mode = 'github-asset' if _url_host(asset.url)=='github.com' else 'stock'
     elif asset.source in REPOS and FILE.fullmatch(asset.name) and TAG.fullmatch(asset.release):
         mode = 'github-asset'
         base = 'https://github.com/'+REPOS[asset.source]+'/releases/download/'+asset.release+'/'
@@ -343,16 +364,20 @@ def kit_groups(assets):
         for role in roles:
             if counts[role]==1:
                 a=next(x for x in rows if x.role==role)
-                expected={'main':'7.2.2.8','rf':'1.0.4.8','dongle':'0.4.8.5','si-target':'3.6.0.5'}
+                expected=expected_versions(source,release)
                 # New release sidecars may establish the component version only
                 # after download. The existing native classifier must accept it then.
                 if a.sha256 and (a.version==expected[role] or (not a.version and role!='si-target' and a.sidecar_sha)):
                     eligible.append(a)
         review=next((a.view() for a in eligible if a.view()['reviewedPreview']>0),{})
-        result.append({'key':release,'source':source,'label':release,'releaseUrl':rows[0].release_url,
+        rollback=source=='stock' and release==ROLLBACK_RELEASE
+        reference=[a.view() for a in eligible if rollback and a.role in ('rf','dongle')]
+        eligible=[a for a in eligible if not rollback or a.role in ('main','si-target')]
+        result.append({'key':release,'source':source,'label':release.removesuffix(' kit') if source=='stock' else release,'releaseUrl':rows[0].release_url,
                        'components':[a.view() for a in eligible],
-                       'missing':[role for role in roles if role not in {a.role for a in eligible}],
-                       'factoryMirrorAvailable':source in ('stock','upstream') and 'si-target' not in {a.role for a in eligible},
+                       'missing':[role for role in roles if role not in {a.role for a in eligible} and not (rollback and role in ('rf','dongle'))],
+                       'rollback':rollback,'referenceComponents':reference,
+                       'factoryMirrorAvailable':not rollback and source in ('stock','upstream') and 'si-target' not in {a.role for a in eligible},
                        'reviewedPreview':review.get('reviewedPreview',0),'sourceCommit':review.get('sourceCommit','')})
     return result
 
@@ -381,7 +406,7 @@ def download_kit(assets,source,release,keys,cache,read=fetch,*,include_factory_s
         if not downloaded['verified'] or downloaded['digest']!=FACTORY_SI_HASH or not downloaded['ready']:
             raise CatalogError('Factory SI mirror digest or classification mismatch')
         downloads.append(downloaded)
-    expected={'main':'7.2.2.8','rf':'1.0.4.8','dongle':'0.4.8.5','si-target':'3.6.0.5'}
+    expected=expected_versions(source,release)
     if not all(d['ready'] and d['version']==expected[d['asset']['role']] for d in downloads):
         raise CatalogError('Kit classification failed; nothing was added to the firmware plan')
     paths=[d['path'] for d in downloads]

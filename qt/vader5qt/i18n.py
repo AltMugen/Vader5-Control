@@ -29,7 +29,7 @@ _RAW = r'''
 Следующий компонент проверен. Нажмите кнопку записи и отдельно подтвердите действие в терминале.|||The next component is verified. Click Flash and confirm it separately in the terminal.
 Загрузка служебного компонента SI отменена.|||SI service loader download cancelled.
 Добавить штатную SI 3.6.0.5 из проверенного зеркала AltMugen (не кастомная SI)|||Include stock SI 3.6.0.5 from the verified AltMugen mirror (not custom SI)
-Для перехода с SI 3.5.1.8 нужен совместимый образ. При выборе пункта выше будет скачана только штатная SI 3.6.0.5 из релиза AltMugen preview 3 (355104 байта, закреплённый SHA-256). Остальные компоненты остаются из выбранного комплекта.|||Upgrading from SI 3.5.1.8 requires a compatible image. Selecting this option downloads only stock SI 3.6.0.5 from AltMugen preview 3 (355104 bytes, pinned SHA-256). All other components remain from the selected kit.
+Для перехода с SI 3.5.1.8 нужен совместимый образ. При выборе пункта выше будет скачана только штатная SI 3.6.0.5 из отдельного зеркала заводских прошивок AltMugen (355104 байта, закреплённый SHA-256). Остальные компоненты остаются из выбранного комплекта.|||Upgrading from SI 3.5.1.8 requires a compatible image. Selecting this option downloads only stock SI 3.6.0.5 from AltMugen’s dedicated factory firmware mirror (355104 bytes, pinned SHA-256). All other components remain from the selected kit.
 штатная SI из закреплённого зеркала|||stock SI from pinned mirror
 Factory SI mirror is not available for this kit|||Factory SI mirror is not available for this kit
 Отменить загрузку|||Cancel download
@@ -107,8 +107,13 @@ SI · Во всех трёх preview: заводская 3.6.0.5 без изме
 Ограничения: тесты на одном физическом геймпаде под Linux; Windows-прошивка, длительные нагрузки, Steam в реальной игре, Bluetooth и Switch не проверены полностью. Для независимой V2-вибрации используйте согласованный комплект Preview 3.|||Limits: tested on one physical controller on Linux; Windows flashing, prolonged load, Steam in real games, Bluetooth and Switch have not been fully validated. Use the matched Preview 3 set for independent V2 rumble.
 Открыть описание выбранного релиза|||Open selected release notes
 Загрузки не прошивают устройство. Перед записью обязательны обычные проверки совместимости и отдельное подтверждение.|||Downloads never flash the device. Standard compatibility checks and separate confirmation remain required.
+Заводские Flydigi (зеркало)|||Factory Flydigi (mirror)
+Откат 7.1.5.4: сначала Main, затем штатная SI 3.5.1.8. RF и USB-приёмник остаются без изменений; это не полный заводской откат. Исторические RF и приёмник доступны в зеркале только для справки, их автоматический откат не поддерживается.|||7.1.5.4 rollback: first Main, then factory SI 3.5.1.8. RF and USB receiver remain unchanged; this is not a full factory rollback. Historical RF and receiver firmware are available in the mirror for reference only; automatic downgrade is unsupported.
+Только для справки; запись недоступна|||Reference only; flashing unavailable
+Выбран откат Main и SI. RF и USB-приёмник остаются без изменений.|||Main and SI rollback selected. RF and USB receiver remain unchanged.
+Заводские образы без изменений. Загрузка из зеркала AltMugen, SHA-256 закреплён для каждого файла.|||Unmodified factory images. Downloaded from AltMugen’s mirror with a pinned SHA-256 for each file.
 Официальные Flydigi|||Official Flydigi
-Основной проект Савелия|||Savely's upstream project
+Проект savely-krasovsky|||savely-krasovsky upstream project
 Форк AltMugen|||AltMugen fork
 Обновить список|||Refresh releases
 Проверенные прямые ссылки: комплект Main 7.2.2.8, RF 1.0.4.8, USB 0.4.8.5. Официальный прямой SI и старые версии недоступны; используйте локальные файлы. SI 3.6.0.5 имеется в релизе форка.|||Verified direct links: Main 7.2.2.8, RF 1.0.4.8, USB 0.4.8.5. No direct official SI or older versions; use local files. SI 3.6.0.5 is available in the fork release.
@@ -730,7 +735,7 @@ Padctl не установлен.|||Padctl is not installed.
 W/A/S/D — дополнительные сигналы прошивки|||W/A/S/D are extra firmware signals
 Скрыть W/A/S/D|||Hide W/A/S/D
 Показать W/A/S/D|||Show W/A/S/D
-Проекты Савелия Красовского|||Savely Krasovsky’s projects
+Проекты savely-krasovsky|||savely-krasovsky projects
 Скачать прошивальщик|||Download flasher
 Код прошивальщика|||Flasher source
 Репозиторий прошивки|||Firmware repository

@@ -102,7 +102,7 @@ Rectangle {
         RowLayout {
             Layout.fillWidth:true
             ComboBox {id:source;objectName:"catalogSource";Layout.fillWidth:true;enabled:!panel.catalog.busy&&!panel.locked&&!panel.haveFiles;
-                model:[panel.tr("Официальные Flydigi"),panel.tr("Основной проект Савелия"),panel.tr("Форк AltMugen")];onActivated:{panel.catalog.selectSource(panel.sources[currentIndex]);if(currentIndex>0)panel.catalog.refresh()}}
+                model:[panel.tr("Заводские Flydigi (зеркало)"),panel.tr("Проект savely-krasovsky"),panel.tr("Форк AltMugen")];onActivated:{panel.catalog.selectSource(panel.sources[currentIndex]);if(currentIndex>0)panel.catalog.refresh()}}
             ActionButton {objectName:"catalogRefresh";text:panel.tr("Обновить список");enabled:source.currentIndex>0&&!panel.catalog.busy&&!panel.locked&&!panel.haveFiles;onClicked:panel.catalog.refresh()}
             BusyIndicator{running:panel.catalog.busy;visible:running;Layout.preferredWidth:24;Layout.preferredHeight:24}
             ActionButton { objectName:"catalogCancel";text:panel.tr("Отменить загрузку");visible:panel.catalog.busy;enabled:panel.catalog.status!=="cancelling";onClicked:panel.catalog.cancel() }
@@ -129,6 +129,18 @@ Rectangle {
             }
         }
         }
+        Label {
+            objectName:"catalogRollbackWarning";visible:!!panel.selected.rollback;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.warnColor
+            text:panel.tr("Откат 7.1.5.4: сначала Main, затем штатная SI 3.5.1.8. RF и USB-приёмник остаются без изменений; это не полный заводской откат. Исторические RF и приёмник доступны в зеркале только для справки, их автоматический откат не поддерживается.")
+        }
+        Repeater {
+            model:panel.selected.referenceComponents || []
+            delegate:Label {
+                required property var modelData
+                Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim
+                text:panel.roleText(modelData.role)+" "+modelData.version+" · "+panel.tr("Только для справки; запись недоступна")
+            }
+        }
         CheckBox {
             objectName:"catalogFactorySIMirror";visible:!!panel.selected.factoryMirrorAvailable
             enabled:!panel.catalog.busy&&!panel.locked&&!panel.haveFiles
@@ -136,9 +148,10 @@ Rectangle {
             text:panel.tr("Добавить штатную SI 3.6.0.5 из проверенного зеркала AltMugen (не кастомная SI)")
             onToggled:panel.includeFactorySI=checked
         }
-        Label { visible:!!panel.selected.factoryMirrorAvailable;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim; text:panel.tr("Для перехода с SI 3.5.1.8 нужен совместимый образ. При выборе пункта выше будет скачана только штатная SI 3.6.0.5 из релиза AltMugen preview 3 (355104 байта, закреплённый SHA-256). Остальные компоненты остаются из выбранного комплекта.") }
+        Label { visible:!!panel.selected.factoryMirrorAvailable;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim; text:panel.tr("Для перехода с SI 3.5.1.8 нужен совместимый образ. При выборе пункта выше будет скачана только штатная SI 3.6.0.5 из отдельного зеркала заводских прошивок AltMugen (355104 байта, закреплённый SHA-256). Остальные компоненты остаются из выбранного комплекта.") }
         Label {visible:panel.effectiveMissing.length>0;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.warnColor;text:panel.tr("Неполный комплект:")+" "+panel.effectiveMissing.map(panel.roleText).join(", ")+". "+panel.tr("Недоступные компоненты не будут скачаны из другого источника. Если установленные версии несовместимы, запись будет заблокирована.")}
-        Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.tr("Для Main 7.2.2.8 нужны совместимые SI 3.6.0.5 и RF 1.0.4.8; приёмник обновляется отдельно. Перед записью проверьте версии и сохраните резервную копию.")}
+        Label {visible:source.currentIndex===0;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.tr("Заводские образы без изменений. Загрузка из зеркала AltMugen, SHA-256 закреплён для каждого файла.")}
+        Label {visible:!panel.selected.rollback;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.tr("Для Main 7.2.2.8 нужны совместимые SI 3.6.0.5 и RF 1.0.4.8; приёмник обновляется отдельно. Перед записью проверьте версии и сохраните резервную копию.")}
         Label { visible:source.currentIndex===2&&!!panel.selected.key&&panel.reviewedPreview===0;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.tr("Для выбранного образа подробный перечень отличий не проверен. Не переносите возможности из другой версии или ветки; прочитайте описание этого релиза.") }
         RowLayout {
             Layout.fillWidth:true;visible:!!panel.selected.releaseUrl
@@ -167,6 +180,7 @@ Rectangle {
             }
             ActionButton {objectName:"catalogResetKit";implicitHeight:34;leftPadding:12;rightPadding:12;background:Rectangle{radius:8;color:parent.hovered?panel.theme.accentSoft:panel.theme.surfaceRaised;border.color:panel.theme.border} text:panel.tr("Выбрать другой комплект");enabled:!panel.locked&&!panel.catalog.busy&&panel.phase==="";onClicked:{panel.firmware.clearFirmwareFiles();panel.loadedRelease="";panel.loadedFactoryMirror=false;panel.workflowMessage="";panel.selectDefault()} }
         }
+        Label {visible:panel.haveFiles&&panel.loadedRelease==="7.1.5.4 kit";Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.warnColor;text:panel.tr("Выбран откат Main и SI. RF и USB-приёмник остаются без изменений.")}
         Label {visible:!panel.haveFiles;text:panel.tr("2. Подготовьте устройство");color:panel.theme.textMain;font.bold:true;font.pixelSize:17}
         Label {visible:!panel.haveFiles;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.tr("Подключите геймпад кабелем и отключите приёмник. Для обновления только приёмника оставьте приёмник и включите спаренный геймпад. Закройте Steam и игры.")}
         ActionButton {

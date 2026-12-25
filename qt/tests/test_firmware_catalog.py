@@ -23,9 +23,9 @@ def listing(*assets):
 
 class CatalogTest(unittest.TestCase):
     def test_upstream_pin_and_stock(self):
-        self.assertEqual(len(cat.stock_assets()),3)
+        self.assertEqual(len(cat.stock_assets()),8)
         for a in cat.stock_assets():
-            self.assertTrue(a.url.startswith(cat.STOCK_BASE))
+            self.assertTrue(a.url.startswith('https://github.com/'+cat.STOCK_REPO+'/releases/download/stock-'))
             self.assertEqual(cat.native.KNOWN[a.sha256][2],a.size)
 
     def test_list_filters_unsafe_unknown_and_archive(self):
@@ -80,12 +80,18 @@ class CatalogTest(unittest.TestCase):
 
     def test_kit_groups_never_invent_missing_si_or_mix_sources(self):
         stock=cat.stock_assets(); kits=cat.kit_groups(stock)
-        self.assertEqual(len(kits),1);self.assertEqual(kits[0]['missing'],['si-target'])
-        self.assertEqual(len(kits[0]['components']),3)
+        self.assertEqual(len(kits),2);self.assertEqual(kits[0]['missing'],[])
+        self.assertEqual(len(kits[0]['components']),4)
+        self.assertTrue(kits[1]['rollback']);self.assertEqual(kits[1]['missing'],[])
+        self.assertEqual({x['role'] for x in kits[1]['components']},{'main','si-target'})
+        self.assertEqual({x['role'] for x in kits[1]['referenceComponents']},{'rf','dongle'})
         other=replace(stock[0],source='fork',release='foreign',url='https://example.test/other')
         with tempfile.TemporaryDirectory() as d:
             with self.assertRaises(cat.CatalogError):cat.download_kit(stock+[other],'stock',stock[0].release,[stock[0].url,other.url],d)
             with self.assertRaises(cat.CatalogError):cat.download_kit(stock,'stock',stock[0].release,[stock[0].url,stock[0].url],d)
+            with self.assertRaises(cat.CatalogError):cat.download_kit(stock,'stock',kits[1]['key'],[kits[1]['referenceComponents'][0]['key']],d)
+            with self.assertRaises(cat.CatalogError):cat.download_kit(stock,'stock',kits[1]['key'],[kits[1]['components'][0]['key'],stock[0].url],d)
+            with self.assertRaises(cat.CatalogError):cat.download_kit(stock,'stock',kits[1]['key'],[kits[1]['components'][0]['key']],d,include_factory_si=True)
         duplicate=cat.kit_groups(stock+[replace(stock[0],url=stock[0].url+'2')])[0]
         self.assertIn('main',duplicate['missing'])
 
@@ -174,11 +180,11 @@ class CatalogRetryTest(unittest.TestCase):
 class FactorySIMirrorTest(unittest.TestCase):
     def test_exact_mirror_pin_and_default_off(self):
         a=cat.factory_si_mirror()
-        self.assertEqual(a.url,'https://github.com/AltMugen/flydigi-vader-5-pro-fw/releases/download/altmugen-0.1.0-lighting.3/SI-3.6.0.5.ufw')
+        self.assertEqual(a.url,'https://github.com/AltMugen/flydigi-vader-5-pro-stock-firmware/releases/download/stock-7.2.2.8/SI-3.6.0.5.ufw')
         self.assertEqual(a.sha256,'4634d9594dbea7ed1bd981a791489e8c4352279842f86e84f60c336662eccb53')
         self.assertEqual((a.size,a.role,a.version),(355104,'si-target','3.6.0.5'))
         self.assertEqual(cat.native.KNOWN[a.sha256][:3],('si-target','3.6.0.5',355104))
-        self.assertTrue(cat.kit_groups(cat.stock_assets())[0]['factoryMirrorAvailable'])
+        self.assertFalse(cat.kit_groups(cat.stock_assets())[0]['factoryMirrorAvailable'])
         self.assertFalse(cat.kit_groups([a])[0]['factoryMirrorAvailable'])
 
     def test_explicit_mirror_only_and_no_arbitrary_mixing(self):

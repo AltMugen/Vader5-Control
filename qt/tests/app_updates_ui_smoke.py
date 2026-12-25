@@ -72,15 +72,17 @@ def main(output):
         click('applicationUpdateIgnore');wait(lambda:updater.ignored and not popup.property('visible'))
         assert json.loads(path.read_text())['ignored']=='2.10.0'
         assert QMetaObject.invokeMethod(w,'navigate',Q_ARG('QVariant',3));QTest.qWait(280)
+        assert not w.findChild(QQuickItem,'applicationUpdateStatus') or not w.findChild(QQuickItem,'applicationUpdateStatus').property('visible')
+        assert QMetaObject.invokeMethod(w,'navigate',Q_ARG('QVariant',9));QTest.qWait(280)
         status=w.findChild(QQuickItem,'applicationUpdateStatus')
         assert status and '2.10.0' in status.property('text')
         click('applicationCheckUpdates');wait(lambda:updater.hasUpdate and not updater.busy)
         assert not popup.property('visible') and updater.ignored
-        click('applicationAboutOpenRelease')
+        click('applicationSettingsOpenRelease')
         assert opened==[app_updates.RELEASE_PREFIX+'v2.10.0']
         for lang in ('ru','en'):
             bridge.setLanguage(lang);QTest.qWait(150)
-            assert w.grabWindow().save(str(out/f'about-updates-{lang}.png'))
+            assert w.grabWindow().save(str(out/f'settings-updates-{lang}.png'))
         current[0]=raw('v2.2.0');click('applicationCheckUpdates');wait(lambda:updater.status=='current')
         assert not updater.hasUpdate and not popup.property('visible') and 'No newer stable' in status.property('text')
         current[0]=raw('v9.0.0',prerelease=True);click('applicationCheckUpdates');wait(lambda:updater.status=='current')

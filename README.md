@@ -17,9 +17,9 @@ Configuration utility and SDL3 fixes for **Flydigi Vader 5 Pro** on Windows and 
 ### What's new in 2.2.2
 
 - Redesigned native Qt interface with a compact live tester, lighting studio, configurable motion, and a separate app settings page.
-- Optional firmware catalog and separate automatic preparation, manual installation and legacy modes. Downloads and per-component writes always require user action. A missing stock SI can optionally be obtained from the exact digest-pinned factory mirror; transient downloads retry at most twice and can be cancelled.
+- Optional firmware catalog and separate automatic preparation, manual installation and legacy modes. Downloads and per-component writes always require user action. The dedicated factory mirror offers 7.1.5.4 and 7.2.2.8; 7.1.5.4 automatic rollback restores only Main and SI; RF/USB remain unchanged. An incomplete upstream kit can optionally obtain the exact pinned factory SI image; transient downloads retry at most twice and can be cancelled.
 - Native Go flasher now recognizes an additional exact SI NOR identity observed on early controllers. Existing loader, image, source checksum, backup and readback safeguards remain unchanged.
-- Background stable app-release checks with a non-blocking notice; manual check and opt-out in About. No automatic application installation or firmware flashing.
+- Background stable app-release checks with a non-blocking notice; manual check and opt-out in Settings. No automatic application installation or firmware flashing.
 
 ### What's new in 2.2.1
 
@@ -117,9 +117,9 @@ For a native 7.1.5.4 → 7.2.2.8 transition, the required order is **RF 1.0.4.8 
 ### Что нового в 2.2.2
 
 - Новый интерфейс Qt: компактный тестер, студия подсветки, настраиваемые анимации и отдельные настройки программы.
-- Каталог прошивок, отдельные режимы автоматической подготовки, ручной и старой установки. Загрузка и запись компонентов требуют действий пользователя. Отсутствующая штатная SI может быть явно добавлена из закреплённого зеркала; при временных сбоях сети загрузка повторяется не более двух раз и отменяется.
+- Каталог прошивок, отдельные режимы автоматической подготовки, ручной и старой установки. Загрузка и запись компонентов требуют действий пользователя. В отдельном зеркале есть заводские 7.1.5.4 и 7.2.2.8; поддерживаемый автоматический откат 7.1.5.4 восстанавливает только Main и SI, не меняет RF и USB. Отсутствующая в upstream штатная SI может быть явно добавлена из закреплённого зеркала; при временных сбоях сети загрузка повторяется не более двух раз и отменяется.
 - Go-прошивальщик распознаёт дополнительный точный идентификатор NOR SI ранней партии. Проверки загрузчика, образа, исходной контрольной суммы, резервной копии и сверки сохранены.
-- Фоновая проверка стабильных релизов приложения, ручная проверка и отключение уведомлений в «О программе». Нет автоматической установки или записи прошивки.
+- Фоновая проверка стабильных релизов приложения, ручная проверка и отключение уведомлений в «Настройках». Нет автоматической установки или записи прошивки.
 
 ### Что нового в 2.2.1
 
