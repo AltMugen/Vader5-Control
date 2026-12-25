@@ -345,7 +345,14 @@ ColumnLayout {
         }
     }
     Label {
-        visible:!planView.plan.siAdminNeeded&&(!planView.automatic || (!!planView.plan.message&&!planView.plan.canFlash&&!planView.planComplete))
+        objectName:"siPrewriteResult"
+        visible:!!planView.plan.siPrewriteResult
+        Layout.fillWidth:true;wrapMode:Text.WordWrap;font.pixelSize:12
+        color:String(planView.plan.siPrewriteResult||"").indexOf("Геймпад вернулся")>=0?planView.theme.textDim:planView.theme.warnColor
+        text:planView.tr(String(planView.plan.siPrewriteResult||""))
+    }
+    Label {
+        visible:!planView.plan.siAdminNeeded&&(!planView.plan.siPrewriteResult||planView.plan.message!==planView.plan.siPrewriteResult)&&(!planView.automatic || (!!planView.plan.message&&!planView.plan.canFlash&&!planView.planComplete))
         Layout.fillWidth:true;color:planView.plan.canFlash?planView.theme.okColor:planView.theme.textDim;wrapMode:Text.WordWrap;font.pixelSize:12
         text:planView.plan.nextChip==="dongle" && !planView.automatic ? planView.tr("Для продолжения откройте окно обновления USB-приёмника.") : planView.planText(String(planView.plan.message||planView.tr("Считайте версии и добавьте нужные образы. Проверки не изменяют устройство.")))
     }
