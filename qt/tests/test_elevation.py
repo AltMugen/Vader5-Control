@@ -68,6 +68,7 @@ class ControllerRestartTests(FirmwareTestBase):
             'pre-write SI storage not ready; public RAM loader not established; no flash erase/program, automatic reset not attempted: error31',
             'pre-write SI loader preparation failed; no flash erase/program, automatic reset not attempted: xfer',
             'pre-write SI read failed; no erase/program, automatic reset not attempted: mismatch',
+            'post-confirmation SI recheck failed; no flash erase/program, automatic reset not attempted: transport error',
         )
         hint=firmware.FirmwareController._si_initial_prewrite_failure_hint
         for output in messages:
@@ -101,6 +102,25 @@ class ControllerRestartTests(FirmwareTestBase):
             self.assertNotIn('Геймпад вернулся',c.nativePlan['siPrewriteResult'])
             self.assertFalse(c.nativePlan['warnings'])
             c.clearFirmwareFiles();self.assertFalse(c.nativePlan['siPrewriteResult'])
+
+    def test_postwrite_failure_advice_never_suggests_reset_or_repeat(self):
+        import json
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);c=firmware.FirmwareController(terminal_state_dir=root/'external')
+            c._native_files=current_files();identity=wired(rf='1.0.4.8',crc='24040e04')
+            c._native_pending_flash=('si',c._native_files['si-target'].sha256,identity)
+            output='Starting native Go SI update\nprogram finished but postflight verification failed; keep power connected, do not retry writes or reset: error31'
+            c._external_output=output
+            c._terminal_dir.mkdir();(c._terminal_dir/'active.json').write_text(json.dumps({'token':'fixture'}))
+            c._external=c._busy=True
+            completed=[];c.nativeTerminalFinished.connect(lambda chip,code:completed.append((chip,code)))
+            c._finish_external(1)
+            msg=c.nativePlan['siPostwriteResult'];self.assertIn('итоговая сверка не подтверждена',msg);self.assertIn('Не отключайте',msg)
+            self.assertNotIn('Start 8',msg);self.assertFalse(c.nativePlan['siPrewriteResult'])
+            self.assertFalse(c.nativePlan['canFlash']);self.assertEqual(completed,[('si',1)])
+            self.assertTrue(c._native_uncertain);self.assertFalse(c.nativePlan['warnings'])
+            self.assertEqual(firmware.FirmwareController._terminal_failure_hint('si',output),msg)
+            c.clearFirmwareFiles();self.assertFalse(c.nativePlan['siPostwriteResult'])
 
     def test_exact_prewrite_return_requires_marker_and_backup_evidence(self):
         import hashlib

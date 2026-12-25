@@ -65,7 +65,7 @@ Rectangle {
             if(!panel.visible || !panel.haveFiles) return
             panel.phase=""
             if(exitCode!==0) {
-                panel.workflowMessage=panel.plan.siPrewriteResult?"":panel.tr("Запись не подтверждена. Автоматическое продолжение остановлено; проверьте журнал и состояние устройства.")
+                panel.workflowMessage=(panel.plan.siPrewriteResult||panel.plan.siPostwriteResult)?"":panel.tr("Запись не подтверждена. Автоматическое продолжение остановлено; проверьте журнал и состояние устройства.")
                 return
             }
             // Verified exit 0 only; next check is read-only. The next write

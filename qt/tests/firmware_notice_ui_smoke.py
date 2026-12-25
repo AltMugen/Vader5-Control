@@ -56,14 +56,14 @@ def main(output):
                     label=find('siContextNotice');assert label.isVisible()==visible,(tab,lang,state,label.property('text'))
                     assert not find('firmwarePlatformBlocker').isVisible()
                     if visible:
-                        assert 'Windows' in label.property('text') and ('не проверены' in label.property('text') if lang=='ru' else 'not been tested' in label.property('text'))
+                        assert 'Windows' in label.property('text') and ('не проверен' in label.property('text') if lang=='ru' else 'not been tested' in label.property('text'))
                     if tab==0 and state in ('empty','main','si'):
                         assert win.grabWindow().save(str(out/f'{state}-{lang}.png'))
                     if state=='si':
                         item=find('nativeFlashButton');assert item.property('enabled')
                         assert QMetaObject.invokeMethod(item,'clicked');pause()
                         notice=find('siConfirmationNotice');assert notice.isVisible()
-                        assert 'Windows' in notice.property('text') and ('не проверены' in notice.property('text') if lang=='ru' else 'not been tested' in notice.property('text'))
+                        assert 'Windows' in notice.property('text') and ('не проверен' in notice.property('text') if lang=='ru' else 'not been tested' in notice.property('text'))
                         assert not find('confirmNativeFlashButton').property('enabled')
                         dialog=win.findChild(QObject,'nativeFlashDialog');assert QMetaObject.invokeMethod(dialog,'close');pause()
         with patch.object(firmware.FirmwareController,'_windows_si_admin',return_value=False):
@@ -95,6 +95,15 @@ def main(output):
             assert 'BR23' in label.property('text') and not find('nativePlanStatus').isVisible()
             assert not find('firmwareJournalError').isVisible()
             assert win.grabWindow().save(str(out/f'prewrite-refusal-{lang}.png'))
+        postwrite=fw._si_postwrite_failure_hint("program finished but postflight verification failed; keep power connected, do not retry writes or reset: error31")
+        fw._si_prewrite_result='';fw._si_postwrite_result=postwrite;fw._native_message=postwrite;fw._set_status(postwrite,postwrite);fw.nativePlanChanged.emit();pause()
+        for lang in ('ru','en'):
+            bridge.setLanguage(lang);pause()
+            label=find('siPrewriteResult');assert label.isVisible()
+            assert ('Не отключайте' in label.property('text') if lang=='ru' else 'Keep power' in label.property('text'))
+            assert 'Start 8' not in label.property('text') and not find('nativePlanStatus').isVisible()
+            assert not find('firmwareJournalError').isVisible()
+            assert win.grabWindow().save(str(out/f'postwrite-refusal-{lang}.png'))
         win.close();bridge.shutdown();pause()
         import shiboken6
         shiboken6.delete(engine)

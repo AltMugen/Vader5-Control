@@ -379,6 +379,7 @@ class FirmwareController(QObject):
         self._native_pending_flash = None
         self._native_pending_backup = None
         self._si_prewrite_result = ''
+        self._si_postwrite_result = ''
         self._native_postflight = None
         self._native_uncertain = False
         self._native_message = ''
@@ -535,15 +536,15 @@ class FirmwareController(QObject):
         first_unfinished = next((s for s in stages if s['status'] not in ('matched','done')), None)
         si_context = bool(supported and 'si-target' in self._native_files and first_unfinished
                           and first_unfinished['chip']=='si' and first_unfinished['status']!='blocked')
-        si_notice = ('Переходы между версиями SI на Windows пока не проверены.'
+        si_notice = ('Переход 3.5.1.8 → 3.6.0.5 на Windows пока не проверен.'
                      if _platform_name().startswith('win') else
                      'SI: требуется sudo и изолированная USB-шина.')
-        si_confirmation = ('Переходы между версиями SI на Windows пока не проверены.'
+        si_confirmation = ('Переход 3.5.1.8 → 3.6.0.5 на Windows пока не проверен.'
                            if _platform_name().startswith('win') else
                            'Для SI требуется sudo и изолированная USB-шина.')
         admin_needed=bool(_platform_name().startswith('win') and not self._windows_si_admin() and
                           (si_context or self._native_message==self._si_admin_message()))
-        if self._native_uncertain and not self._si_prewrite_result:
+        if self._native_uncertain and not (self._si_prewrite_result or self._si_postwrite_result):
             warnings.append('Предыдущая операция завершилась неоднозначно. Не повторяйте запись вслепую; inspect и новая осознанная группировка обязательны.')
         if self._native_postflight:
             warnings.append('После терминала требуется повторный inspect до следующего этапа.')
@@ -554,7 +555,7 @@ class FirmwareController(QObject):
                 'platformSupported':supported,'platformWarning':warning,
                 'siNotice':si_notice if si_context and not admin_needed else '', 'siConfirmationNotice':si_confirmation,
                 'siAdminNeeded':admin_needed,'adminRestartAvailable':self._admin_restart_callback is not None,
-                'adminRestartStatus':self._admin_restart_status,'siPrewriteResult':self._si_prewrite_result,
+                'adminRestartStatus':self._admin_restart_status,'siPrewriteResult':self._si_prewrite_result,'siPostwriteResult':self._si_postwrite_result,
                 'compatibleEligible':self._compatible_context(identity),'compatibleEnabled':self._compatible_requested,
                 'compatibleLoading':self._compatible_loading,'compatibleStatus':self._compatible_status,
                 'compatibleReady':bool(self._compatible_source),'compatibleSource':self._compatible_source.name if self._compatible_source else '',
@@ -580,6 +581,7 @@ class FirmwareController(QObject):
 
     def _native_reset(self, *, files=False):
         self._si_prewrite_result=''
+        self._si_postwrite_result=''
         self._admin_restart_status=''
         self._compatible_requested=False;self._compatible_source=None;self._compatible_status=''
         self._native_identity = None
@@ -1209,9 +1211,18 @@ class FirmwareController(QObject):
             prefix='Не удалось подготовить загрузчик SI.'
         elif 'pre-write si read failed; no erase/program, automatic reset not attempted' in low:
             prefix='Не удалось подтвердить чтение SI.'
+        elif 'post-confirmation si recheck failed; no flash erase/program, automatic reset not attempted' in low:
+            prefix='Не прошла повторная сверка SI после подтверждения.'
         else:
             return ''
         return prefix+' '+('Запись не началась; BR23 мог остаться активен. После закрытия терминала отключите кабель, удерживайте Start 8 секунд, оставьте геймпад выключенным 20 секунд, затем включите, подключите USB и считайте версии. Не повторяйте запись вслепую.')
+
+    @staticmethod
+    def _si_postwrite_failure_hint(output):
+        low=output.lower()
+        if 'program finished but postflight verification failed; keep power connected, do not retry writes or reset' not in low:
+            return ''
+        return 'Запись SI завершилась, но итоговая сверка не подтверждена. Не отключайте питание или USB, не перезапускайте и не повторяйте прошивку. Сохраните бэкап и журнал; нужна отдельная проверка чтением.'
 
     @staticmethod
     def _terminal_failure_hint(chip, output):
@@ -1219,6 +1230,8 @@ class FirmwareController(QObject):
         low=output.lower()
         initial=FirmwareController._si_initial_prewrite_failure_hint(output) if chip=='si' else ''
         if initial:return initial
+        postwrite=FirmwareController._si_postwrite_failure_hint(output) if chip=='si' else ''
+        if postwrite:return postwrite
         # The SI entry can leave BR23 enumerated even before a write; the
         # physical Start reset was observed on this controller. Never offer it
         # after a write began or evidence is incomplete.
@@ -1314,6 +1327,10 @@ class FirmwareController(QObject):
             if exact:
                 self._si_prewrite_result=exact
                 message=exact
+                self._native_uncertain=True
+            elif postwrite:=self._si_postwrite_failure_hint(self._last_output):
+                self._si_postwrite_result=postwrite
+                message=postwrite
                 self._native_uncertain=True
         if code==0 and chip=='si' and not backup and 'SI_NOOP_RETURN_VERIFIED backup_saved=true' in self._last_output and 'Original controller returned at' in self._last_output and self._si_saved_backup_matches(self._last_output,flash_backup):
             message='SI уже соответствует заводскому образу. Запись не требовалась; считайте версии снова.'
