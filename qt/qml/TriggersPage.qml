@@ -46,10 +46,10 @@ ScrollView {
 
     ColumnLayout {
         objectName: "TriggersPageContent"
-        width: Math.max(0, page.availableWidth - 48)
-        x: 24
+        width: Math.max(0, Math.min(1120,page.availableWidth - 48))
+        x: Math.max(24,(page.availableWidth-width)/2)
         y: 20
-        spacing: 16
+        spacing: 12
 
         Rectangle {
             Layout.fillWidth: true
@@ -131,7 +131,7 @@ ScrollView {
             visible: bridge.gpa6Input
             theme: page.theme
             rows: bridge.gpa6InputData.triggers || []
-            titles: ["LT", "RT"]
+            titles: [tr("Левый триггер · LT"), tr("Правый триггер · RT")]
             sticks: false
             translator: page.tr
         }

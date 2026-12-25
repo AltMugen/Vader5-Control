@@ -17,10 +17,10 @@ Item {
 
     Rectangle {
         id: card
-        scale: hover.hovered ? 1.012 : 1
-        Behavior on scale { NumberAnimation { duration: 105; easing.type: Easing.OutQuad } }
-        Behavior on color { ColorAnimation { duration: 125 } }
-        Behavior on border.color { ColorAnimation { duration: 100 } }
+        scale: theme.reducedMotion ? 1 : hover.hovered ? 1.012 : 1
+        Behavior on scale { NumberAnimation { duration: theme.reducedMotion ? 0 : 105; easing.type: Easing.OutQuad } }
+        Behavior on color { ColorAnimation { duration: theme.reducedMotion ? 0 : 125 } }
+        Behavior on border.color { ColorAnimation { duration: theme.reducedMotion ? 0 : 100 } }
         anchors.fill: parent
         radius: 12
         color: tile && tile.selected ? theme.accentSoft : theme.surface

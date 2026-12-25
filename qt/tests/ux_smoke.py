@@ -333,7 +333,7 @@ def main(output=None, interactive=False):
         assert window.grabWindow().save(str(output / 'lighting-demo.png'))
         bridge.togglePreview()
         assert all(int(color[1:3], 16) == 0 for color in bridge.previewColors)
-        window.setWidth(1240)
+        window.setWidth(1280)
         window.setHeight(840)
         for language in ('ru', 'en'):
             bridge.setLanguage(language)
@@ -345,11 +345,11 @@ def main(output=None, interactive=False):
             sticks = window.findChild(QQuickItem, 'testerStickPanel')
             motion = window.findChild(QQuickItem, 'testerMotionPanel')
             diagram = window.findChild(QQuickItem,'testerDiagramPanel')
-            assert sticks.width() >= 446 and right(motion) <= window.width() - 12
-            assert right(diagram) <= window.width() - 12
-            assert sticks.mapToScene(QPointF()).y() >= diagram.mapToScene(QPointF(0,diagram.height())).y()-1
-            assert right(sticks) <= motion.mapToScene(QPointF()).x()+1
-            assert diagram.mapToScene(QPointF(0,diagram.height())).y() <= window.height()-24, 'wide diagram cut off'
+            assert 275 <= sticks.width() <= 380 and right(motion) <= window.width() - 12
+            assert right(diagram) <= sticks.mapToScene(QPointF()).x()+2
+            assert abs(sticks.mapToScene(QPointF()).y()-diagram.mapToScene(QPointF()).y())<2
+            assert motion.mapToScene(QPointF()).y() >= sticks.mapToScene(QPointF(0,sticks.height())).y()-1
+            assert diagram.width()<=760 and diagram.mapToScene(QPointF(0,diagram.height())).y() <= window.height()-24, 'wide diagram cut off'
             assert window.grabWindow().save(str(output / f'wide-{language}-4.png'))
             assert QMetaObject.invokeMethod(window, 'navigate', Q_ARG('QVariant', 7))
             wait()
@@ -381,6 +381,15 @@ def main(output=None, interactive=False):
                     assert mode.setProperty('advanced', False)
                     wait()
         # Same synthetic endpoint, modeled legacy 7.1.5.4 UI only. No flash.
+        # Inspect large desktop layout with the full real GPA6 fixture.
+        window.setWidth(1920);window.setHeight(1080)
+        for language in ('ru','en'):
+            bridge.setLanguage(language)
+            for view_page in (1,4,5,6,8):
+                assert QMetaObject.invokeMethod(window,'navigate',Q_ARG('QVariant',view_page))
+                wait()
+                assert window.grabWindow().save(str(output/f'desktop-{language}-{view_page}.png'))
+        window.setWidth(1280);window.setHeight(840)
         legacy = replace(snap, dialect='legacy', info={**snap.info, 'dialect':'legacy', 'firmware_value':0x7154,
                          'firmware':'7.1.5.4'}, probes={}, capabilities=None, lsta=None, state_token=None,global_raw=None)
         bridge._on_read_finished({'ok':True, 'snapshot':legacy})
@@ -409,7 +418,7 @@ def main(output=None, interactive=False):
         window.close()
         # Destroy QML before its referenced context objects (no null bindings).
         shiboken6.delete(engine)
-    print('58 screenshots: RU/EN GPA6 mappings/macros/zones, globals and legacy hardware, sticks/triggers, testers/motors + explicit idle/demo; zero writes.')
+    print('GUI screenshots: RU/EN GPA6 mappings/macros/zones, globals and legacy hardware, sticks/triggers, testers/motors + explicit idle/demo; zero writes.')
     return 0
 
 

@@ -27,7 +27,7 @@ Item {
         property: "opacity"
         from: 0.8
         to: 1
-        duration: 125
+        duration: theme.reducedMotion ? 0 : 125
         easing.type: Easing.OutQuad
     }
     signal openOverview()
@@ -79,7 +79,7 @@ Item {
                 lightingRoot.subPage = 0
             }
         }
-        enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 110 } }
+        enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: theme.reducedMotion ? 0 : 110 } }
         background: Rectangle { radius: 14; color: theme.surface; border.color: theme.border }
         contentItem: ColumnLayout {
             id: saveBody
@@ -229,6 +229,7 @@ Item {
                 }
 
                 ActionButton {
+                    implicitWidth:180
                     text: bridge.reading ? tr("Чтение…") : tr("Считать с устройства")
                     enabled: !bridge.busy
                     onClicked: bridge.readDevice()

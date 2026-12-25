@@ -17,6 +17,25 @@ Item {
         "#ff4f7b", "#ff9d5c", "#ffe76a", "#58d8a8",
         "#54d6e8", "#6c7bff", "#b46cff", "#ffffff"
     ]
+    property int selectedChannel: 0
+    property bool libraryExpanded: false
+    readonly property bool wideStudio: width >= 940
+    readonly property bool channelEditable: (bridge.draft.selectedKind === "ltc" ||
+        bridge.draft.selectedKind === "animation" ||
+        (bridge.draft.selectedKind === "standard" && (bridge.draft.effect === "per_led" || bridge.draft.effect === "frames")))
+    readonly property string channelColor: {
+        let n=selectedChannel
+        if(bridge.draft.selectedKind==="ltc")return bridge.ltcDraft.background[n]||"#000000"
+        if(bridge.draft.selectedKind==="animation")return (bridge.animationDraft.frames[bridge.animationDraft.frameIndex]||[])[n]||"#000000"
+        if(channelEditable)return (bridge.draft.frames[bridge.draft.frameIndex]||[])[n]||"#000000"
+        return bridge.previewColors[n]||"#000000"
+    }
+    function editChannel(color) {
+        if (!channelEditable || bridge.busy) return
+        if(bridge.draft.selectedKind==="ltc")bridge.setLtcBackground(selectedChannel,color)
+        else if(bridge.draft.selectedKind==="animation")bridge.setAnimationColor(bridge.animationDraft.frameIndex,selectedChannel,color)
+        else bridge.setFrameColor(bridge.draft.frameIndex,selectedChannel,color)
+    }
     property string tileFilter: "all"
     property var displayedTiles: {
         var list = bridge.presetTiles
@@ -76,8 +95,8 @@ Item {
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
         ColumnLayout {
-            width: Math.max(0, scroll.availableWidth - 48)
-            x: 24
+            width: Math.max(0, Math.min(1400,scroll.availableWidth - 48))
+            x: Math.max(24,(scroll.availableWidth-width)/2)
             y: 18
             spacing: 18
 
@@ -89,19 +108,75 @@ Item {
                 implicitHeight: heroRow.implicitHeight + 34
                 radius: 14
                 color: theme.surface
-                border.color: "#353d56"
+                border.color: theme.border
                 border.width: 1
 
-                RowLayout {
+                GridLayout {
                     id: heroRow
+                    columns:pageRoot.wideStudio?3:2
+                    columnSpacing:14
+                    rowSpacing:14
                     x: 18
                     y: 16
                     width: parent.width - 36
-                    spacing: 18
+                    Rectangle {
+                        visible:pageRoot.wideStudio
+                        Layout.preferredWidth:205
+                        Layout.minimumWidth:180
+                        Layout.maximumWidth:220
+                        Layout.fillHeight:true
+                        implicitHeight:440
+                        radius:11;color:"#121722";border.color:theme.border
+                        ColumnLayout {
+                            anchors.fill:parent;anchors.margins:12;spacing:9
+                            Label{text:tr("Эффекты");font.pixelSize:15;font.bold:true;color:theme.textMain}
+                            ComboBox{
+                                id:railCategory
+                                Layout.fillWidth:true
+                                model:[tr("Все"),tr("Штатные"),tr("Локальные"),tr("Расширенные")]
+                                currentIndex:Math.max(0,["all","stock","local","ours"].indexOf(pageRoot.tileFilter))
+                                onActivated:{
+                                    pageRoot.tileFilter=["all","stock","local","ours"][currentIndex]
+                                    if(pageRoot.tileFilter==="local")pageRoot.libraryExpanded=true
+                                }
+                            }
+                            ListView {
+                                id:effectRail
+                                objectName:"lightingEffectRail"
+                                Layout.fillWidth:true;Layout.fillHeight:true
+                                clip:true;spacing:4
+                                model:pageRoot.displayedTiles
+                                ScrollBar.vertical:ScrollBar{policy:ScrollBar.AsNeeded}
+                                delegate:ActionButton {
+                                    id:effect
+                                    required property var modelData
+                                    width:effectRail.width-6;implicitHeight:36
+                                    enabled:!bridge.busy
+                                    text:modelData.title
+                                    onClicked:bridge.selectMode(modelData.mode_id)
+                                    background:Rectangle{
+                                        radius:7
+                                        color:effect.modelData.selected?theme.accentSoft:effect.hovered?theme.surfaceRaised:"transparent"
+                                        border.color:effect.modelData.selected?theme.accent:"transparent"
+                                    }
+                                    contentItem:RowLayout{
+                                        spacing:8
+                                        Rectangle{Layout.preferredWidth:9;Layout.preferredHeight:9;radius:5;color:effect.modelData.swatch[0]||theme.accent}
+                                        Label{text:effect.text;Layout.fillWidth:true;elide:Text.ElideRight;font.pixelSize:12;color:effect.modelData.selected?theme.accent:theme.textDim}
+                                    }
+                                    ToolTip.visible:hovered
+                                    ToolTip.text:modelData.subtitle
+                                }
+                            }
+                            Label{Layout.fillWidth:true;text:tr("Библиотека пресетов");font.pixelSize:11;color:theme.textDim;wrapMode:Text.WordWrap}
+                        }
+                    }
 
                     ColumnLayout {
                         Layout.fillWidth: true
-                        Layout.preferredWidth: 560
+                        Layout.preferredWidth: 520
+                        Layout.minimumWidth: 230
+                        Layout.alignment:Qt.AlignTop
                         spacing: 10
 
                         RowLayout {
@@ -150,11 +225,31 @@ Item {
                             }
                         }
 
+                        Rectangle {
+                            Layout.fillWidth:true
+                            Layout.preferredHeight:Math.max(160,Math.min(280,width*0.68))
+                            color:"#151d28";radius:10;border.color:theme.border
+                            gradient:Gradient{GradientStop{position:0;color:"#202d43"}GradientStop{position:1;color:"#151b26"}}
+                            ControllerDiagramSide {
+                                theme:pageRoot.theme;section:"front"
+                                width:Math.min(parent.width-24,(parent.height-24)*640/420,400)
+                                anchors.centerIn:parent
+                            }
+                        }
+                        RowLayout{
+                            Layout.fillWidth:true
+                            Label{text:tr("Каналы RGB");font.pixelSize:11;color:theme.textDim;font.bold:true}
+                            Item{Layout.fillWidth:true}
+                            Label{text:tr("Канал ")+(pageRoot.selectedChannel+1);font.pixelSize:11;color:theme.accent}
+                        }
                         PreviewBar {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 58
+                            Layout.preferredHeight: 46
                             theme: pageRoot.theme
                             colors: bridge.previewColors
+                            selectedIndex:pageRoot.selectedChannel
+                            selectable:true
+                            onChannelSelected:(index)=>pageRoot.selectedChannel=index
                         }
 
                         RowLayout {
@@ -191,7 +286,10 @@ Item {
                     }
 
                     Rectangle {
-                        Layout.preferredWidth: 342
+                        Layout.preferredWidth: 310
+                        Layout.minimumWidth:270
+                        Layout.maximumWidth:360
+                        Layout.alignment:Qt.AlignTop
                         implicitHeight: quickColumn.implicitHeight + 26
                         radius: 11
                         color: "#121722"
@@ -211,6 +309,33 @@ Item {
                                 font.bold: true
                             }
 
+                            Rectangle{
+                                Layout.fillWidth:true
+                                implicitHeight:channelInspector.implicitHeight+18
+                                radius:8;color:theme.surface;border.color:theme.border
+                                ColumnLayout{
+                                    id:channelInspector;x:9;y:9;width:parent.width-18;spacing:6
+                                    RowLayout{
+                                        Layout.fillWidth:true
+                                        Label{text:tr("Канал ")+(pageRoot.selectedChannel+1);font.pixelSize:12;font.bold:true;color:theme.textMain;Layout.fillWidth:true}
+                                        Label{text:pageRoot.channelEditable?tr("Черновик"):tr("Предпросмотр");font.pixelSize:10;color:theme.textDim}
+                                    }
+                                    Rectangle{
+                                        Layout.fillWidth:true;Layout.preferredHeight:52;radius:6;color:pageRoot.channelColor;border.color:theme.border
+                                    }
+                                    HexColorField{
+                                        objectName:"lightingChannelColor"
+                                        visible:pageRoot.channelEditable
+                                        Layout.fillWidth:true;theme:pageRoot.theme
+                                        enabled:!bridge.busy;value:pageRoot.channelColor
+                                        onEdited:(color)=>pageRoot.editChannel(color)
+                                    }
+                                    Label{
+                                        Layout.fillWidth:true;wrapMode:Text.WordWrap;font.pixelSize:10;color:theme.textDim
+                                        text:pageRoot.channelEditable?(bridge.draft.selectedKind==="ltc"?tr("Цвет фона выбранного канала."):tr("Цвет канала текущего кадра.")):tr("Каналы этого эффекта связаны. Цвет меняется параметрами эффекта.")
+                                    }
+                                }
+                            }
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: 8
@@ -231,7 +356,7 @@ Item {
                             Row {
                                 Layout.fillWidth: true
                                 spacing: 6
-                                Item { width: 70; height: 24 }
+                                Item { width: 2; height: 24 }
                                 Repeater {
                                     model: pageRoot.quickPalette
                                     delegate: Rectangle {
@@ -522,9 +647,15 @@ Item {
                     font.bold: true
                 }
                 Item { Layout.fillWidth: true }
+                ActionButton{
+                    visible:pageRoot.wideStudio
+                    text:pageRoot.libraryExpanded?tr("Свернуть"):tr("Развернуть")
+                    onClicked:pageRoot.libraryExpanded=!pageRoot.libraryExpanded
+                }
             }
 
             Flow {
+                visible:!pageRoot.wideStudio||pageRoot.libraryExpanded
                 Layout.fillWidth: true
                 spacing: 6
 
@@ -559,7 +690,7 @@ Item {
 
             Rectangle {
                 Layout.fillWidth: true
-                visible: pageRoot.tileFilter === "local"
+                visible: pageRoot.tileFilter === "local" && (!pageRoot.wideStudio||pageRoot.libraryExpanded)
                 implicitHeight: localLoadColumn.implicitHeight + 24
                 radius: 12
                 color: theme.surface
@@ -660,6 +791,7 @@ Item {
             }
 
             Flow {
+                visible:!pageRoot.wideStudio||pageRoot.libraryExpanded
                 Layout.fillWidth: true
                 spacing: 12
 
@@ -677,7 +809,7 @@ Item {
 
             Rectangle {
                 Layout.fillWidth: true
-                visible: pageRoot.displayedTiles.length === 0
+                visible: pageRoot.displayedTiles.length === 0 && (!pageRoot.wideStudio||pageRoot.libraryExpanded)
                 implicitHeight: localEmpty.implicitHeight + 20
                 radius: 10
                 color: "#131823"

@@ -90,7 +90,14 @@ ColumnLayout {
                     anchors.margins: 14
                     y: 14
                     spacing: 7
-                    Label { text: box.titles[card.index]; color: box.theme.textMain; font.bold: true }
+                    RowLayout {
+                        Layout.fillWidth:true
+                        Label{text:box.titles[card.index];color:box.theme.textMain;font.pixelSize:17;font.bold:true;Layout.fillWidth:true}
+                        Rectangle{
+                            implicitWidth:sideTag.implicitWidth+18;implicitHeight:25;radius:7;color:box.theme.accentSoft;border.color:box.theme.border
+                            Label{id:sideTag;anchors.centerIn:parent;text:box.sticks?(card.index===0?"LS":"RS"):(card.index===0?"LT":"RT");color:box.theme.accent;font.pixelSize:12;font.bold:true}
+                        }
+                    }
                     Label {
                         visible: !card.row.available
                         text: box.translator("Запись отсутствует или пуста; редактирование отключено.")
@@ -98,11 +105,24 @@ ColumnLayout {
                         wrapMode: Text.WordWrap
                         color: box.theme.textDim
                     }
+                    GridLayout {
+                        id:curveLayout
+                        Layout.fillWidth:true
+                        columns:width>=490?2:1
+                        columnSpacing:12;rowSpacing:10
+                        Rectangle{
+                            Layout.fillWidth:curveLayout.columns===1
+                            Layout.preferredWidth:curveLayout.columns===1?260:184
+                            Layout.minimumWidth:curveLayout.columns===1?0:165
+                            Layout.preferredHeight:curveLayout.columns===1?155:190
+                            Layout.alignment:Qt.AlignTop
+                            visible:card.row.available
+                            radius:9;color:box.theme.bg;border.color:box.theme.border
                     Canvas {
                         id: graph
                         visible: card.row.available
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: box.rawMode ? 122 : 90
+                        anchors.fill:parent
+                        anchors.margins:7
                         property bool showRaw: box.rawMode
                         onShowRawChanged: requestPaint()
                         property var nodes: card.row.nodes
@@ -131,6 +151,12 @@ ColumnLayout {
                             for (let node of nodes) { ctx.beginPath(); ctx.arc(px(node.x),py(node.y),3.7,0,Math.PI*2); ctx.fill() }
                         }
                     }
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth:true
+                            Layout.preferredWidth:290
+                            Layout.alignment:Qt.AlignTop
+                            spacing:6
                     Repeater {
                         model: box.rawMode ? (card.row.nodes || []) : []
                         delegate: RowLayout {
@@ -141,7 +167,7 @@ ColumnLayout {
                             Label { text: (point.index === 0 ? "S" : point.index === card.row.nodes.length-1 ? "E" : "P"+point.index); color: box.theme.textDim; Layout.preferredWidth: 22 }
                             Label { text: "X"; color: box.theme.textDim }
                             SpinBox {
-                                Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.preferredHeight: 32
+                                Layout.fillWidth:true; Layout.minimumWidth:75; Layout.preferredWidth:1; Layout.preferredHeight:32
                                 from: point.index === 0 ? 0 : point.index === card.row.nodes.length-1 ? Math.max(card.row.nodes[point.index-1].x, card.row.nodes[0].x+1) : card.row.nodes[point.index-1].x
                                 to: point.index === card.row.nodes.length-1 ? 255 : point.index === 0 ? Math.min(card.row.nodes[1].x, card.row.nodes[card.row.nodes.length-1].x-1) : card.row.nodes[point.index+1].x
                                 value: point.modelData.x; editable: true
@@ -150,7 +176,7 @@ ColumnLayout {
                             }
                             Label { text: "Y"; color: box.theme.textDim }
                             SpinBox {
-                                Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.preferredHeight: 32
+                                Layout.fillWidth:true; Layout.minimumWidth:75; Layout.preferredWidth:1; Layout.preferredHeight:32
                                 from: 0; to: 255; value: point.modelData.y; editable: true
                                 enabled: box.editable
                                 onValueModified: bridge.setGpa6AxisPoint(card.row.tag,point.index,"y",value)
@@ -187,8 +213,16 @@ ColumnLayout {
                                 readonly property var field: card.row.basic.fields[modelData.key]
                                 Layout.fillWidth: true
                                 Label { text: modelData.title; color: box.theme.textDim; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                                ControlSlider {
+                                    id:percentSlider
+                                    Layout.preferredWidth:76;Layout.minimumWidth:45;Layout.fillWidth:true
+                                    from:field.min;to:field.max;stepSize:1;snapMode:Slider.SnapAlways
+                                    enabled:box.editable
+                                    onMoved:if(Math.round(value)!==field.value)bridge.setGpa6StickPercent(card.row.tag,modelData.key,Math.round(value))
+                                }
+                                Binding{target:percentSlider;property:"value";value:field.value;restoreMode:Binding.RestoreNone}
                                 SpinBox {
-                                    Layout.preferredWidth: 120; Layout.preferredHeight: 31
+                                    Layout.minimumWidth:116; Layout.preferredWidth:116; Layout.preferredHeight:31
                                     from: field.min; to: field.max; value: field.value; editable: true
                                     enabled: box.editable
                                     onValueModified: bridge.setGpa6StickPercent(card.row.tag, modelData.key, value)
@@ -201,7 +235,7 @@ ColumnLayout {
                             Label { text: box.translator("Чувствительность"); color: box.theme.textDim; Layout.fillWidth: true; wrapMode: Text.WordWrap }
                             ComboBox {
                                 id: preset
-                                Layout.preferredWidth: 177
+                                Layout.preferredWidth: 168
                                 Layout.preferredHeight: 32
                                 enabled: box.editable
                                 property var keys: ["", "standard", "smooth", "fast", "dynamic", "gentle"]
@@ -251,6 +285,8 @@ ColumnLayout {
                                 checked: !!card.row[modelData]
                                 onClicked: bridge.setGpa6AxisFlag(card.row.tag, modelData, checked)
                             }
+                        }
+                    }
                         }
                     }
                 }

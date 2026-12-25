@@ -680,6 +680,14 @@ AltMugen  ·  Linux и Windows|||AltMugen  ·  Linux and Windows
 Прошивальщик|||Flasher
 Прошивка|||Firmware
 Язык интерфейса|||Interface language
+Эффекты|||Effects
+Каналы RGB|||RGB channels
+Черновик|||Draft
+Цвет фона выбранного канала.|||Background color of the selected channel.
+Цвет канала текущего кадра.|||Channel color of the current frame.
+Каналы этого эффекта связаны. Цвет меняется параметрами эффекта.|||This effect links its channels. Set color using the effect parameters.
+Свернуть|||Collapse
+Развернуть|||Expand
 Настройки|||Settings
 Настройки приложения|||App settings
 Внешний вид|||Appearance

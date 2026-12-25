@@ -37,10 +37,10 @@ ScrollView {
 
     ColumnLayout {
         objectName: "SticksPageContent"
-        width: Math.max(0, page.availableWidth - 48)
-        x: 24
+        width: Math.max(0, Math.min(1120,page.availableWidth - 48))
+        x: Math.max(24,(page.availableWidth-width)/2)
         y: 20
-        spacing: 16
+        spacing: 12
 
         Rectangle {
             Layout.fillWidth: true

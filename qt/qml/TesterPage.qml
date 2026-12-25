@@ -13,11 +13,11 @@ ScrollView {
     clip: true
     contentWidth: availableWidth
     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-    readonly property bool compact: availableWidth < 850
+    readonly property bool compact: availableWidth < 950
     property bool showRawButtons: false
-    readonly property real stickSize: compact ? 162 : 196
+    readonly property real stickSize: compact ? 120 : 132
     readonly property real stickPanelWidth: 2 * stickSize + 54
-    readonly property bool stackDiagram: availableWidth < stickPanelWidth + 385
+    readonly property bool stackDiagram: availableWidth < 970
 
     readonly property var rawButtons: [
         "a", "b", "x", "y", "select", "home", "start", "ls", "rs",
@@ -60,10 +60,10 @@ ScrollView {
 
     ColumnLayout {
         objectName: "TesterPageContent"
-        width: Math.max(0, page.availableWidth - 48)
-        x: 24
-        y: page.compact ? 12 : 20
-        spacing: page.compact ? 10 : 16
+        width: Math.max(0, Math.min(1150,page.availableWidth - 48))
+        x: Math.max(24,(page.availableWidth-width)/2)
+        y: page.compact ? 12 : 18
+        spacing: 12
 
         Rectangle {
             Layout.fillWidth: true
@@ -199,11 +199,16 @@ ScrollView {
             }
         }
 
+        GridLayout {
+            Layout.fillWidth:true
+            columns:page.stackDiagram?1:2
+            columnSpacing:14;rowSpacing:14
         Rectangle {
                 objectName:"testerDiagramPanel"
                 Layout.fillWidth:true
-                Layout.preferredWidth:640
+                Layout.preferredWidth:620
                 Layout.minimumWidth:0
+                Layout.maximumWidth:760
                 Layout.alignment:Qt.AlignTop
                 implicitHeight:diagramColumn.implicitHeight+26
                 radius:13;color:page.theme.surface;border.color:page.theme.border
@@ -231,8 +236,8 @@ ScrollView {
                         pressedButtons:bridge.testerButtons
                         axes:bridge.testerAxes
                         triggers:bridge.testerTriggers
-                        stacked: width < 600
-                        maxSideWidth:Math.min(375,Math.max(230,(page.availableWidth-80)/2))
+                        stacked:width < 485
+                        maxSideWidth:300
                         Layout.fillWidth:true
                     }
                     Flow {
@@ -262,17 +267,21 @@ ScrollView {
                     }
                 }
             }
-        GridLayout {
-            Layout.fillWidth:true
-            columns:page.availableWidth>=page.stickPanelWidth+290?2:1
-            columnSpacing:14;rowSpacing:14
+            GridLayout {
+                Layout.fillWidth:page.stackDiagram
+                Layout.preferredWidth:page.stackDiagram?620:page.stickPanelWidth+16
+                Layout.minimumWidth:page.stickPanelWidth
+                Layout.maximumWidth:page.stackDiagram?760:page.stickPanelWidth+30
+                Layout.alignment:Qt.AlignTop
+                columns:page.stackDiagram&&width>=page.stickPanelWidth+235?2:1
+                columnSpacing:12;rowSpacing:12
                 Rectangle {
                     Layout.fillWidth: true
                     objectName: "testerStickPanel"
                     Layout.minimumWidth:page.stickPanelWidth
                     Layout.preferredWidth:page.stickPanelWidth
                     Layout.alignment: Qt.AlignTop
-                    implicitHeight: sticksColumn.implicitHeight + 30
+                    implicitHeight: sticksColumn.implicitHeight + 24
                     radius: 13
                     color: page.theme.surface
                     border.color: page.theme.border
@@ -280,9 +289,9 @@ ScrollView {
                     ColumnLayout {
                         id: sticksColumn
                         x: 16
-                        y: 14
+                        y: 11
                         width: parent.width - 32
-                        spacing: 10
+                        spacing: 6
                         Label {
                             text: tr("Стики и триггеры")
                             color: page.theme.textMain
@@ -291,7 +300,7 @@ ScrollView {
                         }
                         RowLayout {
                             Layout.alignment: Qt.AlignHCenter
-                            spacing: 22
+                            spacing: 14
                             Repeater {
                                 model: [
                                     {"label": "LS", "x": 0, "y": 1},
@@ -416,7 +425,7 @@ ScrollView {
                         }
                         RowLayout {
                             Layout.alignment: Qt.AlignHCenter
-                            spacing: 22
+                            spacing: 14
                             Repeater {
                                 model: [
                                     {"label": "LT", "index": 0},
@@ -448,8 +457,8 @@ ScrollView {
                                         Layout.preferredWidth: page.stickSize
                                         Layout.minimumWidth: page.stickSize
                                         Layout.maximumWidth: page.stickSize
-                                        Layout.preferredHeight: 12
-                                        height: 12
+                                        Layout.preferredHeight: 7
+                                        height: 7
                                         radius: 6
                                         color: "#171d2a"
                                         border.color: page.theme.border
@@ -478,7 +487,7 @@ ScrollView {
                     Layout.minimumWidth:220
                     Layout.preferredWidth:300
                     Layout.alignment: Qt.AlignTop
-                    implicitHeight: sensorColumn.implicitHeight + 30
+                    implicitHeight: sensorColumn.implicitHeight + 24
                     radius: 13
                     color: page.theme.surface
                     border.color: page.theme.border
@@ -486,9 +495,9 @@ ScrollView {
                     ColumnLayout {
                         id: sensorColumn
                         x: 16
-                        y: 14
+                        y: 11
                         width: parent.width - 32
-                        spacing: 10
+                        spacing: 6
                         Label {
                             text: tr("Датчики движения")
                             color: page.theme.textMain
@@ -524,6 +533,7 @@ ScrollView {
                         }
                     }
                 }
+            }
         }
 
         Item { Layout.preferredHeight: 16 }

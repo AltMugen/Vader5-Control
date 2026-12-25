@@ -2,19 +2,21 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-ColumnLayout {
+GridLayout {
     id:panel
     required property var theme
     required property var host
     required property bool basic
     Layout.fillWidth:true
-    spacing:9
+    columns: width>=930 ? 2 : 1
+    columnSpacing:12
+    rowSpacing:12
     readonly property var sourceRows: host.currentLayer.activators.map((a,i)=>({data:a,index:i})).filter(a=>a.data.source===host.sourceIndex)
     function sourceName(n){let s=host.catalog.sources||[];return s[n]?s[n].label:String(n)}
     function count(n){return host.currentLayer.activators.filter(a=>a.source===n).reduce((a,b)=>a+b.bindings.length,0)}
     function initialAction(){return {type:0,code:host.sourceIndex<14?host.sourceIndex:0,value:0,extra:0}}
     Rectangle {
-        Layout.fillWidth:true;implicitHeight:layout.implicitHeight+24;radius:13;color:panel.theme.surface;border.color:panel.theme.border
+        Layout.fillWidth:true;Layout.preferredWidth:600;Layout.minimumWidth:390;Layout.alignment:Qt.AlignTop;implicitHeight:layout.implicitHeight+24;radius:13;color:panel.theme.surface;border.color:panel.theme.border
         ColumnLayout {
             id:layout;anchors.left:parent.left;anchors.right:parent.right;anchors.margins:12;y:12;spacing:7
             RowLayout {
@@ -32,6 +34,8 @@ ColumnLayout {
             ControllerDiagram {
                 objectName:"mappingControllerDiagram"
                 Layout.minimumWidth:0
+                maxSideWidth:300
+                stacked:width<490
                 theme:panel.theme
                 interactive:true
                 selectedSource:host.sourceIndex
@@ -49,7 +53,7 @@ ColumnLayout {
     }
     Rectangle {
         objectName:"mappingBindCard"
-        Layout.fillWidth:true;implicitHeight:settings.implicitHeight+24;radius:13;color:panel.theme.surface;border.color:panel.theme.border
+        Layout.fillWidth:true;Layout.preferredWidth:440;Layout.minimumWidth:350;Layout.alignment:Qt.AlignTop;implicitHeight:settings.implicitHeight+24;radius:13;color:panel.theme.surface;border.color:panel.theme.border
         ColumnLayout {
             id:settings;anchors.left:parent.left;anchors.right:parent.right;anchors.margins:12;y:12;spacing:8
             RowLayout {
@@ -78,7 +82,7 @@ ColumnLayout {
                             id:binding
                             required property var modelData;required property int index
                             Layout.fillWidth:true
-                            Label{text:(host.catalog.events||[])[modelData.when]?.label||String(modelData.when);color:panel.theme.textDim;Layout.preferredWidth:155;wrapMode:Text.WordWrap}
+                            Label{text:(host.catalog.events||[])[modelData.when]?.label||String(modelData.when);color:panel.theme.textDim;Layout.preferredWidth:Math.min(126,settings.width*.29);wrapMode:Text.WordWrap}
                             Label{text:modelData.label;Layout.fillWidth:true;color:panel.theme.textMain;wrapMode:Text.WordWrap}
                             ActionButton {text:host.tr("Изменить");enabled:host.writable&&(!panel.basic||panel.count(host.sourceIndex)===1&&binding.modelData.when===0);onClicked:{let a=activator.modelData.index,b=binding.index,l=host.layerIndex;host.editAction("binding",binding.modelData.action,binding.modelData.when,0,0,0,65535,panel.basic,(action,when)=>host.op({op:"set_binding",layer:l,activator:a,binding:b,when:when,action:action}))}}
                             ToolButton{text:"×";ToolTip.visible:hovered;ToolTip.text:host.tr("Восстановить штатное назначение / удалить событие");enabled:host.writable&&(!panel.basic||panel.count(host.sourceIndex)===1&&binding.modelData.when===0);onClicked:host.op(activator.modelData.data.bindings.length===1?{op:"remove_activator",layer:host.layerIndex,activator:activator.modelData.index}:{op:"remove_binding",layer:host.layerIndex,activator:activator.modelData.index,binding:binding.index})}

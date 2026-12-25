@@ -39,7 +39,7 @@ ScrollView {
     }
     ColumnLayout {
         objectName:"MappingPageContent"
-        x:24;y:20;width:Math.max(0,page.availableWidth-48);spacing:12
+        x:Math.max(24,(page.availableWidth-width)/2);y:18;width:Math.max(0,Math.min(1260,page.availableWidth-48));spacing:12
         Rectangle {
             Layout.fillWidth:true;implicitHeight:head.implicitHeight+26;radius:13;color:page.theme.surface;border.color:page.theme.border
             ColumnLayout {

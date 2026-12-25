@@ -11,6 +11,9 @@ Item {
     }
     property var theme
     property var colors: []
+    property bool selectable: false
+    property int selectedIndex: -1
+    signal channelSelected(int index)
     implicitHeight: 44
 
     RowLayout {
@@ -20,13 +23,25 @@ Item {
         Repeater {
             model: root.colors
             delegate: Rectangle {
+                id:channel
+                objectName:"previewChannel"+index
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.minimumWidth: 18
                 radius: 5
                 color: modelData
-                border.width: 1
-                border.color: "#2b3244"
+                border.width: root.selectable&&root.selectedIndex===index?2:1
+                border.color: root.selectable&&root.selectedIndex===index?root.theme.accent:"#2b3244"
+                activeFocusOnTab:root.selectable
+                Accessible.role:Accessible.Button
+                Accessible.name:root.tr("Канал ")+(index+1)
+                Accessible.onPressAction:if(root.selectable)root.channelSelected(index)
+                Keys.onSpacePressed:if(root.selectable)root.channelSelected(index)
+                Keys.onReturnPressed:if(root.selectable)root.channelSelected(index)
+                MouseArea{
+                    anchors.fill:parent;enabled:root.selectable;cursorShape:Qt.PointingHandCursor
+                    onClicked:root.channelSelected(index)
+                }
 
                 Label {
                     anchors.centerIn: parent
