@@ -139,3 +139,28 @@ The release tag and commit, not the version reported by the controller, identify
 actual custom artifact. Future/unknown fork builds show an explicit unaudited warning.
 No claim is made of complete validation in Steam games, on Windows hardware, or with
 Bluetooth/Switch. Detailed figures and tests are in the individual release notes and PR.
+
+#### Firmware page workflows
+
+The firmware page has three independent entry points. Automatic selects one
+source, release and optional component checkboxes; no cross-release/source
+mixing is performed, unavailable components are displayed explicitly, and the
+entire group must classify before it enters the native plan. Digest-verified
+future fork assets with valid adjacent sidecars may establish their version
+on download. A user-initiated "Download and prepare kit" downloads the group,
+then reads device versions, prepares SI's verified service loader if needed,
+and runs the existing native verify/dry-run on the next stage. "Prepare next
+stage" repeats those read-only checks after the user reconnects or completes a
+previous confirmed write. **It never initiates a write.** Existing explicit
+confirmation and device re-verification before each component write apply.
+Manual installation keeps local drag/drop and the bundled pinned native tool;
+legacy mode keeps manual tool/image selection and old journal/terminal actions.
+With `VADER5_FIRMWARE_CATALOG=0` the manual and legacy tabs remain enabled.
+
+Offline UI: `QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software PYTHONPATH=qt
+python qt/tests/firmware_catalog_ui_smoke.py /tmp/vader-tabs-smoke` exercises all
+three tabs, complete synthetic kit, read-only inspect/loader/dry-run sequence,
+release details, enabled/disabled catalog mode and RU/EN screenshots. It never
+runs a physical command. Actual official catalog lacks a verified direct SI
+source; a partial group can only proceed if the existing planner confirms the
+installed SI is compatible.

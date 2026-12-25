@@ -78,6 +78,28 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(cat._upstream_version('upstream','v0.1.0','F5-Main.bin','0'*64,size,role),'')
         self.assertEqual(cat._upstream_version('upstream','v0.1.0','F5-Main.bin',sha,size+1,role),'')
 
+    def test_kit_groups_never_invent_missing_si_or_mix_sources(self):
+        stock=cat.stock_assets(); kits=cat.kit_groups(stock)
+        self.assertEqual(len(kits),1);self.assertEqual(kits[0]['missing'],['si-target'])
+        self.assertEqual(len(kits[0]['components']),3)
+        other=replace(stock[0],source='fork',release='foreign',url='https://example.test/other')
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(cat.CatalogError):cat.download_kit(stock+[other],'stock',stock[0].release,[stock[0].url,other.url],d)
+            with self.assertRaises(cat.CatalogError):cat.download_kit(stock,'stock',stock[0].release,[stock[0].url,stock[0].url],d)
+        duplicate=cat.kit_groups(stock+[replace(stock[0],url=stock[0].url+'2')])[0]
+        self.assertIn('main',duplicate['missing'])
+
+    def test_complete_download_kit_requires_all_classifications(self):
+        rows=[];content={};native_known={}
+        for role,version in [('main','7.2.2.8'),('rf','1.0.4.8'),('si-target','3.6.0.5'),('dongle','0.4.8.5')]:
+            data=role.encode();sha=hashlib.sha256(data).hexdigest();url=cat.STOCK_BASE+role
+            rows.append(cat.Asset('stock','fixture',role,version,role,url,cat.STOCK_DOC,len(data),sha))
+            content[url]=data;native_known[sha]=(role,version,len(data),'fake','current')
+        with tempfile.TemporaryDirectory() as d,patch.object(cat,'stock_assets',lambda:rows),patch.dict(cat.native.KNOWN,native_known):
+            result=cat.download_kit(rows,'stock','fixture',[x.url for x in rows],d,lambda url,*_:content[url])
+            self.assertEqual(len(result['paths']),4);self.assertEqual(result['missing'],[])
+            with self.assertRaises(cat.CatalogError):cat.download_kit(rows,'stock','fixture',[x.url for x in rows],d,lambda url,*_:b'bad')
+
     def test_release_review_assigned_only_exact_artifact_digest(self):
         for tag,(level,commit,roles) in cat.FORK_PREVIEWS.items():
             for role,digest in roles.items():

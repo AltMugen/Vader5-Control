@@ -1,82 +1,94 @@
-"""Offline Qt flow: actual catalog module, mocked HTTP, fake local-selected flasher."""
+"""Offline three-tab catalog flow; only mock HTTP and fake native planner actions."""
 import hashlib,json,sys,tempfile,time
 from pathlib import Path
-from PySide6.QtCore import QMetaObject,Q_ARG,QUrl
+from PySide6.QtCore import QMetaObject,Q_ARG,QUrl,Slot
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from vader5qt.firmware_catalog_qt import CatalogController
 from vader5qt import firmware_catalog as c
-from native_firmware_ui_smoke import FakeNative,Bridge,I18n,OfflineReader
+from native_firmware_ui_smoke import FakeNative,Bridge,I18n,OfflineReader,FILES
 
+class KitFake(FakeNative):
+    @Slot('QVariantList')
+    def addFirmwareFiles(self,paths):
+        self.calls.append(('files',tuple(paths)))
+        for path in paths:
+            file=c.native.classify_file(str(path));name=next(f[1] for f in FILES if f[0]==file.role)
+            if name not in self.chosen:self.chosen.append(name)
+        self.checked=False;self.nativePlanChanged.emit()
 
-def main():
+def main(output):
+    out=Path(output);out.mkdir(parents=True,exist_ok=True)
     app=QGuiApplication([])
     with tempfile.TemporaryDirectory() as tmp:
-        d=Path(tmp); data=b'firmware'; sha=hashlib.sha256(data).hexdigest()
-        stock=c.stock_assets()[0]
-        # Inject a recognized synthetic fixture; real downloader still checks hash and classifies.
+        d=Path(tmp)
         from unittest.mock import patch
-        c.native.KNOWN[sha]=('main','7.2.2.8',len(data),'fake','current')
-        from dataclasses import replace
-        row=replace(stock,sha256=sha,size=len(data))
-        old=c.stock_assets
-        with patch.object(c,'stock_assets',lambda:[row]):
+        data_by_url={};rows=[]
+        for role,name,version in FILES:
+            if role=='loader':continue
+            data=(role+' fixture').encode();sha=hashlib.sha256(data).hexdigest();url=c.STOCK_BASE+name
+            c.native.KNOWN[sha]=(role,version,len(data),'fake','current');data_by_url[url]=data
+            rows.append(c.Asset('stock','7.2.2.8 kit',role,version,name,url,c.STOCK_DOC,len(data),sha))
+        with patch.object(c,'stock_assets',lambda:rows):
             def read(url,*args):
                 if url.startswith('https://api.github.com/repos/'):
                     tag='altmugen-0.1.0-lighting.3'
-                    assets=[{'name':'F5-Main.bin','state':'uploaded','size':150492,
-                             'digest':'sha256:'+c.FORK_PREVIEWS[tag][2]['main'],
-                             'browser_download_url':'https://github.com/'+c.REPOS['fork']+'/releases/download/'+tag+'/F5-Main.bin'},
-                            {'name':'SI-3.6.0.5.ufw','state':'uploaded','size':355104,'digest':'sha256:'+c.FACTORY_SI_HASH,
-                             'browser_download_url':'https://github.com/'+c.REPOS['fork']+'/releases/download/'+tag+'/SI-3.6.0.5.ufw'}]
+                    assets=[{'name':name,'state':'uploaded','size':100,
+                             'digest':'sha256:'+digest,
+                             'browser_download_url':'https://github.com/'+c.REPOS['fork']+'/releases/download/'+tag+'/'+name}
+                            for name,digest in [('F5-Main.bin',c.FORK_PREVIEWS[tag][2]['main']),('F5-RF.bin',c.FORK_PREVIEWS[tag][2]['rf']),('F5-Dongle.bin',c.FORK_PREVIEWS[tag][2]['dongle']),('SI-3.6.0.5.ufw',c.FACTORY_SI_HASH)]]
                     return json.dumps([{'tag_name':tag,'prerelease':True,'assets':assets}]).encode()
-                assert url==row.url,url
-                return data
-            catalog=CatalogController(app,read=read,cache=d)
+                return data_by_url[url]
             for enabled in (False,True):
-                bridge=Bridge(prefs_path=d/'prefs.json',reader=OfflineReader());fw=FakeNative(terminal_state_dir=d/'terminal');fw.bind_bridge(bridge);i18n=I18n(app)
+                catalog=CatalogController(app,read=read,cache=d)
+                bridge=Bridge(prefs_path=d/'prefs.json',reader=OfflineReader());fw=KitFake(terminal_state_dir=d/'terminal');fw.bind_bridge(bridge);i18n=I18n(app)
                 engine=QQmlApplicationEngine()
                 for k,v in [('bridge',bridge),('firmwareController',fw),('i18n',i18n),('firmwareCatalogController',catalog if enabled else None)]:engine.rootContext().setContextProperty(k,v)
                 engine.load(QUrl.fromLocalFile(str(Path(__file__).resolve().parents[1]/'qml'/'Main.qml')))
-                window=engine.rootObjects()[0];window.show()
-                def wait():
-                    for i in range(25):app.processEvents();time.sleep(.02)
+                window=engine.rootObjects()[0];window.resize(1160,860);window.show()
+                def wait(seconds=.6):
+                    until=time.monotonic()+seconds
+                    while time.monotonic()<until:app.processEvents();time.sleep(.02)
                 def find(name):return window.findChild(type(window.contentItem()),name)
+                def tab(index):find('firmwareTabs').setProperty('currentIndex',index);wait()
+                def click(name):
+                    item=find(name);assert item is not None and item.property('enabled'),name
+                    assert QMetaObject.invokeMethod(item,'clicked');wait()
                 QMetaObject.invokeMethod(window,'navigate',Q_ARG('QVariant',2));wait()
+                assert find('firmwareTabs').property('currentIndex')==(0 if enabled else 1)
                 if enabled:
-                    assert find('catalogAsset').setProperty('currentIndex',0);wait()
-                    download=find('catalogDownload');assert download is not None and download.property('enabled')
-                    assert QMetaObject.invokeMethod(download,'clicked');wait()
-                    assert catalog.result['ready'] and not fw.calls
-                    use=find('catalogUse');assert use.property('visible') and use.property('enabled')
-                    assert QMetaObject.invokeMethod(use,'clicked');wait()
-                    assert fw.calls[-1][0]=='files' and not fw.nativePlan['canFlash']
-                    bridge.setLanguage('en');wait()
-                    assert download.property('text')=='Download selected file',download.property('text')
-                    window.grabWindow().save(str(d/'catalog-en.png'))
-                    # The detailed feature matrix is release-bound and localized.
+                    # No files added or inspected until direct user preparation action.
+                    assert not fw.calls
+                    assert find('catalogPrepareKit').property('enabled')
+                    for lang in ('ru','en'):
+                        bridge.setLanguage(lang);wait();assert window.grabWindow().save(str(out/f'automatic-{lang}.png'))
+                    click('catalogPrepareKit');wait(1.5)
+                    assert catalog.status=='kit-ready',catalog.error
+                    assert [x[0] for x in fw.calls]==['files','inspect','prepare-service-only','dry-run'],fw.calls
+                    assert fw.nativePlan['canFlash'] and not any(x[0]=='terminal-only-fake' for x in fw.calls)
+                    assert window.grabWindow().save(str(out/'automatic-prepared-en.png'))
+                    assert not find('catalogPrepareKit').property('enabled')
+                    fw.clearFirmwareFiles();wait()
                     source=find('catalogSource');source.setProperty('currentIndex',2)
                     assert QMetaObject.invokeMethod(source,'activated',Q_ARG(int,2));wait()
-                    assert QMetaObject.invokeMethod(find('catalogRefresh'),'clicked');wait()
-                    selector=find('catalogAsset');selector.setProperty('currentIndex',0);wait()
-                    details=find('catalogForkDetails');assert details.isVisible()
-                    details.setProperty('checked',True);wait()
-                    matrix=find('catalogForkMatrix');assert matrix.isVisible()
-                    assert 'four independent V2' in matrix.property('text') and 'unchanged factory' in matrix.property('text')
-                    assert 'stock Xbox channel' in matrix.property('text') and 'pending stop retry is not consumed' in matrix.property('text')
-                    bridge.setLanguage('ru');wait()
-                    assert 'штатного Xbox-канала' in matrix.property('text') and 'повтор не расходуется' in matrix.property('text')
-                    bridge.setLanguage('en');wait()
-                    selector.setProperty('currentIndex',1);wait()
-                    assert not matrix.isVisible() and not details.isVisible()
-                    assert not find('catalogUse').isVisible()
-                    assert len(fw.calls)==1
+                    select=find('catalogKitVersion');select.setProperty('currentIndex',0);wait()
+                    details=find('catalogForkDetails');assert details.isVisible();details.setProperty('checked',True);wait()
+                    matrix=find('catalogForkMatrix');assert matrix.isVisible() and 'four independent V2' in matrix.property('text')
+                    assert 'stock Xbox channel' in matrix.property('text')
+                    bridge.setLanguage('ru');wait();assert 'штатного Xbox-канала' in matrix.property('text')
+                    assert window.grabWindow().save(str(out/'automatic-fork-details-ru.png'))
                 else:
-                    assert find('catalogDownload') is None
-                    assert find('nativeFlashButton') is not None and not find('nativeFlashButton').property('enabled')
+                    assert not find('automaticFirmwareTab').property('enabled')
+                    assert find('catalogPrepareKit') is None
+                for lang in ('ru','en'):
+                    bridge.setLanguage(lang);tab(1);assert find('firmwareDropZone').isVisible()
+                    assert window.grabWindow().save(str(out/f'manual-{lang}.png'))
+                    tab(2);assert find('legacyBinarySection').isVisible() and not find('nativeFirmwarePlan').isVisible()
+                    assert window.grabWindow().save(str(out/f'legacy-{lang}.png'))
+                    assert not any(x[0]=='terminal-only-fake' for x in fw.calls)
                 window.close();wait()
                 import shiboken6
                 shiboken6.delete(engine)
-    print('Optional module enabled/disabled flow passed; mocked download, manual plan selection, English; no hardware.')
+    print('Three tabs, kit batching, inspect/loader/dry-run, RU/EN screenshots, legacy/no catalog, no writes: PASS')
 
-if __name__=='__main__':main()
+if __name__=='__main__':main(sys.argv[1])

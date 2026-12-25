@@ -12,7 +12,12 @@ Item {
     }
     required property var firmware
     property var theme: null
-    property bool manualExpanded: false
+    readonly property bool catalogAvailable: typeof firmwareCatalogController !== "undefined" && firmwareCatalogController !== null
+    readonly property bool planLocked: firmware.busy || firmware.externalPending || !!(firmware.nativePlan || ({})).selectionLocked
+    readonly property bool catalogBusy: catalogAvailable && firmwareCatalogController.busy
+    // Legacy is always accessible, including packages omitting the optional catalog.
+    property int firmwareTab: firmware.linksOnly ? 2 : catalogAvailable ? 0 : 1
+    readonly property bool manualExpanded: firmwareTab === 2
 
     readonly property color cSurface: theme && theme.surface !== undefined ? theme.surface : "#1b1e26"
     readonly property color cSurfaceRaised: theme && theme.surfaceRaised !== undefined ? theme.surfaceRaised : "#222734"
@@ -179,6 +184,23 @@ Item {
             spacing: 16
 
             Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: setupHeader.implicitHeight + 20
+                radius: 12; color: firmwarePage.cSurface; border.color: firmwarePage.cBorder
+                ColumnLayout {
+                    id: setupHeader; anchors.left:parent.left; anchors.right:parent.right; anchors.margins:10; y:10; spacing:8
+                    Label { text:tr("Обновление прошивки");color:firmwarePage.cTextMain;font.bold:true;font.pixelSize:21 }
+                    Label { Layout.fillWidth:true;wrapMode:Text.WordWrap;color:firmwarePage.cTextDim;text:tr("Выберите способ обновления. Перед каждой записью нужно отдельное подтверждение; не отключайте USB и питание.") }
+                    TabBar {
+                        id: firmwareTabs;objectName:"firmwareTabs";Layout.fillWidth:true;currentIndex:firmwarePage.firmwareTab
+                        onCurrentIndexChanged: if (currentIndex>=0 && (!firmwarePage.planLocked && !firmwarePage.catalogBusy || currentIndex===firmwarePage.firmwareTab)) { firmwarePage.firmwareTab=currentIndex; scroll.contentItem.contentY=0 }
+                        TabButton { objectName:"automaticFirmwareTab";text:tr("Автоматическая");enabled:firmwarePage.catalogAvailable&&!firmware.linksOnly&&!firmwarePage.planLocked&&!firmwarePage.catalogBusy; background:Rectangle{color:parent.checked?firmwarePage.cAccentSoft:firmwarePage.cSurfaceRaised;border.color:parent.checked?firmwarePage.cAccent:firmwarePage.cBorder;radius:7} contentItem:Label{text:parent.text;color:parent.enabled?firmwarePage.cTextMain:firmwarePage.cTextDim;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter} }
+                        TabButton { objectName:"manualFirmwareTab";text:tr("Ручная установка");enabled:!firmware.linksOnly&&!firmwarePage.planLocked&&!firmwarePage.catalogBusy;background:Rectangle{color:parent.checked?firmwarePage.cAccentSoft:firmwarePage.cSurfaceRaised;border.color:parent.checked?firmwarePage.cAccent:firmwarePage.cBorder;radius:7} contentItem:Label{text:parent.text;color:parent.enabled?firmwarePage.cTextMain:firmwarePage.cTextDim;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter} }
+                        TabButton { objectName:"legacyFirmwareTab";text:tr("Старый режим");enabled:!firmwarePage.planLocked&&!firmwarePage.catalogBusy;background:Rectangle{color:parent.checked?firmwarePage.cAccentSoft:firmwarePage.cSurfaceRaised;border.color:parent.checked?firmwarePage.cAccent:firmwarePage.cBorder;radius:7} contentItem:Label{text:parent.text;color:parent.enabled?firmwarePage.cTextMain:firmwarePage.cTextDim;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter} }
+                    }
+                }
+            }
+            Rectangle {
                 visible: firmware.externalPending || (firmware.busy && String(firmware.operation).indexOf("native-")===0)
                 Layout.fillWidth: true
                 implicitHeight: terminalLockInfo.implicitHeight + 24
@@ -223,26 +245,18 @@ Item {
                 }
             }
             Loader {
-                active: typeof firmwareCatalogController !== "undefined" && firmwareCatalogController !== null
-                visible: active && status === Loader.Ready
+                active: firmwarePage.catalogAvailable
+                visible: active && status === Loader.Ready && firmwarePage.firmwareTab===0
                 Layout.fillWidth: true
                 Component.onCompleted: if (active) setSource("FirmwareCatalogPanel.qml", {catalog: firmwareCatalogController, firmware: firmwarePage.firmware, theme: firmwarePage.theme, translator: firmwarePage.tr})
             }
             NativeFirmwarePlan {
-                visible: !firmware.linksOnly
+                visible: !firmware.linksOnly && firmwarePage.firmwareTab!==2
+                automatic: firmwarePage.firmwareTab===0
                 firmware: firmwarePage.firmware
                 theme: firmwarePage.theme
                 translator: firmwarePage.tr
                 onChooseBackend: binaryDialog.open()
-            }
-            ActionButton {
-                objectName: "manualFirmwareToggle"
-                enabled: !firmware.busy && !(firmware.nativePlan || ({})).selectionLocked
-                visible: !firmware.linksOnly
-                Layout.fillWidth: true
-                text: firmwarePage.manualExpanded ? tr("Свернуть ручной режим")+"  ▴" : tr("Ручной режим, старые инструменты и ссылки")+"  ▾"
-                onClicked: firmwarePage.manualExpanded = !firmwarePage.manualExpanded
-                background: Rectangle { radius: 8; color: firmwarePage.cSurfaceRaised; border.color: firmwarePage.cBorder }
             }
 
             Rectangle {
@@ -352,6 +366,7 @@ Item {
 
                 ColumnLayout {
                     id: binaryColumn
+                    objectName:"legacyBinarySection"
                     x: 16
                     y: 14
                     width: parent.width - 32

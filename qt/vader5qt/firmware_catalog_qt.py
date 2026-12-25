@@ -25,6 +25,10 @@ class CatalogController(QObject):
     def entries(self):
         return [a.view() for a in self._assets.values() if a.source == self._source]
 
+    @Property('QVariantList',notify=changed)
+    def kits(self):
+        return catalog.kit_groups([a for a in self._assets.values() if a.source==self._source])
+
     @Property('QVariantMap',notify=changed)
     def result(self):
         return self._result
@@ -72,6 +76,12 @@ class CatalogController(QObject):
         if source in catalog.REPOS:
             self._run('refresh',lambda:catalog.github_assets(source,self._read))
 
+    @Slot(str,'QVariantList')
+    def prepareKit(self,release,keys):
+        source=self._source
+        assets=list(self._assets.values())
+        self._run('kit',lambda:catalog.download_kit(assets,source,release,keys,self._cache,self._read))
+
     @Slot(str)
     def downloadFile(self,key):
         asset = self._assets.get(key)
@@ -88,7 +98,7 @@ class CatalogController(QObject):
             self._assets = {k:a for k,a in self._assets.items() if a.source != self._source}
             self._assets.update({a.url:a for a in result})
             self._status = 'listed'
-        elif not error and kind == 'download':
+        elif not error and kind in ('download','kit'):
             self._result = result
-            self._status = 'downloaded'
+            self._status = 'kit-ready' if kind=='kit' else 'downloaded'
         self.changed.emit()

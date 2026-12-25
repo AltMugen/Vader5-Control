@@ -9,115 +9,106 @@ Rectangle {
     required property var theme
     property var translator: function(s) { return s }
     function tr(s) { return translator(s) }
-    readonly property var selected: asset.currentIndex >= 0 && asset.currentIndex < asset.count ? asset.model[asset.currentIndex] : ({})
-    readonly property int reviewedPreview: selected.reviewedPreview || 0
     readonly property var sources: ["stock", "upstream", "fork"]
+    readonly property var selected: versions.currentIndex >=0 && versions.currentIndex < versions.count ? versions.model[versions.currentIndex] : ({})
+    readonly property int reviewedPreview: selected.reviewedPreview || 0
+    readonly property var plan: firmware.nativePlan || ({})
+    readonly property bool operationBusy: !!firmware.busy || !!firmware.externalPending || !!plan.busy
+    readonly property bool locked: operationBusy || !!plan.selectionLocked
+    readonly property bool haveFiles: (plan.files || []).length > 0
+    property var keys: []
+    property bool pendingKit: false
+    property string phase: ""
+    property string workflowMessage: ""
+    property string loadedRelease: ""
+    function selectDefault() { keys=(selected.components || []).map(x=>x.key) }
+    onSelectedChanged: if (!catalog.busy && !pendingKit && phase==="") selectDefault()
+    onVisibleChanged: if (!visible && !pendingKit) phase=""
+    function roleText(s) { return s==="main"?"Main":s==="rf"?"RF":s==="si-target"?"SI":s==="dongle"?tr("USB-приёмник"):s }
+    function toggleKey(key,checked) {
+        let copy=keys.slice(); const idx=copy.indexOf(key)
+        if (checked && idx<0) copy.push(key)
+        else if (!checked && idx>=0) copy.splice(idx,1)
+        keys=copy
+    }
+    function prepareChecks() {
+        if (operationBusy || !haveFiles || phase!=="") return
+        if (!plan.binaryPinned) firmware.usePinnedNativeBinary()
+        if (!firmware.nativePlan.canInspect) { workflowMessage=tr("Встроенный инструмент недоступен. Проверьте подключение и перейдите в ручную установку при необходимости."); return }
+        workflowMessage=tr("Считывание версий устройства…")
+        phase="inspect"
+        firmware.inspectFirmwarePlan()
+    }
+    function advance() {
+        if (!phase || operationBusy) return
+        if (firmware.error) {phase=""; workflowMessage=tr("Автоподготовка остановлена: проверьте сообщение ниже.");return}
+        if (phase==="inspect" || phase==="loader") {
+            if (!plan.inspected) { phase="";workflowMessage=tr("Не удалось подтвердить версии устройства. Проверьте подключение и повторите подготовку.");return }
+            if ((plan.missing || []).indexOf("loader")>=0 && phase!=="loader") {phase="loader";workflowMessage=tr("Подготовка служебного компонента SI…");firmware.prepareSILoader();return}
+            if (plan.canDryRun) {phase="dry";workflowMessage=tr("Проверка следующего компонента без записи…");firmware.dryRunFirmwarePlan();return}
+            phase="";workflowMessage=tr("Проверьте план ниже. При необходимости добавьте недостающий файл в ручной установке или переподключите устройство.")
+        } else if (phase==="dry") {phase="";workflowMessage=plan.canFlash?tr("Проверки пройдены. Запись запускается только отдельным подтверждением ниже."):tr("Автоподготовка остановлена: проверьте сообщение ниже.")}
+    }
+    Timer { running: panel.visible && panel.phase!==""; repeat:true; interval:150; onTriggered:panel.advance() }
+    Connections {
+        target:panel.catalog
+        function onChanged() {
+            if (!panel.pendingKit || panel.catalog.busy) return
+            if (panel.catalog.status==="error") {panel.pendingKit=false; return}
+            if (panel.catalog.status!=="kit-ready") return
+            panel.pendingKit=false
+            if (panel.haveFiles || panel.locked) {panel.workflowMessage=panel.tr("Комплект скачан. Очистите предыдущий план и повторите подготовку.");return}
+            const result=panel.catalog.result
+            panel.firmware.addFirmwareFiles(result.paths)
+            if (!panel.haveFiles || panel.firmware.error) {panel.workflowMessage=panel.tr("Автоподготовка остановлена: проверьте сообщение ниже.");return}
+            panel.loadedRelease=result.release
+            Qt.callLater(panel.prepareChecks)
+        }
+    }
     width: parent ? parent.width : 620
     implicitHeight: body.implicitHeight + 24
-    radius: 12
-    color: theme.surface
-    border.color: theme.border
-
+    radius: 12; color: theme.surface; border.color: theme.border
     ColumnLayout {
-        id: body
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.margins: 12
-        y: 12
-        spacing: 10
-        Label {
-            text: panel.tr("Загрузка прошивок")
-            color: panel.theme.textMain; font.bold: true; font.pixelSize: 16
-        }
-        Label {
-            Layout.fillWidth: true; wrapMode: Text.WordWrap
-            color: panel.theme.textDim
-            text: panel.tr("Загрузки не прошивают устройство. Перед записью обязательны обычные проверки совместимости и отдельное подтверждение.")
-        }
+        id:body;anchors.left:parent.left;anchors.right:parent.right;anchors.margins:12;y:12;spacing:10
+        Label {text:panel.tr("1. Выберите комплект");color:panel.theme.textMain;font.bold:true;font.pixelSize:17}
+        Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.tr("Скачайте совместимые образы одного источника и версии. Программа проверит SHA-256, подготовит план и выполнит проверку без записи.")}
         RowLayout {
-            Layout.fillWidth: true
-            ComboBox {
-                id: source
-                objectName: "catalogSource"
-                Layout.fillWidth: true
-                enabled: !panel.catalog.busy
-                model: [panel.tr("Официальные Flydigi"), panel.tr("Основной проект Савелия"), panel.tr("Форк AltMugen")]
-                onActivated: { panel.catalog.selectSource(panel.sources[currentIndex]); asset.currentIndex=-1 }
-            }
-            ActionButton {
-                objectName: "catalogRefresh"
-                text: panel.tr("Обновить список")
-                enabled: source.currentIndex > 0 && !panel.catalog.busy
-                onClicked: panel.catalog.refresh()
-            }
-            BusyIndicator { running: panel.catalog.busy; visible: running; Layout.preferredWidth: 24; Layout.preferredHeight: 24 }
-        }
-        Label {
-            Layout.fillWidth: true; wrapMode: Text.WordWrap; color: panel.theme.textDim
-            text: source.currentIndex === 0
-                ? panel.tr("Проверенные прямые ссылки: комплект Main 7.2.2.8, RF 1.0.4.8, USB 0.4.8.5. Официальный прямой SI и старые версии недоступны; используйте локальные файлы. SI 3.6.0.5 имеется в релизе форка.")
-                : panel.tr("Версии компонентов определяются по проверенному образу. Релизы могут быть экспериментальными. Без поддерживаемых метаданных файл доступен только для ручной проверки.")
-        }
-        Label {
-            Layout.fillWidth: true; wrapMode: Text.WordWrap; color: panel.theme.warnColor
-            text: panel.tr("Для Main 7.2.2.8 нужны совместимые SI 3.6.0.5 и RF 1.0.4.8; приёмник обновляется отдельно. Перед записью проверьте версии и сохраните резервную копию.")
+            Layout.fillWidth:true
+            ComboBox {id:source;objectName:"catalogSource";Layout.fillWidth:true;enabled:!panel.catalog.busy&&!panel.locked&&!panel.haveFiles;
+                model:[panel.tr("Официальные Flydigi"),panel.tr("Основной проект Савелия"),panel.tr("Форк AltMugen")];onActivated:{panel.catalog.selectSource(panel.sources[currentIndex]);if(currentIndex>0)panel.catalog.refresh()}}
+            ActionButton {objectName:"catalogRefresh";text:panel.tr("Обновить список");enabled:source.currentIndex>0&&!panel.catalog.busy&&!panel.locked&&!panel.haveFiles;onClicked:panel.catalog.refresh()}
+            BusyIndicator{running:panel.catalog.busy;visible:running;Layout.preferredWidth:24;Layout.preferredHeight:24}
         }
         ComboBox {
-            id: asset
-            objectName: "catalogAsset"
-            Layout.fillWidth: true
-            enabled: !panel.catalog.busy && count > 0
-            model: panel.catalog.entries
-            textRole: "name"
-            displayText: currentIndex < 0 ? panel.tr("Выберите компонент") : entryText(model[currentIndex])
-            function entryText(item) { return item.release + " · " + item.name + (item.version ? " · " + item.version : "") }
-            delegate: ItemDelegate {
+            id:versions;objectName:"catalogKitVersion";Layout.fillWidth:true;model:panel.catalog.kits;textRole:"label";enabled:count>0&&!panel.catalog.busy&&!panel.locked&&!panel.haveFiles
+            displayText:currentIndex<0?panel.tr("Выберите версию"):currentText
+            onCountChanged: if(count>0 && currentIndex<0) currentIndex=0
+            onCurrentIndexChanged: if(!panel.catalog.busy)panel.selectDefault()
+        }
+        GridLayout {
+            Layout.fillWidth:true;columns:width>680?2:1;columnSpacing:8;rowSpacing:8
+            Repeater {
+            model:panel.selected.components || []
+            delegate:Rectangle {
                 required property var modelData
-                required property int index
-                width: asset.width
-                text: asset.entryText(modelData)
-                highlighted: asset.highlightedIndex === index
+                Layout.fillWidth:true;Layout.preferredWidth:1;implicitHeight:componentRow.implicitHeight+10;radius:7;color:panel.theme.surfaceRaised;border.color:panel.theme.border
+                RowLayout {id:componentRow;anchors.left:parent.left;anchors.right:parent.right;anchors.margins:6;y:6
+                    CheckBox {text:panel.roleText(modelData.role);checked:panel.keys.indexOf(modelData.key)>=0;enabled:!panel.catalog.busy&&!panel.locked&&!panel.haveFiles;onToggled:panel.toggleKey(modelData.key,checked)}
+                    Label {Layout.fillWidth:true;text:(modelData.version||panel.tr("После проверки"))+(modelData.reviewedPreview===-1?" · "+panel.tr("Заводская"):"");ToolTip.visible:hover.hovered;ToolTip.text:modelData.name;color:panel.theme.textMain;wrapMode:Text.WrapAnywhere;HoverHandler{id:hover}}
+                    Label {text:panel.tr("SHA-256");color:panel.theme.okColor;font.pixelSize:11}
+                }
             }
-            onModelChanged: currentIndex = count > 0 ? 0 : -1
         }
-        Label {
-            Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; color: panel.theme.textDim
-            visible: asset.currentIndex >= 0
-            text: visible ? ((asset.model[asset.currentIndex].preview ? panel.tr("Предварительный релиз") + " · " : "") +
-                  (asset.model[asset.currentIndex].expectedIntegrity ? panel.tr("SHA-256 указан источником") : panel.tr("Нет доверенного SHA-256")) + "\n" + asset.model[asset.currentIndex].releaseUrl) : ""
         }
-        // Descriptions are bound to an audited release tag and exact digest,
-        // never the mutable fork default branch or current PR head.
-        Rectangle {
-            Layout.fillWidth: true
-            visible: source.currentIndex === 2
-            radius: 8
-            color: panel.theme.surfaceRaised
-            border.color: panel.theme.warnColor
-            implicitHeight: forkInfo.implicitHeight + 20
-            ColumnLayout {
-                id: forkInfo
-                anchors.left: parent.left; anchors.right: parent.right; anchors.margins: 10
-                y: 10; spacing: 7
-                Label {
-                    Layout.fillWidth: true; wrapMode: Text.WordWrap
-                    color: panel.theme.warnColor; font.bold: true
-                    text: panel.tr("Экспериментальный форк, не основной релиз. Неудачная запись может вывести устройство из строя. Прошивка на ваш риск.")
-                }
-                Label {
-                    Layout.fillWidth: true; wrapMode: Text.WordWrap; color: panel.theme.textDim
-                    text: panel.reviewedPreview === -1
-                        ? panel.tr("Выбранный SI 3.6.0.5 — неизменённый заводской образ, не кастом. SI research (PR #5) опубликован только как исходный код, не как готовая прошивка.")
-                        : panel.reviewedPreview > 0
-                          ? panel.tr("Проверенные отличия выбранного релиза от upstream master на 25.12.2026 (504e6c5). PR #3 тогда ещё не был влит. Версии компонентов не менялись.") + "\n" + panel.tr("Коммит релиза:") + " " + panel.selected.sourceCommit.substring(0,12)
-                          : panel.tr("Для выбранного образа подробный перечень отличий не проверен. Не переносите возможности из другой версии или ветки; прочитайте описание этого релиза.")
-                }
-                CheckBox {
-                    id: details
-                    objectName: "catalogForkDetails"
-                    visible: panel.reviewedPreview > 0
-                    text: panel.tr("Подробнее: отличия Main, RF, приёмника и SI")
-                }
+        Label {visible:(panel.selected.missing||[]).length>0;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.warnColor;text:panel.tr("Неполный комплект:")+" "+(panel.selected.missing||[]).map(panel.roleText).join(", ")+". "+panel.tr("Недоступные компоненты не будут скачаны из другого источника. Если установленные версии несовместимы, запись будет заблокирована.")}
+        Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.tr("Для Main 7.2.2.8 нужны совместимые SI 3.6.0.5 и RF 1.0.4.8; приёмник обновляется отдельно. Перед записью проверьте версии и сохраните резервную копию.")}
+        Label { visible:source.currentIndex===2&&!!panel.selected.key&&panel.reviewedPreview===0;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.tr("Для выбранного образа подробный перечень отличий не проверен. Не переносите возможности из другой версии или ветки; прочитайте описание этого релиза.") }
+        RowLayout {
+            Layout.fillWidth:true;visible:!!panel.selected.releaseUrl
+            CheckBox {id:details;objectName:"catalogForkDetails";visible:panel.reviewedPreview>0;text:panel.tr("Подробнее: отличия Main, RF, приёмника и SI");Layout.fillWidth:true}
+            ActionButton{text:panel.tr("Описание релиза");onClicked:Qt.openUrlExternally(panel.selected.releaseUrl)}
+        }
+        Label {visible:details.visible&&details.checked;Layout.fillWidth:true;wrapMode:Text.WrapAnywhere;color:panel.theme.textDim;text:panel.tr("Проверенные отличия выбранного релиза от upstream master на 25.12.2026 (504e6c5). PR #3 тогда ещё не был влит. Версии компонентов не менялись.")+"\n"+panel.tr("Коммит релиза:")+" "+String(panel.selected.sourceCommit||"").slice(0,12)}
                 Label {
                     objectName: "catalogForkMatrix"
                     Layout.fillWidth: true; wrapMode: Text.WordWrap; color: panel.theme.textMain
@@ -129,36 +120,21 @@ Rectangle {
                         + "\n\n" + panel.tr("SI · Во всех трёх preview: заводская 3.6.0.5 без изменений; исследовательские исходники SI не являются релизом для прошивки.")
                         + "\n\n" + panel.tr("Ограничения: тесты на одном физическом геймпаде под Linux; Windows-прошивка, длительные нагрузки, Steam в реальной игре, Bluetooth и Switch не проверены полностью. Для независимой V2-вибрации используйте согласованный комплект Preview 3."))
                 }
-                ActionButton {
-                    text: panel.tr("Открыть описание выбранного релиза")
-                    enabled: !!panel.selected.releaseUrl
-                    onClicked: Qt.openUrlExternally(panel.selected.releaseUrl)
-                }
-            }
-        }
+
+        Label {text:panel.tr("2. Подготовьте устройство");color:panel.theme.textMain;font.bold:true;font.pixelSize:17}
+        Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.tr("Подключите геймпад кабелем и отключите приёмник. Для обновления только приёмника оставьте приёмник и включите спаренный геймпад. Закройте Steam и игры.")}
         ActionButton {
-            objectName: "catalogDownload"
-            text: panel.tr("Скачать выбранный файл")
-            enabled: asset.currentIndex >= 0 && !panel.catalog.busy
-            onClicked: panel.catalog.downloadFile(asset.model[asset.currentIndex].key)
+            objectName:"catalogPrepareKit";Layout.fillWidth:true;implicitHeight:40
+            background:Rectangle {radius:8;color:parent.enabled?panel.theme.accentSoft:panel.theme.surfaceRaised;border.color:parent.enabled?panel.theme.accent:panel.theme.border}
+            contentItem:Label{text:parent.text;color:parent.enabled?panel.theme.textMain:panel.theme.textDim;font.bold:true;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}
+            text:panel.catalog.busy?panel.tr("Загрузка комплекта…"):panel.tr("Скачать и подготовить комплект")
+            enabled:panel.keys.length>0&&!!panel.selected.key&&!panel.catalog.busy&&!panel.locked&&!panel.haveFiles&&panel.phase===""
+            onClicked:{panel.pendingKit=true;panel.workflowMessage="";panel.loadedRelease="";panel.catalog.prepareKit(panel.selected.key,panel.keys)}
         }
-        Label {
-            Layout.fillWidth: true; wrapMode: Text.WordWrap; color: panel.theme.warnColor
-            visible: panel.catalog.status === "error"
-            text: panel.tr("Ошибка загрузки или списка:") + " " + panel.catalog.error
-        }
-        Label {
-            Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; color: panel.theme.textMain
-            visible: panel.catalog.status === "downloaded"
-            text: visible ? (panel.catalog.result.ready ? panel.tr("SHA-256 и классификация подтверждены. Требуется обычная проверка устройства.") :
-                panel.catalog.result.verified ? panel.tr("SHA-256 подтверждён, но совместимость не установлена. Нельзя добавить в план записи.") : panel.tr("Непроверенный файл. Нельзя добавить в план записи.")) + "\n" + panel.catalog.result.path : ""
-        }
-        ActionButton {
-            objectName: "catalogUse"
-            visible: panel.catalog.status === "downloaded" && !!panel.catalog.result.ready
-            enabled: visible && panel.catalog.result.asset.key === panel.selected.key && !panel.firmware.busy && !panel.firmware.linksOnly && !(panel.firmware.nativePlan || ({})).selectionLocked
-            text: panel.tr("Добавить проверенный файл в план")
-            onClicked: panel.firmware.addFirmwareFiles([panel.catalog.result.path])
-        }
+        ActionButton {objectName:"catalogAutoCheck";text:panel.tr("Подготовить следующий этап");enabled:panel.haveFiles&&!panel.operationBusy&&!panel.catalog.busy&&panel.phase==="";onClicked:panel.prepareChecks()}
+        Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.warnColor;visible:panel.catalog.status==="error";text:panel.tr("Ошибка загрузки или списка:")+" "+panel.catalog.error}
+        Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;visible:!!panel.workflowMessage;text:panel.workflowMessage}
+        Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;visible:panel.haveFiles;text:panel.loadedRelease?panel.tr("Подготовленный комплект")+": "+panel.loadedRelease:panel.tr("В плане уже есть файлы. Очистите его перед загрузкой нового комплекта.")}
+        Label {text:panel.tr("3. Подтвердите запись компонента ниже");color:panel.theme.textMain;font.bold:true;font.pixelSize:17;visible:panel.haveFiles}
     }
 }

@@ -13,6 +13,35 @@ except ImportError:  # pragma: no cover - offline tests may only have PyQt6
 
 _RAW = r'''
 Загрузка прошивок|||Firmware downloads
+Автоматическая|||Automatic
+Ручная установка|||Manual installation
+Старый режим|||Legacy mode
+Выберите способ обновления. Перед каждой записью нужно отдельное подтверждение; не отключайте USB и питание.|||Choose an update method. Each write requires separate confirmation; keep USB and power connected.
+1. Выберите комплект|||1. Choose a kit
+Скачайте совместимые образы одного источника и версии. Программа проверит SHA-256, подготовит план и выполнит проверку без записи.|||Download compatible images from one source and release. The app checks SHA-256, prepares the plan and verifies without writing.
+Выберите версию|||Choose a version
+После проверки|||After validation
+Заводская|||Factory
+Неполный комплект:|||Incomplete kit:
+Недоступные компоненты не будут скачаны из другого источника. Если установленные версии несовместимы, запись будет заблокирована.|||Missing components will not be downloaded from another source. If installed versions are incompatible, writing remains blocked.
+Описание релиза|||Release notes
+2. Подготовьте устройство|||2. Prepare the device
+Подключите геймпад кабелем и отключите приёмник. Для обновления только приёмника оставьте приёмник и включите спаренный геймпад. Закройте Steam и игры.|||Connect the controller by cable and unplug the receiver. For receiver-only updates, connect the receiver and turn on the paired controller. Close Steam and games.
+Загрузка комплекта…|||Downloading kit…
+Скачать и подготовить комплект|||Download and prepare kit
+Подготовить следующий этап|||Prepare next stage
+Подготовленный комплект|||Prepared kit
+В плане уже есть файлы. Очистите его перед загрузкой нового комплекта.|||The plan already contains files. Clear it before downloading another kit.
+3. Подтвердите запись компонента ниже|||3. Confirm each component write below
+Встроенный инструмент недоступен. Проверьте подключение и перейдите в ручную установку при необходимости.|||The bundled tool is unavailable. Check the connection and use manual installation if necessary.
+Считывание версий устройства…|||Reading device versions…
+Автоподготовка остановлена: проверьте сообщение ниже.|||Automatic preparation stopped: review the message below.
+Не удалось подтвердить версии устройства. Проверьте подключение и повторите подготовку.|||Device versions could not be confirmed. Check the connection and prepare again.
+Подготовка служебного компонента SI…|||Preparing SI service component…
+Проверка следующего компонента без записи…|||Checking the next component without writing…
+Проверьте план ниже. При необходимости добавьте недостающий файл в ручной установке или переподключите устройство.|||Review the plan below. If needed, add the missing file in manual installation or reconnect the device.
+Проверки пройдены. Запись запускается только отдельным подтверждением ниже.|||Checks passed. Writing is started only via separate confirmation below.
+Комплект скачан. Очистите предыдущий план и повторите подготовку.|||Kit downloaded. Clear the previous plan and repeat preparation.
 Экспериментальный форк, не основной релиз. Неудачная запись может вывести устройство из строя. Прошивка на ваш риск.|||Experimental fork, not an upstream release. A failed write can brick the device. Flash at your own risk.
 Выбранный SI 3.6.0.5 — неизменённый заводской образ, не кастом. SI research (PR #5) опубликован только как исходный код, не как готовая прошивка.|||Selected SI 3.6.0.5 is unchanged factory firmware, not custom. SI research (PR #5) was published as source code only, not a flashable release.
 Проверенные отличия выбранного релиза от upstream master на 25.12.2026 (504e6c5). PR #3 тогда ещё не был влит. Версии компонентов не менялись.|||Audited differences from upstream master as of December 25, 2026 (504e6c5). PR #3 had not yet been merged. Reported component versions are unchanged.

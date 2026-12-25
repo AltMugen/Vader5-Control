@@ -273,3 +273,53 @@ def download(asset, cache, read=fetch):
             pass
     return {'path':str(p),'ready':ready,'version':version,'verified':bool(asset.sha256),
             'digest':hashlib.sha256(data).hexdigest(),'asset':asset.view()}
+
+
+def kit_groups(assets):
+    """One group per exact source and release; missing roles remain explicit."""
+    groups={}
+    for asset in assets:
+        groups.setdefault((asset.source,asset.release),[]).append(asset)
+    result=[]
+    for (source,release),rows in groups.items():
+        roles=('main','si-target','rf','dongle')
+        counts={role:sum(a.role==role for a in rows) for role in roles}
+        eligible=[]
+        for role in roles:
+            if counts[role]==1:
+                a=next(x for x in rows if x.role==role)
+                expected={'main':'7.2.2.8','rf':'1.0.4.8','dongle':'0.4.8.5','si-target':'3.6.0.5'}
+                # New release sidecars may establish the component version only
+                # after download. The existing native classifier must accept it then.
+                if a.sha256 and (a.version==expected[role] or (not a.version and role!='si-target' and a.sidecar_sha)):
+                    eligible.append(a)
+        review=next((a.view() for a in eligible if a.view()['reviewedPreview']>0),{})
+        result.append({'key':release,'source':source,'label':release,'releaseUrl':rows[0].release_url,
+                       'components':[a.view() for a in eligible],
+                       'missing':[role for role in roles if role not in {a.role for a in eligible}],
+                       'reviewedPreview':review.get('reviewedPreview',0),'sourceCommit':review.get('sourceCommit','')})
+    return result
+
+
+def download_kit(assets,source,release,keys,cache,read=fetch):
+    """Transfer chosen components atomically as a plan; no mixed sources, no writes.
+
+    A missing component is not fetched from any other release. Known versions and
+    existing group classifier are checked again; the native planner determines
+    whether an incomplete kit can update the actual installed device.
+    """
+    group=next((x for x in kit_groups(assets) if x['source']==source and x['key']==release),None)
+    if group is None or not isinstance(keys,(list,tuple)) or not 1<=len(keys)<=4 or len(set(keys))!=len(keys):
+        raise CatalogError('Invalid firmware kit selection')
+    allowed={a['key'] for a in group['components']}
+    if not set(keys)<=allowed:
+        raise CatalogError('Mixed, unverified or incompatible firmware kit')
+    selected={a.url:a for a in assets if a.source==source and a.release==release}
+    downloads=[download(selected[k],cache,read) for k in keys]
+    expected={'main':'7.2.2.8','rf':'1.0.4.8','dongle':'0.4.8.5','si-target':'3.6.0.5'}
+    if not all(d['ready'] and d['version']==expected[d['asset']['role']] for d in downloads):
+        raise CatalogError('Kit classification failed; nothing was added to the firmware plan')
+    paths=[d['path'] for d in downloads]
+    native.group_files({},paths)
+    return {'paths':paths,'release':release,'source':source,'missing':group['missing'],
+            'components':[d['asset'] for d in downloads]}

@@ -18,6 +18,7 @@ ColumnLayout {
     readonly property bool locked: !!firmware.busy || !!plan.busy || !!firmware.externalPending
     readonly property bool selectionLocked: locked || !!plan.selectionLocked
     readonly property var device: plan.device || ({})
+    property bool automatic: false
     property bool technicalExpanded: false
     property bool planExpanded: false
     readonly property var controllerStages: stages.filter(row => row.chip !== "dongle")
@@ -260,7 +261,6 @@ ColumnLayout {
                 Layout.fillWidth:true
                 Label{text:planView.tr("Инструмент обновления недоступен. Восстановите встроенный инструмент.");color:planView.theme.warnColor;font.pixelSize:11;Layout.fillWidth:true;wrapMode:Text.WordWrap}
                 Button{text:planView.tr("Встроенный");enabled:!planView.selectionLocked;onClicked:planView.firmware.usePinnedNativeBinary()}
-                Button{text:planView.tr("Выбрать…");enabled:!planView.selectionLocked;onClicked:planView.chooseBackend()}
             }
             Label{visible:!!planView.plan.platformWarning||!planView.plan.platformSupported;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.warnColor;font.pixelSize:11;text:planView.planText(String(planView.plan.platformWarning||planView.tr("На этой платформе запись не подтверждена. Используйте ручной режим только при подтверждённой совместимости.")))}
             Label{visible:Qt.platform.os==="windows"&&!planView.plan.platformWarning;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.warnColor;font.pixelSize:11;text:planView.tr("Windows: экспериментальная поддержка; права администратора и подтверждения вводятся вручную. Физическая проверка Windows не проводилась.")}
@@ -307,13 +307,13 @@ ColumnLayout {
     }
     RowLayout {
         Layout.fillWidth:true;spacing:8
-        Label{text:planView.tr("Файлы прошивки геймпада");font.bold:true;color:planView.theme.textMain;Layout.fillWidth:true;wrapMode:Text.WordWrap}
-        ToolButton{text:planView.tr("Своя сборка?");onClicked:customImageHelp.open();contentItem:Label{text:parent.text;color:planView.theme.accent;font.pixelSize:11;verticalAlignment:Text.AlignVCenter}}
+        Label{text:planView.automatic?planView.tr("Подготовленный комплект"):planView.tr("Файлы прошивки геймпада");font.bold:true;color:planView.theme.textMain;Layout.fillWidth:true;wrapMode:Text.WordWrap}
+        ToolButton{visible:!planView.automatic;text:planView.tr("Своя сборка?");onClicked:customImageHelp.open();contentItem:Label{text:parent.text;color:planView.theme.accent;font.pixelSize:11;verticalAlignment:Text.AlignVCenter}}
         Button{text:planView.tr("Очистить все");enabled:!planView.selectionLocked&&planView.files.length>0;onClicked:planView.firmware.clearFirmwareFiles()}
     }
-    Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.textDim;font.pixelSize:11;text:planView.tr("Выберите или перетащите файлы в соответствующий раздел. Программа определяет компоненты по содержимому, а не имени файла.")}
+    Label{visible:!planView.automatic;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.textDim;font.pixelSize:11;text:planView.tr("Выберите или перетащите файлы в соответствующий раздел. Программа определяет компоненты по содержимому, а не имени файла.")}
     GridLayout {
-        Layout.fillWidth:true;columns:planView.width>=650?2:1;columnSpacing:12;rowSpacing:10
+        visible:!planView.automatic;Layout.fillWidth:true;columns:planView.width>=650?2:1;columnSpacing:12;rowSpacing:10
         FirmwareFilesSection {
             objectName:"firmwareDropZone"
             buttonObjectName:"chooseFirmwareFilesButton"
@@ -339,6 +339,16 @@ ColumnLayout {
         }
     }
 
+    Repeater {
+        model:planView.automatic ? planView.files : []
+        delegate:RowLayout {
+            required property var modelData
+            Layout.fillWidth:true
+            Label { text:planView.roleLabel(modelData.role);color:planView.theme.textDim;Layout.preferredWidth:140 }
+            Label { text:String(modelData.name)+" · "+String(modelData.version||"—");color:planView.theme.textMain;Layout.fillWidth:true;wrapMode:Text.WrapAnywhere }
+        }
+    }
+
     FileDialog {
         id:localLoaderDialog
         title:planView.tr("Выбрать локальный служебный компонент SI")
@@ -356,7 +366,7 @@ ColumnLayout {
             RowLayout {
                 Layout.fillWidth:true
                 FirmwareActionButton{objectName:"prepareSILoaderButton";paletteSource:planView.theme;primary:true;text:planView.plan.loaderPreparing?planView.tr("Подготовка…"):planView.tr("Подготовить SI");enabled:!planView.locked&&!planView.selectionLocked;onClicked:planView.firmware.prepareSILoader()}
-                Button{text:planView.tr("Выбрать локальный файл…");enabled:!planView.locked&&!planView.selectionLocked;onClicked:localLoaderDialog.open()}
+                Button{visible:!planView.automatic;text:planView.tr("Выбрать локальный файл…");enabled:!planView.locked&&!planView.selectionLocked;onClicked:localLoaderDialog.open()}
                 Item{Layout.fillWidth:true}
             }
         }
@@ -378,6 +388,7 @@ ColumnLayout {
                 Label{Layout.fillWidth:true;visible:planView.files.some(f=>f.role!=="dongle");wrapMode:Text.WordWrap;font.pixelSize:11;color:planView.theme.textDim;text:planView.tr("Если образ приёмника добавлен после завершения обновления геймпада, уберите с главной страницы уже прошитые файлы геймпада. Перед продолжением считайте версии снова.")}
                 FirmwareFilesSection {
                     objectName:"dongleFirmwareSection"
+                    visible:!planView.automatic
                     owner: planView
                     roles:["dongle"]
                     heading:planView.tr("USB-приёмник")
