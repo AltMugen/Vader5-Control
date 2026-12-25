@@ -54,7 +54,7 @@ Rectangle {
         RowLayout {
             Layout.fillWidth:true
             BackupButton { objectName:"siBackupLoaderLocal";text:panel.tr("Выбрать служебный компонент SI");enabled:!panel.backupState.busy;onClicked:loaderDialog.open() }
-            BackupButton { objectName:"siBackupLoaderDownload";text:panel.tr("Подготовить служебный компонент SI");enabled:!panel.backupState.busy;onClicked:firmware.prepareBackupLoader() }
+            BackupButton { objectName:"siBackupLoaderDownload";text:panel.tr("Скачать или проверить загрузчик");enabled:!panel.backupState.busy;onClicked:firmware.prepareBackupLoader() }
         }
         Label { Layout.fillWidth:true;wrapMode:Text.WrapAnywhere;color:panel.backupState.loader?panel.theme.okColor:panel.theme.textDim;text:panel.backupState.loader || panel.tr("Нужен проверенный BR23 loader.") }
         Label { text:panel.tr("Новое имя резервной копии");color:panel.theme.textMain;font.bold:true }

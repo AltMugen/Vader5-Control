@@ -32,7 +32,7 @@ def main(output):
             QMetaObject.invokeMethod(win,'navigate',Q_ARG('QVariant',2));wait()
             click('siBackupAction');assert find('siBackupStart').isVisible();assert not find('nativeFirmwarePlan').isVisible();assert find('firmwareTabs').property('count')==3
             for lang in ('ru','en'):
-                bridge.setLanguage(lang);identity('7.1.5.4','3.5.1.8');assert find('siBackupStart').property('enabled');assert win.grabWindow().save(str(out/f'legacy-{lang}.png'))
+                bridge.setLanguage(lang);identity('7.1.5.4','3.5.1.8');assert find('siBackupStart').property('enabled');assert find('siBackupLoaderDownload').property('text')==('Download or verify loader' if lang=='en' else 'Скачать или проверить загрузчик');assert win.grabWindow().save(str(out/f'legacy-{lang}.png'))
                 identity('7.2.2.8','3.6.0.5');assert not find('siBackupStart').property('enabled');find('siBackupCurrentOptIn').setProperty('checked',True);wait();assert find('siBackupStart').property('enabled');assert win.grabWindow().save(str(out/f'current-{lang}.png'))
                 identity('7.2.2.8','3.5.1.8');assert not find('siBackupStart').property('enabled');assert win.grabWindow().save(str(out/f'mismatch-{lang}.png'))
             with patch.object(firmware,'_platform_name',return_value='win32'),patch.object(fw,'_windows_si_admin',return_value=False):

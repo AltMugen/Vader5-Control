@@ -16,6 +16,7 @@ _RAW = r'''
 Вернуться к установке|||Back to installation
 Чтение SI без записи прошивки. Не отключайте USB и питание.|||Reading SI without writing firmware. Keep USB and power connected.
 Выбрать служебный компонент SI|||Choose SI service loader
+Скачать или проверить загрузчик|||Download or verify loader
 Подтвердить только чтение SI|||Confirm read-only SI backup
 Геймпад временно перейдёт в BR23. Будут считаны две полные копии SI, без стирания и записи. После успешной сверки прошивальщик проверит возвращение исходного устройства. Не отключайте USB и питание.|||The controller temporarily enters BR23. Two complete SI reads are compared without erasing or programming. After verification, the tool checks that the original controller returned. Keep USB and power connected.
 Только чтение · 512 КиБ · не прошивка. Поддерживается проводной F5 с RF 1.0.4.8, Main 7.1.5.4 и SI 3.5.1.8/3.6.0.5. Кастомный Main 7.2.2.8 + SI 3.6.0.5 — экспериментальный режим; проверен вход в BR23 на Linux, аппаратное чтение Windows не подтверждено.|||Read only · 512 KiB · not flashing. Supports wired F5, RF 1.0.4.8, Main 7.1.5.4 and SI 3.5.1.8/3.6.0.5. Custom Main 7.2.2.8 + SI 3.6.0.5 is experimental; BR23 entry was tested on Linux, physical Windows reads remain unverified.
