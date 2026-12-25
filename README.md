@@ -14,6 +14,13 @@ Configuration utility and SDL3 fixes for **Flydigi Vader 5 Pro** on Windows and 
 
 **Firmware target:** the build is focused on Main **7.2.2.8** and compatible custom firmware based on it. Support for legacy Main **7.1.5.4** is still preserved.
 
+### What's new in 2.2.2
+
+- Redesigned native Qt interface with a compact live tester, lighting studio, configurable motion, and a separate app settings page.
+- Optional firmware catalog and separate automatic preparation, manual installation and legacy modes. Downloads and per-component writes always require user action.
+- Native Go flasher now recognizes an additional exact SI NOR identity observed on early controllers. Existing loader, image, source checksum, backup and readback safeguards remain unchanged.
+- Background stable app-release checks with a non-blocking notice; manual check and opt-out in About. No automatic application installation or firmware flashing.
+
 ### What's new in 2.2.1
 
 - **Trigger vibration source** on [AltMugen custom firmware `altmugen-0.1.0-lighting.3`](https://github.com/AltMugen/flydigi-vader-5-pro-fw/releases/tag/altmugen-0.1.0-lighting.3): Auto, Game only, Linked to grip vibration, and Off, saved for the active profile. Separate short tests for the left/right grip and LT/RT vibration channels.
@@ -45,8 +52,8 @@ Configuration utility and SDL3 fixes for **Flydigi Vader 5 Pro** on Windows and 
 - **Overview and diagnostics**: connection, discrete battery level (10 steps on GPA6, 5 levels on legacy), controller and receiver firmware, lighting owner, third-party access status, and collapsible read-only A3 diagnostics.
 - **Input tester**: SDL input for buttons, sticks, triggers and available motion sensors. It is an input check only and does not configure profiles or write settings.
 - **Lighting**: standard effects, color picker, named local presets and import of legacy GTK presets JSON, plus the advanced LTCF/LTRX/LANT editor with an all-channel brightness slider and a collapsible per-channel mask for compatible custom firmware. The tested combination from `Gamepad.json` can be loaded as a local advanced draft.
-- **Experimental pages**: sticks, triggers, vibration, mappings and macros, enabled in **About → Experimental settings**. Qualified legacy/GPA6 settings are detected automatically; unsupported fields stay read-only or hidden. GPA6 writes require fresh compatible snapshots, explicit opt-in, backup and readback. Do not switch profiles during writes. Mapping/gyro and firmware limitations are described in [qt/README.md](qt/README.md).
-- **Firmware page**: drop or select multiple local `.bin` / `.ufw` files, inspect the device and review the component plan. The native Go backend is pinned to the release source bundle (commit `3f534d9`); firmware images are never downloaded automatically. Read-only `verify` + dry run precede one explicitly confirmed flash in a visible terminal. The legacy tools remain in a collapsed manual section.
+- **Experimental pages**: sticks, triggers, vibration, mappings and macros, enabled in **Settings → Experimental settings**. Qualified legacy/GPA6 settings are detected automatically; unsupported fields stay read-only or hidden. GPA6 writes require fresh compatible snapshots, explicit opt-in, backup and readback. Do not switch profiles during writes. Mapping/gyro and firmware limitations are described in [qt/README.md](qt/README.md).
+- **Firmware page**: drop or select multiple local `.bin` / `.ufw` files, inspect the device and review the component plan. The native Go backend is pinned to the release source bundle (commit `64297bd`); firmware images are never downloaded automatically. Read-only `verify` + dry run precede one explicitly confirmed flash in a visible terminal. Catalog downloads are user-initiated. Manual installation and legacy tools remain separate tabs.
 - **Linux SDL3, Steam and Padctl**: sources and scripts for the patched SDL3, Xbox-interface rumble, the `vader5` switcher, udev rules and Padctl integration.
 
 ### Installation — Windows x64
@@ -60,7 +67,7 @@ Windows x64 is experimental. This release was tested **only under Wine**, withou
 Python **3.11–3.13** and a graphical desktop are required. Qt and SDL are bundled in the installer. Run from the downloads folder as a regular user (no `sudo`):
 
 ```bash
-bash Vader5-Control-2.2.1-Linux-x86_64.run
+bash Vader5-Control-2.2.2-Linux-x86_64.run
 ```
 
 Launch **Vader5 Control** from the application menu or run `~/.local/bin/vader5-control`. To update, close the application and run the new installer. To uninstall, run the installer with `--uninstall`; user presets are kept. The app installer does not modify Steam, Padctl, udev rules or system services.
@@ -107,6 +114,13 @@ For a native 7.1.5.4 → 7.2.2.8 transition, the required order is **RF 1.0.4.8 
 
 **Ориентация сборки:** основная работа рассчитана на Main **7.2.2.8** и совместимые кастомные прошивки на её основе. Поддержка legacy Main **7.1.5.4** пока сохраняется.
 
+### Что нового в 2.2.2
+
+- Новый интерфейс Qt: компактный тестер, студия подсветки, настраиваемые анимации и отдельные настройки программы.
+- Каталог прошивок, отдельные режимы автоматической подготовки, ручной и старой установки. Загрузка и запись компонентов требуют действий пользователя.
+- Go-прошивальщик распознаёт дополнительный точный идентификатор NOR SI ранней партии. Проверки загрузчика, образа, исходной контрольной суммы, резервной копии и сверки сохранены.
+- Фоновая проверка стабильных релизов приложения, ручная проверка и отключение уведомлений в «О программе». Нет автоматической установки или записи прошивки.
+
 ### Что нового в 2.2.1
 
 - **Источник триггерной вибрации** на [кастомной прошивке AltMugen `altmugen-0.1.0-lighting.3`](https://github.com/AltMugen/flydigi-vader-5-pro-fw/releases/tag/altmugen-0.1.0-lighting.3): авто, только из игры, связь с рукоятками, выключено. Настройка сохраняется отдельно для активного профиля. Короткий тест четырёх каналов: левая/правая рукоятки и LT/RT.
@@ -138,8 +152,8 @@ For a native 7.1.5.4 → 7.2.2.8 transition, the required order is **RF 1.0.4.8 
 - **Обзор и диагностика**: подключение, дискретный заряд (10 ступеней на GPA6, 5 уровней на legacy), прошивка геймпада и приёмника, владелец подсветки, статус доступа сторонних приложений и сворачиваемая диагностика A3 только для чтения.
 - **Тестер ввода**: SDL-ввод кнопок, стиков, триггеров и доступных датчиков движения. Это только проверка ввода: тестер не настраивает профили и не записывает настройки.
 - **Подсветка**: стандартные эффекты, выбор цвета, именованные локальные пресеты и импорт JSON-пресетов старого GTK, а также продвинутый редактор LTCF/LTRX/LANT с ползунком яркости всех каналов и сворачиваемой маской каналов для совместимой кастомной прошивки. Проверенное сочетание из `Gamepad.json` можно загрузить как локальный расширенный черновик.
-- **Экспериментальные вкладки**: стики, триггеры, вибрация, маппинги и макросы, включаются в **«О программе» → «Экспериментальные настройки»**. Формат 7.1/GPA6 определяется автоматически. Неподдерживаемые параметры скрыты или доступны только для чтения. Запись GPA6 требует свежего совместимого снимка, явного разрешения, копии и сверки; не переключайте профиль во время записи. Ограничения описаны в [qt/README.md](qt/README.md).
-- **Страница «Прошивки»**: перетащите или выберите несколько локальных `.bin` / `.ufw`, выполните inspect и проверьте план компонентов. Нативный Go-backend закреплён за проверенной локальной сборкой PR; образы не скачиваются автоматически. Verify + dry run предшествуют одному явно подтверждённому запуску в видимом терминале. Старые инструменты находятся в свёрнутом ручном режиме.
+- **Экспериментальные вкладки**: стики, триггеры, вибрация, маппинги и макросы, включаются в **«Настройки» → «Экспериментальные настройки»**. Формат 7.1/GPA6 определяется автоматически. Неподдерживаемые параметры скрыты или доступны только для чтения. Запись GPA6 требует свежего совместимого снимка, явного разрешения, копии и сверки; не переключайте профиль во время записи. Ограничения описаны в [qt/README.md](qt/README.md).
+- **Страница «Прошивки»**: перетащите или выберите несколько локальных `.bin` / `.ufw`, выполните inspect и проверьте план компонентов. Нативный Go-backend закреплён за проверенной локальной сборкой PR; образы не скачиваются автоматически. Verify + dry run предшествуют одному явно подтверждённому запуску в видимом терминале. Загрузка через каталог начинается по нажатию. Ручная установка и старые инструменты вынесены в отдельные вкладки.
 - **SDL3, Steam и Padctl для Linux**: исходники и скрипты пропатченной SDL3, вибрация через Xbox-интерфейс, переключатель `vader5`, правила udev и интеграция с Padctl.
 
 ### Установка — Windows x64
@@ -153,7 +167,7 @@ Windows x64 экспериментальная. Сборка проверена 
 Нужны Python **3.11–3.13** и графическое окружение. Qt и SDL входят в установщик. Запустите из папки загрузок от обычного пользователя (без `sudo`):
 
 ```bash
-bash Vader5-Control-2.2.1-Linux-x86_64.run
+bash Vader5-Control-2.2.2-Linux-x86_64.run
 ```
 
 Запуск — **Vader5 Control** в меню приложений или `~/.local/bin/vader5-control`. Для обновления закройте приложение и запустите новый установщик. Для удаления запустите установщик с параметром `--uninstall`; пользовательские пресеты сохранятся. Установщик приложения не меняет Steam, Padctl, правила udev и системные службы.
