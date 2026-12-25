@@ -22,6 +22,14 @@ def main():
         old=c.stock_assets
         with patch.object(c,'stock_assets',lambda:[row]):
             def read(url,*args):
+                if url.startswith('https://api.github.com/repos/'):
+                    tag='altmugen-0.1.0-lighting.3'
+                    assets=[{'name':'F5-Main.bin','state':'uploaded','size':150492,
+                             'digest':'sha256:'+c.FORK_PREVIEWS[tag][2]['main'],
+                             'browser_download_url':'https://github.com/'+c.REPOS['fork']+'/releases/download/'+tag+'/F5-Main.bin'},
+                            {'name':'SI-3.6.0.5.ufw','state':'uploaded','size':355104,'digest':'sha256:'+c.FACTORY_SI_HASH,
+                             'browser_download_url':'https://github.com/'+c.REPOS['fork']+'/releases/download/'+tag+'/SI-3.6.0.5.ufw'}]
+                    return json.dumps([{'tag_name':tag,'prerelease':True,'assets':assets}]).encode()
                 assert url==row.url,url
                 return data
             catalog=CatalogController(app,read=read,cache=d)
@@ -46,6 +54,19 @@ def main():
                     bridge.setLanguage('en');wait()
                     assert download.property('text')=='Download selected file',download.property('text')
                     window.grabWindow().save(str(d/'catalog-en.png'))
+                    # The detailed feature matrix is release-bound and localized.
+                    source=find('catalogSource');source.setProperty('currentIndex',2)
+                    assert QMetaObject.invokeMethod(source,'activated',Q_ARG(int,2));wait()
+                    assert QMetaObject.invokeMethod(find('catalogRefresh'),'clicked');wait()
+                    selector=find('catalogAsset');selector.setProperty('currentIndex',0);wait()
+                    details=find('catalogForkDetails');assert details.isVisible()
+                    details.setProperty('checked',True);wait()
+                    matrix=find('catalogForkMatrix');assert matrix.isVisible()
+                    assert 'four independent V2' in matrix.property('text') and 'unchanged factory' in matrix.property('text')
+                    selector.setProperty('currentIndex',1);wait()
+                    assert not matrix.isVisible() and not details.isVisible()
+                    assert not find('catalogUse').isVisible()
+                    assert len(fw.calls)==1
                 else:
                     assert find('catalogDownload') is None
                     assert find('nativeFlashButton') is not None and not find('nativeFlashButton').property('enabled')

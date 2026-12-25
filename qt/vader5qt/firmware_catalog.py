@@ -30,6 +30,39 @@ UPSTREAM_PIN = {
     'F5-Dongle.bin': ('4125da812481f35e69272c31c93f265ab161b8fd77ba2c106f6f263371ae7411',26340,'dongle','0.4.8.5'),
 }
 UPSTREAM_COMMIT = 'f49e6ff6bd8111784b9c7a26f873e3da695cfd9f'
+# Audited release artifacts, not the fork's default branch. Compared with
+# upstream master 504e6c50 on 2026-12-25. Feature descriptions are only assigned
+# to an exact tag + digest + role match, never a similarly named future asset.
+AUDITED_UPSTREAM = '504e6c50eee78ee6baf84338b31bdc5ac3a97fdf'
+FORK_PREVIEWS = {
+    'altmugen-0.1.0-lighting.1': (1,'d99a60b548e6a6e75d75601ba10bde50ac648b7c',{
+        'main':'ab0630bcb102f348538e31e5a4562149731108084ca531af5625c3f287776ae2',
+        'rf':'3b7d93d740dd3c7ebcee80eb5ed8fd955fe9431de8ecb2e41facf0973b81cb92',
+        'dongle':'d3cb09d9cee032c2aeeec63ba90a62ad9612f4b45eac111030b783e9e1c70182'}),
+    'altmugen-0.1.0-lighting.2': (2,'60b7c6ced64d4a1acf90929ab6cebda7876b580b',{
+        'main':'21681f954cd008cedd4197c8b073de6a82d6c682920595e0afbb6cbfef5b3bfd',
+        'rf':'41b8bcc5e2433391064bfb24c9187e3c6ba44986a49809a4fcbb22b984a3291f',
+        'dongle':'5e7031363819d8cc6b4408f672db37ebaba0c7efb764b1426b577fdfafc3ab5c'}),
+    'altmugen-0.1.0-lighting.3': (3,'9deae97f4a47c43dbeb6408e27cdd4e0da7eaf3b',{
+        'main':'6e0cf2466fe89a0dc3d339a3293d3a21335551e408716bd8ebdab3f466a696e1',
+        'rf':'ef4b1c2009e8ac30be4fe5b7e99ee9fb64ab8c12c44e73788a7525361f7b9e16',
+        'dongle':'aa3b74bf62affcc4e6c3843633c105ade7c1e3f2f9b9652b2bc9f377191fd422'}),
+}
+FACTORY_SI_HASH = '4634d9594dbea7ed1bd981a791489e8c4352279842f86e84f60c336662eccb53'
+FORK_COMPONENT_VERSIONS = {'main':'7.2.2.8','rf':'1.0.4.8','dongle':'0.4.8.5'}
+
+
+def fork_review(source, tag, role, sha):
+    if source != 'fork':
+        return 0,''
+    if role == 'si-target' and sha == FACTORY_SI_HASH:
+        return -1,''  # always identify this byte-exact factory component accurately
+    preview=FORK_PREVIEWS.get(tag)
+    if preview and sha and preview[2].get(role)==sha:
+        return preview[0],preview[1]
+    return 0,''
+
+
 STOCK = (
     ('main','OTA_F5_MH2113_Refactor_V7228_1130.bin','16f5c6e953fa14758bc337e9f61c5ecad75dd7a01918b7a72a66763d82a542db'),
     ('rf','OTA_F5_8208_V1048_1130.bin','b8dae900e58b69fc6b0329bba89041042520d7aaf27860d44ca42e08a14d3eec'),
@@ -58,10 +91,12 @@ class Asset:
     sidecar_sha: str = ''
 
     def view(self):
+        reviewed,commit=fork_review(self.source,self.release,self.role,self.sha256)
         return {'key': self.url, 'source': self.source, 'release': self.release,
                 'role': self.role, 'version': self.version, 'name': self.name,
                 'size': self.size, 'digest': self.sha256, 'releaseUrl': self.release_url,
-                'preview': self.preview, 'expectedIntegrity': bool(self.sha256)}
+                'preview': self.preview, 'expectedIntegrity': bool(self.sha256),
+                'reviewedPreview':reviewed,'sourceCommit':commit,'auditedUpstream':AUDITED_UPSTREAM}
 
 
 def stock_assets():
@@ -165,7 +200,8 @@ def github_assets(source, read=fetch):
             url,n,sha = fields
             role = {'F5-Main.bin':'main','F5-RF.bin':'rf','F5-Dongle.bin':'dongle'}.get(name,'si-target')
             known = native.KNOWN.get(sha)
-            version = known[1] if known and known[0] == role else (name[3:-4] if role == 'si-target' else _upstream_version(source,tag,name,sha,n,role))
+            reviewed,_=fork_review(source,tag,role,sha)
+            version = known[1] if known and known[0] == role else (FORK_COMPONENT_VERSIONS[role] if reviewed>0 else _upstream_version(source,tag,name,sha,n,role))
             side = _asset_fields(assets.get(name+'.json'),base,name+'.json',16384)
             if not side or not side[2]:
                 side = ('',0,'')
@@ -236,4 +272,4 @@ def download(asset, cache, read=fetch):
             # A matching transport digest alone never establishes compatibility.
             pass
     return {'path':str(p),'ready':ready,'version':version,'verified':bool(asset.sha256),
-            'digest':hashlib.sha256(data).hexdigest()}
+            'digest':hashlib.sha256(data).hexdigest(),'asset':asset.view()}

@@ -115,3 +115,27 @@ plan; the catalog never inspects devices or calls the flashing CLI.
 
 Offline verification: `PYTHONPATH=qt python -m unittest discover -s qt/tests -p test_firmware_catalog.py` and `QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software PYTHONPATH=qt python qt/tests/firmware_catalog_ui_smoke.py` (mocked network and
  fake flasher, both enabled/disabled states). Windows is not yet physically tested.
+
+#### Fork feature audit (2026-12-25)
+
+Compared actual upstream `master` (`504e6c50eee78ee6baf84338b31bdc5ac3a97fdf`)
+with the published [preview 3 tag](https://github.com/AltMugen/flydigi-vader-5-pro-fw/releases/tag/altmugen-0.1.0-lighting.3)
+(`9deae97f4a47c43dbeb6408e27cdd4e0da7eaf3b`, 19 commits, 83 changed files).
+[PR #3](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw/pull/3) was open at that commit;
+[PR #5](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw/pull/5) was separate source-only
+SI research and not a flashable release. Fork default `master` is a different branch tip,
+`4ba98f3aa455371343d1a9b0776379dc019aa4bb`; the published release is not built from it.
+The app shows an expandable Russian/English matrix only for exact reviewed tag/digest/role
+combinations. It does not interpret mutable branch heads as release contents.
+
+| Preview | Main | Controller RF / USB receiver | SI |
+| --- | --- | --- | --- |
+| 1 (`d99a60b`) | EF axes, separate grip-linked LT/RT; custom lighting layers, settings persistence, SPI/renderer and profile-list improvements | stop/backpressure/retry and stale-link rumble fixes | unchanged stock 3.6.0.5 |
+| 2 (`60b7c6c`) | preview 1 + bounded IMU recovery, changed SPI order, busy USB XInput retry | full packet comparison, accurate overflow/repeat handling | unchanged stock 3.6.0.5 |
+| 3 (`9deae97`) | preview 2 + independent four-channel V2, stock trigger scaling/start boost, per-profile HCFG source policy | four-channel V2 delivery, latest-state retries, balanced control scheduling, 2250 ms guard | unchanged stock 3.6.0.5 |
+
+Reported factory version numbers remain Main 7.2.2.8, RF 1.0.4.8, USB 0.4.8.5.
+The release tag and commit, not the version reported by the controller, identify the
+actual custom artifact. Future/unknown fork builds show an explicit unaudited warning.
+No claim is made of complete validation in Steam games, on Windows hardware, or with
+Bluetooth/Switch. Detailed figures and tests are in the individual release notes and PR.

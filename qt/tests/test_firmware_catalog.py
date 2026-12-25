@@ -78,6 +78,16 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(cat._upstream_version('upstream','v0.1.0','F5-Main.bin','0'*64,size,role),'')
         self.assertEqual(cat._upstream_version('upstream','v0.1.0','F5-Main.bin',sha,size+1,role),'')
 
+    def test_release_review_assigned_only_exact_artifact_digest(self):
+        for tag,(level,commit,roles) in cat.FORK_PREVIEWS.items():
+            for role,digest in roles.items():
+                self.assertEqual(cat.fork_review('fork',tag,role,digest),(level,commit))
+                self.assertEqual(cat.fork_review('fork',tag,role,'0'*64),(0,''))
+                self.assertEqual(cat.fork_review('fork','future-tag',role,digest),(0,''))
+                self.assertEqual(cat.fork_review('upstream',tag,role,digest),(0,''))
+        self.assertEqual(cat.fork_review('fork','future-tag','si-target',cat.FACTORY_SI_HASH),(-1,''))
+        self.assertEqual(cat.fork_review('fork','future-tag','si-target','0'*64),(0,''))
+
     def test_no_redirect_to_other_host_or_http(self):
         from urllib.request import Request
         for url in ('https://evil.example/test','http://release-assets.githubusercontent.com/test','https://user@release-assets.githubusercontent.com/test','https://release-assets.githubusercontent.com:444/test'):
