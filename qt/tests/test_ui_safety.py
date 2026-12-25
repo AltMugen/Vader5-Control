@@ -197,6 +197,20 @@ class TerminalSafetyTests(unittest.TestCase):
         self.assertFalse(self.bridge.busy)
         self.assertFalse(self.bridge.snapshotFresh)
 
+    def test_native_terminal_signal_requires_matching_completion_marker(self):
+        from vader5qt import native_flasher as native
+        event=[];self.controller.nativeTerminalFinished.connect(lambda chip,code:event.append((chip,code)))
+        identity=native.Identity('port','rf','7.2.2.8','3.6.0.5','1.0.4.8','crc')
+        self.controller._native_pending_flash=('main','digest',identity)
+        with mock.patch.object(firmware,'_spawn_detached'):
+            self.controller._launch_external(('not-executed',), True, 0)
+        self.controller._poll_external();self.assertEqual(event,[])
+        marker=self.controller._active_marker();done=self.path/'active'/'done.json'
+        done.write_text(json.dumps({'token':'wrong','exit_code':0}));self.controller._poll_external();self.assertEqual(event,[])
+        done.write_text(json.dumps({'token':marker['token'],'exit_code':0}));self.controller._poll_external()
+        self.assertEqual(event,[('main',0)]);self.assertEqual(self.controller._native_postflight,('main','digest',identity))
+        self.assertFalse(self.controller.nativePlan['canFlash'])
+
     def test_launch_failure_clears_only_its_own_lock(self):
         with mock.patch.object(firmware, '_spawn_detached', side_effect=OSError('fake failure')):
             with self.assertRaises(OSError):

@@ -12,6 +12,22 @@ except ImportError:  # pragma: no cover - offline tests may only have PyQt6
 
 
 _RAW = r'''
+Подробности|||Details
+Встроенный инструмент недоступен. Проверьте подключение и повторите подготовку здесь.|||The bundled tool is unavailable. Check the connection and prepare again here.
+Все выбранные компоненты проверены. Дополнительная запись не требуется.|||All selected components are verified. No additional write is required.
+Все выбранные компоненты проверены|||All selected components verified
+Геймпад готов. Отключите кабель, подключите только USB-приёмник, включите и спарьте геймпад, затем нажмите кнопку проверки.|||The controller is ready. Unplug its cable, connect only the USB receiver, turn on and pair the controller, then click Check.
+Проверьте план ниже. Если комплект неполный, очистите его и выберите нужные файлы здесь.|||Review the plan below. If the kit is incomplete, clear it and choose the necessary files here.
+Запись не подтверждена. Автоматическое продолжение остановлено; проверьте журнал и состояние устройства.|||The write is not verified. Automatic continuation stopped; check the log and device state.
+Компонент завершён. Повторно считываем версии…|||Component completed. Reading versions again…
+Комплект подготовлен|||Kit prepared
+Файлы готовы к проверке.|||Files are ready for inspection.
+Выбрать другой комплект|||Choose a different kit
+Приёмник подключён — проверить|||Receiver connected — check
+Подтвердите следующий компонент ниже|||Confirm the next component below
+Ход установки|||Installation progress
+Следующий компонент проверен. Нажмите кнопку записи и отдельно подтвердите действие в терминале.|||The next component is verified. Click Flash and confirm it separately in the terminal.
+Загрузка служебного компонента SI отменена.|||SI service loader download cancelled.
 Добавить штатную SI 3.6.0.5 из проверенного зеркала AltMugen (не кастомная SI)|||Include stock SI 3.6.0.5 from the verified AltMugen mirror (not custom SI)
 Для перехода с SI 3.5.1.8 нужен совместимый образ. При выборе пункта выше будет скачана только штатная SI 3.6.0.5 из релиза AltMugen preview 3 (355104 байта, закреплённый SHA-256). Остальные компоненты остаются из выбранного комплекта.|||Upgrading from SI 3.5.1.8 requires a compatible image. Selecting this option downloads only stock SI 3.6.0.5 from AltMugen preview 3 (355104 bytes, pinned SHA-256). All other components remain from the selected kit.
 штатная SI из закреплённого зеркала|||stock SI from pinned mirror

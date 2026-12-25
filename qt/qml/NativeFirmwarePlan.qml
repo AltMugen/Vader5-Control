@@ -21,9 +21,9 @@ ColumnLayout {
     property bool automatic: false
     property bool technicalExpanded: false
     property bool planExpanded: false
-    readonly property var controllerStages: stages.filter(row => row.chip !== "dongle")
+    readonly property var controllerStages: automatic ? stages : stages.filter(row => row.chip !== "dongle")
     readonly property var firstUnfinished: controllerStages.find(row => ["matched", "done"].indexOf(row.status) < 0) || ({})
-    readonly property bool planComplete: controllerStages.length > 0 && controllerStages.every(row => ["matched", "done"].indexOf(row.status) >= 0)
+    readonly property bool planComplete: !!plan.inspected && !plan.selectionLocked && !missing.length && controllerStages.length > 0 && controllerStages.every(row => ["matched", "done"].indexOf(row.status) >= 0)
     readonly property var nextStage: stages.find(row => row.chip === plan.nextChip) || ({chip:"",current:"",target:"",path:"",reason:""})
     Layout.fillWidth: true
     spacing: 12
@@ -233,15 +233,17 @@ ColumnLayout {
     }
 
     Rectangle {
+        visible:!planView.automatic || (!!planView.device.kind || !planView.plan.binaryPinned || !!planView.plan.platformWarning)
         Layout.fillWidth:true;implicitHeight:backendBody.implicitHeight+26;radius:13;color:planView.theme.surface;border.color:planView.theme.border
         ColumnLayout {
             id:backendBody;anchors.left:parent.left;anchors.right:parent.right;anchors.margins:14;y:13;spacing:7
             RowLayout {
                 Layout.fillWidth:true
+                visible:!planView.automatic
                 Label{text:planView.tr("Обновление прошивки");font.pixelSize:19;font.bold:true;color:planView.theme.textMain;Layout.fillWidth:true;wrapMode:Text.WordWrap}
 
             }
-            Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.textDim;font.pixelSize:12;text:planView.tr("Подключите геймпад кабелем, проверьте его и выберите нужные образы. Выбор файлов не запускает запись.")}
+            Label{visible:!planView.automatic;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.textDim;font.pixelSize:12;text:planView.tr("Подключите геймпад кабелем, проверьте его и выберите нужные образы. Выбор файлов не запускает запись.")}
             Label {
                 visible:!!planView.device.kind
                 Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.okColor;font.pixelSize:12
@@ -249,13 +251,14 @@ ColumnLayout {
             }
             RowLayout {
                 Layout.fillWidth:true
+                visible:!planView.automatic
                 Label {
                     text:planView.tr("Спасибо")+" <a style='color:#8abfff; text-decoration:underline;' href='https://github.com/savely-krasovsky'>savely-krasovsky</a>"
                     textFormat:Text.RichText;linkColor:planView.theme.accent;color:planView.theme.textDim;font.pixelSize:11
                     Layout.fillWidth:true;wrapMode:Text.WordWrap
                     onLinkActivated:function(link){Qt.openUrlExternally(link)}
                 }
-                FirmwareActionButton{paletteSource:planView.theme;objectName:"openDongleFirmwareButton";text:planView.tr("Обновление USB-приёмника…");enabled:!planView.locked||!!planView.plan.selectionLocked;onClicked:dongleDialog.open()}
+                FirmwareActionButton{visible:!planView.automatic;paletteSource:planView.theme;objectName:"openDongleFirmwareButton";text:planView.tr("Обновление USB-приёмника…");enabled:!planView.locked||!!planView.plan.selectionLocked;onClicked:dongleDialog.open()}
             }
             RowLayout {
                 visible:!planView.plan.binaryPinned
@@ -267,21 +270,42 @@ ColumnLayout {
             Label{visible:Qt.platform.os==="windows"&&!planView.plan.platformWarning;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.warnColor;font.pixelSize:11;text:planView.tr("Windows: экспериментальная поддержка; права администратора и подтверждения вводятся вручную. Физическая проверка Windows не проводилась.")}
         }
     }
+    Rectangle {
+        visible:planView.automatic && planView.files.length>0;Layout.fillWidth:true;implicitHeight:autoBody.implicitHeight+24;radius:12;color:planView.theme.surface;border.color:planView.theme.border
+        ColumnLayout {
+            id:autoBody;anchors.left:parent.left;anchors.right:parent.right;anchors.margins:12;y:12;spacing:8
+            Label {Layout.fillWidth:true; text:planView.planComplete?planView.tr("Все выбранные компоненты проверены"):planView.tr("Ход установки");font.bold:true;font.pixelSize:17;color:planView.theme.textMain}
+            GridLayout {Layout.fillWidth:true;columns:width>620?4:2;columnSpacing:8;rowSpacing:8
+                Repeater { model:planView.stages;delegate:Rectangle {
+                    required property var modelData
+                    Layout.fillWidth:true;Layout.preferredWidth:1;implicitHeight:stepBody.implicitHeight+12;radius:8;color:planView.theme.surfaceRaised;border.color:modelData.chip===planView.plan.nextChip?planView.theme.accent:planView.theme.border
+                    ColumnLayout {id:stepBody;anchors.left:parent.left;anchors.right:parent.right;anchors.margins:6;y:6;spacing:4
+                        Label{Layout.fillWidth:true;text:planView.chipLabel(modelData.chip);font.bold:true;color:planView.theme.textMain;wrapMode:Text.WordWrap}
+                        Label{Layout.fillWidth:true;text:planView.stageLabel(modelData.chip===planView.plan.nextChip&&planView.plan.dryRunReady?"verified":modelData.status);color:planView.stageColor(modelData.chip===planView.plan.nextChip&&planView.plan.dryRunReady?"verified":modelData.status);font.pixelSize:11;wrapMode:Text.WordWrap}
+                    }
+                }}
+            }
+            Label {visible:!planView.planComplete;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.textDim;text:planView.plan.canFlash?planView.tr("Следующий компонент проверен. Нажмите кнопку записи и отдельно подтвердите действие в терминале."):planView.planText(String(planView.firstUnfinished.reason||""))}
+        }
+    }
     Flow {
         Layout.fillWidth:true;spacing:8
-        Label{text:planView.tr("Проверка и запись");font.bold:true;color:planView.theme.textMain;topPadding:10;bottomPadding:10}
-        FirmwareActionButton{paletteSource:planView.theme;primary:true;objectName:"nativeInspectButton";text:planView.tr("Считать версии");enabled:!planView.locked&&!!planView.plan.canInspect;onClicked:planView.firmware.inspectFirmwarePlan()}
-        FirmwareActionButton{paletteSource:planView.theme;primary:true;objectName:"nativeDryRunButton";text:planView.tr("Проверить без записи");enabled:!planView.locked&&!!planView.plan.canDryRun&&planView.plan.nextChip!=="dongle";onClicked:planView.firmware.dryRunFirmwarePlan()}
+        Label{visible:!planView.automatic;text:planView.tr("Проверка и запись");font.bold:true;color:planView.theme.textMain;topPadding:10;bottomPadding:10}
+        FirmwareActionButton{visible:!planView.automatic;paletteSource:planView.theme;primary:true;objectName:"nativeInspectButton";text:planView.tr("Считать версии");enabled:!planView.locked&&!!planView.plan.canInspect;onClicked:planView.firmware.inspectFirmwarePlan()}
+        FirmwareActionButton{visible:!planView.automatic;paletteSource:planView.theme;primary:true;objectName:"nativeDryRunButton";text:planView.tr("Проверить без записи");enabled:!planView.locked&&!!planView.plan.canDryRun&&planView.plan.nextChip!=="dongle";onClicked:planView.firmware.dryRunFirmwarePlan()}
         FirmwareActionButton{
             paletteSource:planView.theme;danger:true
             objectName:"nativeFlashButton"
-            text:planView.plan.nextChip&&planView.plan.nextChip!=="dongle"?planView.tr("Прошить")+" "+planView.chipLabel(planView.plan.nextChip)+"…":planView.tr("Прошить…")
-            enabled:!planView.locked&&!!planView.plan.canFlash&&planView.plan.nextChip!=="dongle";onClicked:nativeFlashDialog.ask()
+            width:planView.automatic?parent.width:implicitWidth
+            implicitHeight:planView.automatic?42:34
+            visible:!planView.automatic||!!planView.plan.canFlash
+            text:planView.plan.nextChip&&(planView.automatic||planView.plan.nextChip!=="dongle")?planView.tr("Прошить")+" "+planView.chipLabel(planView.plan.nextChip)+"…":planView.tr("Прошить…")
+            enabled:!planView.locked&&!!planView.plan.canFlash&&(planView.automatic||planView.plan.nextChip!=="dongle");onClicked:nativeFlashDialog.ask()
         }
     }
     RowLayout {
         Layout.fillWidth:true
-        visible: !!planView.plan.inspected || planView.controllerStages.length > 0
+        visible: !planView.automatic && (!!planView.plan.inspected || planView.controllerStages.length > 0)
         Label {
             Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.planComplete?planView.theme.okColor:planView.theme.textDim;font.pixelSize:11
             text:planView.planComplete ? planView.tr("Компоненты проверены") : planView.plan.nextChip && planView.plan.nextChip !== "dongle" ? planView.tr("Следующий компонент")+": "+planView.chipLabel(planView.plan.nextChip)+" — "+String(planView.nextStage.current||"—")+" → "+String(planView.nextStage.target||"—") : planView.planText(String(planView.firstUnfinished.reason||""))
@@ -294,8 +318,9 @@ ColumnLayout {
         }
     }
     Label {
+        visible:!planView.automatic || (!!planView.plan.message&&!planView.plan.canFlash&&!planView.planComplete)
         Layout.fillWidth:true;color:planView.plan.canFlash?planView.theme.okColor:planView.theme.textDim;wrapMode:Text.WordWrap;font.pixelSize:12
-        text:planView.plan.nextChip==="dongle" ? planView.tr("Для продолжения откройте окно обновления USB-приёмника.") : planView.planText(String(planView.plan.message||planView.tr("Считайте версии и добавьте нужные образы. Проверки не изменяют устройство.")))
+        text:planView.plan.nextChip==="dongle" && !planView.automatic ? planView.tr("Для продолжения откройте окно обновления USB-приёмника.") : planView.planText(String(planView.plan.message||planView.tr("Считайте версии и добавьте нужные образы. Проверки не изменяют устройство.")))
     }
     Rectangle {
         visible:planView.missing.some(role=>role!=="loader") || planView.warnings.length>0
@@ -310,7 +335,8 @@ ColumnLayout {
         Layout.fillWidth:true;spacing:8
         Label{text:planView.automatic?planView.tr("Подготовленный комплект"):planView.tr("Файлы прошивки геймпада");font.bold:true;color:planView.theme.textMain;Layout.fillWidth:true;wrapMode:Text.WordWrap}
         ToolButton{visible:!planView.automatic;text:planView.tr("Своя сборка?");onClicked:customImageHelp.open();contentItem:Label{text:parent.text;color:planView.theme.accent;font.pixelSize:11;verticalAlignment:Text.AlignVCenter}}
-        Button{text:planView.tr("Очистить все");enabled:!planView.selectionLocked&&planView.files.length>0;onClicked:planView.firmware.clearFirmwareFiles()}
+        ToolButton{visible:planView.automatic;text:planView.tr("Подробности")+(planView.planExpanded?" ▴":" ▾");onClicked:planView.planExpanded=!planView.planExpanded}
+        Button{visible:!planView.automatic;text:planView.tr("Очистить все");enabled:!planView.selectionLocked&&planView.files.length>0;onClicked:planView.firmware.clearFirmwareFiles()}
     }
     Label{visible:!planView.automatic;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.textDim;font.pixelSize:11;text:planView.tr("Выберите или перетащите файлы в соответствующий раздел. Программа определяет компоненты по содержимому, а не имени файла.")}
     GridLayout {
@@ -367,9 +393,11 @@ ColumnLayout {
             RowLayout {
                 Layout.fillWidth:true
                 FirmwareActionButton{objectName:"prepareSILoaderButton";paletteSource:planView.theme;primary:true;text:planView.plan.loaderPreparing?planView.tr("Подготовка…"):planView.tr("Подготовить SI");enabled:!planView.locked&&!planView.selectionLocked;onClicked:planView.firmware.prepareSILoader()}
+                FirmwareActionButton{objectName:"cancelSILoaderButton";paletteSource:planView.theme;visible:!!planView.plan.loaderPreparing;enabled:!planView.plan.loaderCancelling;text:planView.tr("Отменить загрузку");onClicked:planView.firmware.cancelSILoader()}
                 Button{visible:!planView.automatic;text:planView.tr("Выбрать локальный файл…");enabled:!planView.locked&&!planView.selectionLocked;onClicked:localLoaderDialog.open()}
                 Item{Layout.fillWidth:true}
             }
+            Label{visible:!!planView.plan.loaderPreparing&&(planView.plan.loaderRetryAttempt>0||planView.plan.loaderCancelling);Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.warnColor;text:planView.plan.loaderCancelling?planView.tr("Отмена сетевой операции…"):planView.tr("Временный сбой сети. Повтор запроса")+" "+planView.plan.loaderRetryAttempt+" / "+planView.plan.loaderRetryTotal}
         }
     }
 

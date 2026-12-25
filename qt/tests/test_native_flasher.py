@@ -389,3 +389,21 @@ class ControllerTests(FirmwareTestBase):
                 self.assertTrue(c.nativePlan["inspected"])
                 fresh=device_lock.acquire_rgb_lock()
                 device_lock.release_rgb_lock(fresh)
+
+class LoaderNetworkRetryTests(unittest.TestCase):
+    def test_loader_transient_retry_and_integrity_terminal(self):
+        import threading
+        from urllib.error import URLError
+        from unittest.mock import MagicMock
+        from vader5qt import network_retry
+        blob=b'loader fixture';sha=hashlib.sha256(blob).hexdigest();progress=[]
+        response=MagicMock();response.__enter__.return_value.headers={'Content-Length':str(len(blob))};response.__enter__.return_value.read.return_value=blob
+        opener=MagicMock();opener.open.side_effect=[URLError(TimeoutError('TLS timeout')),response]
+        with tempfile.TemporaryDirectory() as d,patch.object(native,'LOADER_HASH',sha),patch.object(native,'LOADER_SIZE',len(blob)),patch.dict(native.KNOWN,{sha:('loader','BR23',len(blob),'','loader')}),patch.object(network_retry,'RETRY_DELAYS',(0,0)),patch('urllib.request.build_opener',return_value=opener):
+            got=native.download_loader(d,progress=lambda *x:progress.append(x));self.assertEqual(got.sha256,sha);self.assertEqual(progress,[(2,3)]);self.assertEqual(opener.open.call_count,2)
+            opener.open.reset_mock();opener.open.side_effect=None;opener.open.return_value=response;response.__enter__.return_value.read.return_value=b'wrong content'
+            with self.assertRaises(native.PlanError):native.download_loader(d)
+            self.assertEqual(opener.open.call_count,1)
+            opener.open.reset_mock();opener.open.side_effect=URLError(TimeoutError('TLS timeout'));cancel=threading.Event()
+            with self.assertRaises(native.PlanError):native.download_loader(d,cancel=cancel,progress=lambda *_:cancel.set())
+            self.assertEqual(opener.open.call_count,1)

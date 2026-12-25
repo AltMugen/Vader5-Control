@@ -1,19 +1,16 @@
 """Optional, download-only F5 firmware catalog. No hardware or flasher calls."""
 from dataclasses import dataclass
 import hashlib
-import errno
-import socket
-import ssl
 import json
 from pathlib import Path
 import re
 import tempfile
 import time
-from urllib.error import URLError, HTTPError
 from urllib.parse import quote, urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 
 from . import native_flasher as native
+from .network_retry import _transient_network, RETRY_DELAYS
 
 REPOS = {'fork': 'AltMugen/flydigi-vader-5-pro-fw', 'upstream': 'savely-krasovsky/flydigi-vader-5-pro-fw'}
 STOCK_BASE = 'https://api-web.cdn.flydigi.com/devicefirmwares/2026/12/02/'
@@ -152,19 +149,7 @@ def _check_cancel(cancel):
         raise DownloadCancelled('Download cancelled')
 
 
-def _transient_network(error):
-    # Never retry HTTP status/redirect, TLS trust errors, validation errors or
-    # malformed responses. Only interruptions and temporary connect/read errors.
-    if isinstance(error,HTTPError): return False
-    if isinstance(error,URLError): return _transient_network(error.reason)
-    if isinstance(error,ssl.SSLCertVerificationError): return False
-    if isinstance(error,(TimeoutError,ssl.SSLEOFError,ConnectionResetError,ConnectionAbortedError,BrokenPipeError)):
-        return True
-    if isinstance(error,socket.gaierror): return error.errno==socket.EAI_AGAIN
-    return isinstance(error,OSError) and error.errno in (errno.ETIMEDOUT,errno.ECONNRESET,errno.ECONNABORTED,errno.ENETUNREACH,errno.EHOSTUNREACH,errno.EPIPE)
 
-
-RETRY_DELAYS=(0.8,1.6)
 
 
 def retry_read(read,cancel,progress=lambda *_:None):

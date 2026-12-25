@@ -16,6 +16,9 @@ Rectangle {
     readonly property bool operationBusy: !!firmware.busy || !!firmware.externalPending || !!plan.busy
     readonly property bool locked: operationBusy || !!plan.selectionLocked
     readonly property bool haveFiles: (plan.files || []).length > 0
+    readonly property var stages: plan.stages || []
+    readonly property bool receiverReconnect: stages.some(s=>s.chip==="dongle"&&s.status==="reconnect") && !stages.some(s=>s.chip!=="dongle"&&["matched","done"].indexOf(s.status)<0)
+    readonly property bool allComplete: !!plan.inspected && !plan.selectionLocked && !(plan.missing||[]).length && stages.length>0 && stages.every(s=>["matched","done"].indexOf(s.status)>=0)
     property var keys: []
     property bool pendingKit: false
     property string phase: ""
@@ -37,7 +40,7 @@ Rectangle {
     function prepareChecks() {
         if (!visible || operationBusy || !haveFiles || phase!=="") return
         if (!plan.binaryPinned) firmware.usePinnedNativeBinary()
-        if (!firmware.nativePlan.canInspect) { workflowMessage=tr("Встроенный инструмент недоступен. Проверьте подключение и перейдите в ручную установку при необходимости."); return }
+        if (!firmware.nativePlan.canInspect) { workflowMessage=tr("Встроенный инструмент недоступен. Проверьте подключение и повторите подготовку здесь."); return }
         workflowMessage=tr("Считывание версий устройства…")
         phase="inspect"
         firmware.inspectFirmwarePlan()
@@ -49,10 +52,28 @@ Rectangle {
             if (!plan.inspected) { phase="";workflowMessage=tr("Не удалось подтвердить версии устройства. Проверьте подключение и повторите подготовку.");return }
             if ((plan.missing || []).indexOf("loader")>=0 && phase!=="loader") {phase="loader";workflowMessage=tr("Подготовка служебного компонента SI…");firmware.prepareSILoader();return}
             if (plan.canDryRun) {phase="dry";workflowMessage=tr("Проверка следующего компонента без записи…");firmware.dryRunFirmwarePlan();return}
-            phase="";workflowMessage=tr("Проверьте план ниже. При необходимости добавьте недостающий файл в ручной установке или переподключите устройство.")
+            phase=""
+            if(allComplete)workflowMessage=tr("Все выбранные компоненты проверены. Дополнительная запись не требуется.")
+            else if(receiverReconnect)workflowMessage=tr("Геймпад готов. Отключите кабель, подключите только USB-приёмник, включите и спарьте геймпад, затем нажмите кнопку проверки.")
+            else workflowMessage=tr("Проверьте план ниже. Если комплект неполный, очистите его и выберите нужные файлы здесь.")
         } else if (phase==="dry") {phase="";workflowMessage=plan.canFlash?tr("Проверки пройдены. Запись запускается только отдельным подтверждением ниже."):tr("Автоподготовка остановлена: проверьте сообщение ниже.")}
     }
     Timer { running: panel.visible && panel.phase!==""; repeat:true; interval:150; onTriggered:panel.advance() }
+    Connections {
+        target:panel.firmware
+        function onNativeTerminalFinished(chip,exitCode) {
+            if(!panel.visible || !panel.haveFiles) return
+            panel.phase=""
+            if(exitCode!==0) {
+                panel.workflowMessage=panel.tr("Запись не подтверждена. Автоматическое продолжение остановлено; проверьте журнал и состояние устройства.")
+                return
+            }
+            // Verified exit 0 only; next check is read-only. The next write
+            // remains disabled until its own verified dry-run and user dialog.
+            panel.workflowMessage=panel.tr("Компонент завершён. Повторно считываем версии…")
+            Qt.callLater(panel.prepareChecks)
+        }
+    }
     Connections {
         target:panel.catalog
         function onChanged() {
@@ -74,6 +95,8 @@ Rectangle {
     radius: 12; color: theme.surface; border.color: theme.border
     ColumnLayout {
         id:body;anchors.left:parent.left;anchors.right:parent.right;anchors.margins:12;y:12;spacing:10
+        ColumnLayout {
+        Layout.fillWidth:true;visible:!panel.haveFiles;spacing:10
         Label {text:panel.tr("1. Выберите комплект");color:panel.theme.textMain;font.bold:true;font.pixelSize:17}
         Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.tr("Скачайте совместимые образы одного источника и версии. Программа проверит SHA-256, подготовит план и выполнит проверку без записи.")}
         RowLayout {
@@ -135,21 +158,31 @@ Rectangle {
                         + "\n\n" + panel.tr("Ограничения: тесты на одном физическом геймпаде под Linux; Windows-прошивка, длительные нагрузки, Steam в реальной игре, Bluetooth и Switch не проверены полностью. Для независимой V2-вибрации используйте согласованный комплект Preview 3."))
                 }
 
-        Label {text:panel.tr("2. Подготовьте устройство");color:panel.theme.textMain;font.bold:true;font.pixelSize:17}
-        Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.tr("Подключите геймпад кабелем и отключите приёмник. Для обновления только приёмника оставьте приёмник и включите спаренный геймпад. Закройте Steam и игры.")}
+        }
+        RowLayout {
+            visible:panel.haveFiles;Layout.fillWidth:true
+            ColumnLayout { Layout.fillWidth:true
+                Label {text:panel.tr("Комплект подготовлен");font.bold:true;font.pixelSize:17;color:panel.theme.textMain}
+                Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.loadedRelease?panel.loadedRelease+(panel.loadedFactoryMirror?" · "+panel.tr("штатная SI из закреплённого зеркала"):""):panel.tr("Файлы готовы к проверке.")}
+            }
+            ActionButton {objectName:"catalogResetKit";implicitHeight:34;leftPadding:12;rightPadding:12;background:Rectangle{radius:8;color:parent.hovered?panel.theme.accentSoft:panel.theme.surfaceRaised;border.color:panel.theme.border} text:panel.tr("Выбрать другой комплект");enabled:!panel.locked&&!panel.catalog.busy&&panel.phase==="";onClicked:{panel.firmware.clearFirmwareFiles();panel.loadedRelease="";panel.loadedFactoryMirror=false;panel.workflowMessage="";panel.selectDefault()} }
+        }
+        Label {visible:!panel.haveFiles;text:panel.tr("2. Подготовьте устройство");color:panel.theme.textMain;font.bold:true;font.pixelSize:17}
+        Label {visible:!panel.haveFiles;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.tr("Подключите геймпад кабелем и отключите приёмник. Для обновления только приёмника оставьте приёмник и включите спаренный геймпад. Закройте Steam и игры.")}
         ActionButton {
-            objectName:"catalogPrepareKit";Layout.fillWidth:true;implicitHeight:40
+            objectName:"catalogPrepareKit";visible:!panel.haveFiles;Layout.fillWidth:true;implicitHeight:40
             background:Rectangle {radius:8;color:parent.enabled?panel.theme.accentSoft:panel.theme.surfaceRaised;border.color:parent.enabled?panel.theme.accent:panel.theme.border}
             contentItem:Label{text:parent.text;color:parent.enabled?panel.theme.textMain:panel.theme.textDim;font.bold:true;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}
             text:panel.catalog.busy?panel.tr("Загрузка комплекта…"):panel.tr("Скачать и подготовить комплект")
             enabled:panel.keys.length>0&&!!panel.selected.key&&!panel.catalog.busy&&!panel.locked&&!panel.haveFiles&&panel.phase===""
             onClicked:{panel.pendingKit=true;panel.workflowMessage="";panel.loadedRelease="";panel.loadedFactoryMirror=false;if(panel.includeFactorySI)panel.catalog.prepareKitWithFactorySI(panel.selected.key,panel.keys);else panel.catalog.prepareKit(panel.selected.key,panel.keys)}
         }
-        ActionButton {objectName:"catalogAutoCheck";text:panel.tr("Подготовить следующий этап");enabled:panel.haveFiles&&!panel.operationBusy&&!panel.catalog.busy&&panel.phase==="";onClicked:panel.prepareChecks()}
+        ActionButton {objectName:"catalogAutoCheck";background:Rectangle{radius:8;color:parent.enabled?panel.theme.accentSoft:panel.theme.surfaceRaised;border.color:parent.enabled?panel.theme.accent:panel.theme.border} contentItem:Label{text:parent.text;color:parent.enabled?panel.theme.textMain:panel.theme.textDim;font.bold:true;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter} visible:panel.haveFiles&&!panel.allComplete&&!panel.plan.canFlash;Layout.fillWidth:true;implicitHeight:40;text:panel.receiverReconnect?panel.tr("Приёмник подключён — проверить"):panel.tr("Подготовить следующий этап");enabled:panel.haveFiles&&!panel.operationBusy&&!panel.catalog.busy&&panel.phase==="";onClicked:panel.prepareChecks()}
+        Label {objectName:"catalogComplete";visible:panel.allComplete;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.okColor;font.bold:true;text:panel.tr("Все выбранные компоненты проверены. Дополнительная запись не требуется.")}
+        Label {visible:panel.haveFiles&&panel.receiverReconnect;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.warnColor;text:panel.tr("Геймпад готов. Отключите кабель, подключите только USB-приёмник, включите и спарьте геймпад, затем нажмите кнопку проверки.")}
         Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;visible:panel.catalog.status==="cancelled";text:panel.tr("Загрузка отменена. Комплект не добавлен в план.")}
         Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.warnColor;visible:panel.catalog.status==="error";text:panel.tr("Ошибка загрузки или списка:")+" "+panel.catalog.error}
         Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;visible:!!panel.workflowMessage;text:panel.workflowMessage}
-        Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;visible:panel.haveFiles;text:panel.loadedRelease?panel.tr("Подготовленный комплект")+": "+panel.loadedRelease+(panel.loadedFactoryMirror?" · "+panel.tr("штатная SI из закреплённого зеркала"):""):panel.tr("В плане уже есть файлы. Очистите его перед загрузкой нового комплекта.")}
-        Label {text:panel.tr("3. Подтвердите запись компонента ниже");color:panel.theme.textMain;font.bold:true;font.pixelSize:17;visible:panel.haveFiles}
+        Label {text:panel.tr("Подтвердите следующий компонент ниже");color:panel.theme.textMain;font.bold:true;font.pixelSize:17;visible:panel.haveFiles&&!panel.allComplete&&!!panel.plan.canFlash}
     }
 }

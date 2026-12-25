@@ -324,8 +324,10 @@ class FirmwareController(QObject):
     journalChanged = Signal()
     outputChanged = Signal()
     nativePlanChanged = Signal()
+    nativeTerminalFinished = Signal(str,int)
     loaderPrepared = Signal(object)
     backupLoaderPrepared = Signal(object)
+    loaderRetrying = Signal(int,int)
     siBackupChanged = Signal()
 
     def __init__(self, parent=None, *, terminal_state_dir=None):
@@ -344,6 +346,10 @@ class FirmwareController(QObject):
         self.backupLoaderPrepared.connect(self._finish_backup_loader)
         self._backup_loader = None
         self._backup_loading = False
+        self._loader_cancel = None
+        self._loader_retry_attempt = 0
+        self._loader_retry_total = 3
+        self.loaderRetrying.connect(self._loader_retry_progress)
         self._si_backup_pending = None
         self._si_backup_status = ''
         self._si_backup_output = ''
@@ -472,6 +478,9 @@ class FirmwareController(QObject):
                 'busy':busy,'message':self._native_message,
                 'selectionLocked':bool(self._native_postflight) or self._loader_preparing or self._backup_loading,
                 'loaderPreparing':self._loader_preparing,
+                'loaderRetryAttempt':self._loader_retry_attempt if self._loader_preparing else 0,
+                'loaderRetryTotal':self._loader_retry_total,
+                'loaderCancelling':bool(self._loader_preparing and self._loader_cancel and self._loader_cancel.is_set()),
                 'loaderReady': 'loader' in self._native_files,
                 'device':({'location':identity.location,'kind':identity.kind,'main':identity.main,
                            'si':identity.si,'version':identity.version,'crc':identity.crc} if identity else {})}
@@ -538,18 +547,31 @@ class FirmwareController(QObject):
         self._native_message = ''
         self.nativePlanChanged.emit()
 
+    @Slot(int,int)
+    def _loader_retry_progress(self,attempt,total):
+        if self._loader_cancel is not None and not self._loader_cancel.is_set():
+            self._loader_retry_attempt=attempt;self._loader_retry_total=total
+            self.nativePlanChanged.emit();self.siBackupChanged.emit()
+
+    @Slot()
+    def cancelSILoader(self):
+        if self._loader_cancel is not None and (self._loader_preparing or self._backup_loading):
+            self._loader_cancel.set();self._loader_retry_attempt=0
+            self.nativePlanChanged.emit();self.siBackupChanged.emit()
+
     @Slot()
     def prepareSILoader(self):
-        if self._busy or self._pad_busy() or self._loader_preparing or self._native_postflight or self._links_only:
+        if self._busy or self._pad_busy() or self._loader_preparing or self._backup_loading or self._native_postflight or self._links_only:
             return
         if "si-target" not in self._native_files:
             return
         self._loader_preparing=True
+        cancel=threading.Event();self._loader_cancel=cancel;self._loader_retry_attempt=0
         self._native_message="Подготовка служебного компонента SI…"
         self.nativePlanChanged.emit()
         def work():
             try:
-                result=native.cached_loader(self._loader_cache) or native.download_loader(self._loader_cache)
+                result=native.cached_loader(self._loader_cache) or native.download_loader(self._loader_cache,cancel=cancel,progress=self.loaderRetrying.emit)
                 self.loaderPrepared.emit(result)
             except Exception as error:
                 self.loaderPrepared.emit(str(error))
@@ -557,8 +579,13 @@ class FirmwareController(QObject):
 
     @Slot(object)
     def _finish_loader_preparation(self,result):
+        cancelled=bool(self._loader_cancel and self._loader_cancel.is_set())
+        self._loader_cancel=None;self._loader_retry_attempt=0
         self._loader_preparing=False
-        if isinstance(result,native.FirmwareFile) and "si-target" in self._native_files:
+        if cancelled:
+            self._native_message='Загрузка служебного компонента SI отменена.'
+            self._set_status(self._native_message,self._native_message)
+        elif isinstance(result,native.FirmwareFile) and "si-target" in self._native_files:
             self._native_files["loader"]=result
             self._native_dry=None
             self._native_message="Служебный компонент SI проверен. Выполните проверку без записи."
@@ -596,6 +623,8 @@ class FirmwareController(QObject):
                 'name':self._si_backup_name,'directory':str(self._terminal_dir.parent/'si-backups'),
                 'ready':allowed and bool(self._backup_loader) and not blocked and native.binary_pinned(self._binary,_platform_name()),
                 'busy':blocked,'canInspect':bool(self.nativePlan['canInspect'] and not self._backup_loading),'loading':self._backup_loading,'status':self._si_backup_status,
+                'loaderRetryAttempt':self._loader_retry_attempt if self._backup_loading else 0, 'loaderRetryTotal':self._loader_retry_total,
+                'loaderCancelling':bool(self._backup_loading and self._loader_cancel and self._loader_cancel.is_set()),
                 'output':self._si_backup_output,'log':self._si_backup_log,'adminNeeded':_platform_name().startswith('win') and not self._windows_si_admin()}
 
     def _set_backup_status(self,message):
@@ -617,10 +646,11 @@ class FirmwareController(QObject):
     def prepareBackupLoader(self):
         if self.siBackup['busy']:return
         self._backup_loading=True
+        cancel=threading.Event();self._loader_cancel=cancel;self._loader_retry_attempt=0
         self._set_backup_status('Подготовка служебного компонента SI…')
         def work():
             try:
-                result=native.cached_loader(self._loader_cache) or native.download_loader(self._loader_cache)
+                result=native.cached_loader(self._loader_cache) or native.download_loader(self._loader_cache,cancel=cancel,progress=self.loaderRetrying.emit)
                 self.backupLoaderPrepared.emit(result)
             except Exception as error:
                 self.backupLoaderPrepared.emit(str(error))
@@ -629,9 +659,11 @@ class FirmwareController(QObject):
 
     @Slot(object)
     def _finish_backup_loader(self,result):
+        cancelled=bool(self._loader_cancel and self._loader_cancel.is_set())
+        self._loader_cancel=None;self._loader_retry_attempt=0
         self._backup_loading=False
-        self._backup_loader=result if isinstance(result,native.FirmwareFile) else None
-        self._set_backup_status('Служебный компонент SI проверен.' if self._backup_loader else 'Не удалось подготовить служебный компонент SI: '+str(result))
+        self._backup_loader=result if not cancelled and isinstance(result,native.FirmwareFile) else None
+        self._set_backup_status('Загрузка служебного компонента SI отменена.' if cancelled else 'Служебный компонент SI проверен.' if self._backup_loader else 'Не удалось подготовить служебный компонент SI: '+str(result))
         self.nativePlanChanged.emit()
 
     @Slot(str,bool)
@@ -1114,6 +1146,10 @@ class FirmwareController(QObject):
         self._append_journal('ok' if code == 0 else 'warning', message, exit_code=code, text=self._last_output)
         self._set_status(message, '' if code == 0 else message)
         self.stateChanged.emit()
+        # Only the verified terminal completion marker of an actual native
+        # write can trigger a read-only next-stage preparation in Automatic.
+        if chip:
+            self.nativeTerminalFinished.emit(chip,int(code) if code is not None else -1)
 
     def _poll_external(self):
         marker = self._active_marker()

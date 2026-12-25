@@ -9,10 +9,14 @@ from pathlib import Path
 import subprocess
 import sys
 
-try:
+# Embedded Windows Python uses python312._pth and does not necessarily put
+# the standalone script's directory on sys.path. Resolve our own package
+# explicitly; this also works with isolated Linux Python, without relying on cwd.
+if __package__ in (None, ''):
+    sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+    from vader5qt.device_lock import acquire_rgb_lock, release_rgb_lock, SharedDeviceLockError
+else:
     from .device_lock import acquire_rgb_lock, release_rgb_lock, SharedDeviceLockError
-except ImportError:  # standalone visible-terminal script
-    from device_lock import acquire_rgb_lock, release_rgb_lock, SharedDeviceLockError
 
 
 def run_visible(argv, directory):

@@ -448,8 +448,34 @@ def cached_loader(directory):
     except PlanError:
         return None
 
-def download_loader(directory):
-    from urllib.request import urlopen
-    with urlopen(LOADER_URL,timeout=15) as response:
-        data=response.read(LOADER_SIZE+1)
-    return cache_loader(data,directory)
+def download_loader(directory, *, cancel=None, progress=lambda *_:None):
+    """Explicit pinned loader retrieval, bounded transient retries only.
+
+    No retry on integrity, redirect, size or TLS trust failure. Cancellation
+    prevents the loader from entering the plan, even if a socket returns late.
+    """
+    import threading
+    from urllib.request import build_opener, HTTPRedirectHandler, Request
+    from .network_retry import _transient_network, RETRY_DELAYS
+    cancel=cancel or threading.Event()
+    class NoRedirect(HTTPRedirectHandler):
+        def redirect_request(self,*args,**kwargs):
+            raise PlanError('Unexpected SI loader redirect')
+    total=len(RETRY_DELAYS)+1
+    for i in range(total):
+        if cancel.is_set():raise PlanError('SI loader download cancelled')
+        try:
+            opener=build_opener(NoRedirect())
+            with opener.open(Request(LOADER_URL,headers={'User-Agent':'Vader5-Control-SI-Loader/1'}),timeout=10) as response:
+                n=response.headers.get('Content-Length')
+                if n is not None and (not n.isdecimal() or int(n)!=LOADER_SIZE):raise PlanError('Unexpected SI loader size')
+                data=response.read(LOADER_SIZE+1)
+        except Exception as error:
+            if cancel.is_set():raise PlanError('SI loader download cancelled') from error
+            if i==total-1 or not _transient_network(error):raise
+            progress(i+2,total)
+            if cancel.wait(RETRY_DELAYS[i]):raise PlanError('SI loader download cancelled')
+            continue
+        if cancel.is_set():raise PlanError('SI loader download cancelled')
+        # Hash/size validation is outside the retry loop: a mismatch is terminal.
+        return cache_loader(data,directory)
