@@ -36,7 +36,7 @@ class CompatibleSourceTests(FirmwareTestBase):
                 self.assertIn('--compatible-lighting-source',native.dry_args('si',f,c._compatible_source))
                 self.assertNotIn('--compatible-lighting-source',native.dry_args('si',f))
                 args=native.flash_args('si',f,files,root/'new.bin',c._compatible_source)
-                self.assertEqual(args[args.index('--source')+1],str(a))
+                self.assertEqual(Path(args[args.index('--source')+1]).resolve(),a.resolve())
                 self.assertNotIn('--compatible-lighting-source',native.flash_args('si',f,files,root/'new.bin'))
                 with self.assertRaises(native.PlanError):native.classify_compatible_reference(str(b))
                 c.setCompatibleSI(False);self.assertIsNone(c._compatible_source);self.assertFalse(c.nativePlan['compatibleEnabled'])

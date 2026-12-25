@@ -58,7 +58,7 @@ class TicketTests(unittest.TestCase):
             root=Path(d);(root/'runtime').mkdir();exe=root/'runtime/python.exe';exe.touch();launcher=root/'Vader5-Control.exe';launcher.touch()
             self.assertIsNone(elevation.trusted_launcher(root,exe))
             (root/'BUILD-COMMIT').write_text('0'*40)
-            self.assertEqual(elevation.trusted_launcher(root,exe),launcher)
+            self.assertEqual(elevation.trusted_launcher(root,exe).resolve(),launcher.resolve())
             self.assertIsNone(elevation.trusted_launcher(root,root/'other.exe'))
 
 
