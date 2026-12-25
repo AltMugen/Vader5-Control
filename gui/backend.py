@@ -3,6 +3,7 @@ import ctypes as C
 import ctypes.util
 import hashlib
 import os
+import re
 from pathlib import Path
 import shutil
 import socket
@@ -174,6 +175,17 @@ def padctl_buttons(sdl, pad):
     return {key for i, key in enumerate(keys) if key and sdl.SDL_GetGamepadButton(pad, i)}
 
 
+def xinput_buttons(sdl, pad):
+    """Standard SDL3 gamepad controls only; no proprietary extra buttons."""
+    keys = ('a', 'b', 'x', 'y', 'select', 'home', 'start', 'ls', 'rs',
+            'lb', 'rb', 'up', 'down', 'left', 'right')
+    return {key for i, key in enumerate(keys) if sdl.SDL_GetGamepadButton(pad, i)}
+
+
+def windows_xinput_path(path):
+    return bool(re.fullmatch(r'XInput#[0-9]+', path, re.IGNORECASE))
+
+
 class InputReader:
     """SDL is opened only on an explicit tester request and closed on mode changes."""
     raw_keys = ['a', 'b', 'x', 'y', 'select', 'home', 'start', 'ls', 'rs', 'lb', 'rb',
@@ -184,6 +196,7 @@ class InputReader:
         self.pad = None
         self.joy = None
         self.sensors = set()
+        self.semantic_xinput = False
         self.waiting = False
         self.connect_deadline = 0
         self.bluetooth_address = None
@@ -222,7 +235,10 @@ class InputReader:
         self.bind('SDL_GetNumJoystickButtons', C.c_int, C.c_void_p)
         self.bind('SDL_GetJoystickButton', C.c_bool, C.c_void_p, C.c_int)
         self.bind('SDL_GetJoystickHat', C.c_uint8, C.c_void_p, C.c_int)
-        if self.virtual:
+        if WINDOWS:
+            self.bind('SDL_GetGamepadVendorForID', C.c_uint16, C.c_uint32)
+            self.bind('SDL_GetGamepadProductForID', C.c_uint16, C.c_uint32)
+        if self.virtual or WINDOWS:
             self.bind('SDL_GetGamepadButton', C.c_bool, C.c_void_p, C.c_int)
         self.bind('SDL_GetGamepadAxis', C.c_int16, C.c_void_p, C.c_int)
         self.bind('SDL_GetGamepadPowerInfo', C.c_int, C.c_void_p, C.POINTER(C.c_int))
@@ -254,23 +270,42 @@ class InputReader:
         count = C.c_int()
         ids = self.sdl.SDL_GetGamepads(C.byref(count))
         try:
+            candidates = []
             for index in range(count.value):
-                name = (self.sdl.SDL_GetGamepadNameForID(ids[index]) or b'').decode(errors='replace')
-                path = (self.sdl.SDL_GetGamepadPathForID(ids[index]) or b'').decode(errors='replace')
+                device_id = ids[index]
+                name = (self.sdl.SDL_GetGamepadNameForID(device_id) or b'').decode(errors='replace')
+                path = (self.sdl.SDL_GetGamepadPathForID(device_id) or b'').decode(errors='replace')
                 if self.bluetooth_address and path.casefold() != self.bluetooth_address:
                     continue
+                semantic = False
                 if self.virtual:
                     if not padctl_output(path):
                         continue
+                elif WINDOWS and windows_xinput_path(path):
+                    # Windows stock F5 can expose a generic XInput name. The
+                    # observed exact Flydigi VID/PID plus XInput path is required.
+                    # Never match unrelated Xbox controllers by name alone.
+                    if self.bluetooth_address or (
+                            self.sdl.SDL_GetGamepadVendorForID(device_id),
+                            self.sdl.SDL_GetGamepadProductForID(device_id)) != (0x37d7, 0x2401):
+                        continue
+                    semantic = True
                 elif 'vader5' not in name.lower().replace(' ', ''):
                     continue
-                self.pad = self.sdl.SDL_OpenGamepad(ids[index])
+                candidates.append((semantic, device_id))
+            # Stable order for named native/Padctl paths; generic XInput is
+            # fallback only, even when SDL enumerates it first.
+            for semantic, device_id in sorted(candidates, key=lambda item: item[0]):
+                self.pad = self.sdl.SDL_OpenGamepad(device_id)
                 if self.pad:
-                    self.joy = self.sdl.SDL_GetGamepadJoystick(self.pad)
-                    for sensor in (1, 2):
-                        if (self.sdl.SDL_GamepadHasSensor(self.pad, sensor) and
-                                self.sdl.SDL_SetGamepadSensorEnabled(self.pad, sensor, True)):
-                            self.sensors.add(sensor)
+                    self.semantic_xinput = semantic
+                    self.sensors.clear()
+                    self.joy = None if semantic else self.sdl.SDL_GetGamepadJoystick(self.pad)
+                    if not semantic:
+                        for sensor in (1, 2):
+                            if (self.sdl.SDL_GamepadHasSensor(self.pad, sensor) and
+                                    self.sdl.SDL_SetGamepadSensorEnabled(self.pad, sensor, True)):
+                                self.sensors.add(sensor)
                     self.waiting = False
                     return True
         finally:
@@ -299,6 +334,8 @@ class InputReader:
             return None
         if self.virtual:
             pressed = padctl_buttons(self.sdl, self.pad)
+        elif self.semantic_xinput:
+            pressed = xinput_buttons(self.sdl, self.pad)
         else:
             count = self.sdl.SDL_GetNumJoystickButtons(self.joy)
             pressed = {k for i, k in enumerate(self.raw_keys[:count]) if self.sdl.SDL_GetJoystickButton(self.joy, i)}
@@ -316,7 +353,7 @@ class InputReader:
                 if self.sdl.SDL_GetGamepadSensorData(self.pad, kind, values, 3):
                     motion[name] = tuple(values)
         return {'motion': motion, 'pressed': pressed, 'axes': axes, 'battery': percent.value if power in (1, 3, 4) and percent.value >= 0 else None,
-                'firmware': firmware_string(firmware)}
+                'firmware': '' if self.semantic_xinput and not firmware else firmware_string(firmware)}
 
     def close(self):
         self.waiting = False
@@ -326,6 +363,7 @@ class InputReader:
                 self.sdl.SDL_CloseGamepad(self.pad)
             self.sdl.SDL_QuitSubSystem(0x2000)
         self.sensors.clear()
+        self.semantic_xinput = False
         self.pad = self.joy = None
 
 
