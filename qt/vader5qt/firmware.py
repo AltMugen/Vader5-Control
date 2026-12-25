@@ -535,10 +535,10 @@ class FirmwareController(QObject):
         first_unfinished = next((s for s in stages if s['status'] not in ('matched','done')), None)
         si_context = bool(supported and 'si-target' in self._native_files and first_unfinished
                           and first_unfinished['chip']=='si' and first_unfinished['status']!='blocked')
-        si_notice = ('Запись SI на Windows пока не проверена.'
+        si_notice = ('Переходы между версиями SI на Windows пока не проверены.'
                      if _platform_name().startswith('win') else
                      'SI: требуется sudo и изолированная USB-шина.')
-        si_confirmation = ('Запись SI на Windows пока не проверена.'
+        si_confirmation = ('Переходы между версиями SI на Windows пока не проверены.'
                            if _platform_name().startswith('win') else
                            'Для SI требуется sudo и изолированная USB-шина.')
         admin_needed=bool(_platform_name().startswith('win') and not self._windows_si_admin() and

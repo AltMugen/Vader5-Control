@@ -56,14 +56,14 @@ def main(output):
                     label=find('siContextNotice');assert label.isVisible()==visible,(tab,lang,state,label.property('text'))
                     assert not find('firmwarePlatformBlocker').isVisible()
                     if visible:
-                        assert 'Windows' in label.property('text') and ('не проверена' in label.property('text') if lang=='ru' else 'not been tested' in label.property('text'))
+                        assert 'Windows' in label.property('text') and ('не проверены' in label.property('text') if lang=='ru' else 'not been tested' in label.property('text'))
                     if tab==0 and state in ('empty','main','si'):
                         assert win.grabWindow().save(str(out/f'{state}-{lang}.png'))
                     if state=='si':
                         item=find('nativeFlashButton');assert item.property('enabled')
                         assert QMetaObject.invokeMethod(item,'clicked');pause()
                         notice=find('siConfirmationNotice');assert notice.isVisible()
-                        assert 'Windows' in notice.property('text') and ('не проверена' in notice.property('text') if lang=='ru' else 'not been tested' in notice.property('text'))
+                        assert 'Windows' in notice.property('text') and ('не проверены' in notice.property('text') if lang=='ru' else 'not been tested' in notice.property('text'))
                         assert not find('confirmNativeFlashButton').property('enabled')
                         dialog=win.findChild(QObject,'nativeFlashDialog');assert QMetaObject.invokeMethod(dialog,'close');pause()
         with patch.object(firmware.FirmwareController,'_windows_si_admin',return_value=False):
