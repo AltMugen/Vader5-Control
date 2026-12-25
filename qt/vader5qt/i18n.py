@@ -12,6 +12,30 @@ except ImportError:  # pragma: no cover - offline tests may only have PyQt6
 
 
 _RAW = r'''
+Резервная копия SI|||SI backup
+Вернуться к установке|||Back to installation
+Чтение SI без записи прошивки. Не отключайте USB и питание.|||Reading SI without writing firmware. Keep USB and power connected.
+Выбрать служебный компонент SI|||Choose SI service loader
+Подтвердить только чтение SI|||Confirm read-only SI backup
+Геймпад временно перейдёт в BR23. Будут считаны две полные копии SI, без стирания и записи. После успешной сверки прошивальщик проверит возвращение исходного устройства. Не отключайте USB и питание.|||The controller temporarily enters BR23. Two complete SI reads are compared without erasing or programming. After verification, the tool checks that the original controller returned. Keep USB and power connected.
+Только чтение · 512 КиБ · не прошивка. Поддерживается проводной F5 с RF 1.0.4.8, Main 7.1.5.4 и SI 3.5.1.8/3.6.0.5. Кастомный Main 7.2.2.8 + SI 3.6.0.5 — экспериментальный режим; проверен вход в BR23 на Linux, аппаратное чтение Windows не подтверждено.|||Read only · 512 KiB · not flashing. Supports wired F5, RF 1.0.4.8, Main 7.1.5.4 and SI 3.5.1.8/3.6.0.5. Custom Main 7.2.2.8 + SI 3.6.0.5 is experimental; BR23 entry was tested on Linux, physical Windows reads remain unverified.
+Отключите приёмник, закройте Steam и игры. На Linux требуется sudo и изолированная USB-шина. Для SI на Windows требуется запуск от администратора.|||Unplug the receiver and close Steam and games. Linux requires sudo and an isolated USB bus. Windows SI requires administrator privileges.
+Закройте приложение, запустите Vader5-Control.exe через «Запуск от имени администратора» и подтвердите UAC. Отмена UAC не запускает операцию. Затем заново считайте устройство.|||Close the app, right-click Vader5-Control.exe, choose Run as administrator, and accept UAC. Cancelling UAC does not start the operation. Then inspect the controller again.
+Сначала считайте устройство.|||Inspect the device first.
+Несовместимое сочетание версий. Чтение заблокировано.|||Incompatible firmware combination. Read blocked.
+Нужен проверенный BR23 loader.|||Verified BR23 loader required.
+Новое имя резервной копии|||New backup filename
+Подтверждаю известный кастомный Main 7.2.2.8 (экспериментально)|||I confirm the known custom Main 7.2.2.8 (experimental)
+Создать резервную копию SI|||Create SI backup
+Служебный компонент SI проверен.|||SI service loader verified.
+SI требует прав администратора Windows. Устройство НЕ переключено в BR23. Закройте приложение, запустите Vader5-Control.exe через «Запуск от имени администратора», подтвердите UAC и повторно выполните inspect. Если отмените UAC, операция не начнётся.|||SI requires administrator privileges on Windows. The controller has NOT entered BR23. Close the app, right-click Vader5-Control.exe, choose Run as administrator, accept UAC, and inspect again. Cancelling UAC does not start the operation.
+Укажите новое имя файла .bin (латинские буквы, цифры, дефис).|||Enter a new .bin filename using Latin letters, digits and hyphens.
+Резервная копия уже существует или путь небезопасен.|||Backup already exists or path is unsafe.
+Каталог резервных копий должен быть приватным (0700).|||Backup directory must be private (0700).
+Для SI необходим sudo и видимый терминал.|||SI requires sudo and a visible terminal.
+Чтение SI в видимом терминале. Прошивка не записывается. Не отключайте USB и питание.|||Reading SI in a visible terminal. No firmware write. Keep USB and power connected.
+Резервная копия SI сохранена и проверена; обычный режим восстановлен. Прошивка не записывалась.|||SI backup saved and verified; normal mode restored. No firmware was written.
+Чтение SI не подтверждено полностью. Прошивка не записывалась; режим устройства может быть неизвестен. Сохраните журнал, выполните inspect. Не повторяйте автоматически.|||SI read was not fully verified. No firmware was written; device mode may be unknown. Save the log and inspect. Do not retry automatically.
 Загрузка прошивок|||Firmware downloads
 Автоматическая|||Automatic
 Ручная установка|||Manual installation

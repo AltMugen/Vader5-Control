@@ -325,6 +325,8 @@ class FirmwareController(QObject):
     outputChanged = Signal()
     nativePlanChanged = Signal()
     loaderPrepared = Signal(object)
+    backupLoaderPrepared = Signal(object)
+    siBackupChanged = Signal()
 
     def __init__(self, parent=None, *, terminal_state_dir=None):
         super().__init__(parent)
@@ -339,6 +341,16 @@ class FirmwareController(QObject):
         self._loader_cache = self._terminal_dir.parent / "si-tools"
         self._loader_preparing = False
         self.loaderPrepared.connect(self._finish_loader_preparation)
+        self.backupLoaderPrepared.connect(self._finish_backup_loader)
+        self._backup_loader = None
+        self._backup_loading = False
+        self._si_backup_pending = None
+        self._si_backup_status = ''
+        self._si_backup_output = ''
+        self._si_backup_log = ''
+        self._si_backup_name = 'SI-backup-'+secrets.token_hex(5)+'.bin'
+        self.stateChanged.connect(self.siBackupChanged.emit)
+        self.nativePlanChanged.connect(self.siBackupChanged.emit)
         self._native_identity = None
         self._native_inspected_at = 0.0
         self._native_dry = None
@@ -435,7 +447,7 @@ class FirmwareController(QObject):
         stage = native.next_stage(stages)
         pinned = native.binary_pinned(self._binary,_platform_name())
         supported = native.platform_supported(_platform_name())
-        busy = self._busy or self._pad_busy() or bool(self._native_chain) or self._loader_preparing
+        busy = self._busy or self._pad_busy() or bool(self._native_chain) or self._loader_preparing or self._backup_loading
         can_inspect = bool(pinned and supported and not busy and not self._links_only)
         ready = bool(stage and not missing and not any(s["status"]=="blocked" for s in stages)
                      and not self._native_uncertain and not self._native_postflight)
@@ -458,7 +470,7 @@ class FirmwareController(QObject):
                 'dryRunReady':dry,'canInspect':can_inspect,
                 'canDryRun':bool(can_inspect and ready),'canFlash':bool(can_inspect and dry),
                 'busy':busy,'message':self._native_message,
-                'selectionLocked':bool(self._native_postflight) or self._loader_preparing,
+                'selectionLocked':bool(self._native_postflight) or self._loader_preparing or self._backup_loading,
                 'loaderPreparing':self._loader_preparing,
                 'loaderReady': 'loader' in self._native_files,
                 'device':({'location':identity.location,'kind':identity.kind,'main':identity.main,
@@ -554,6 +566,119 @@ class FirmwareController(QObject):
         else:
             self._native_message="Не удалось подготовить служебный компонент SI: "+str(result)
             self._set_status(self._native_message,self._native_message)
+        self.nativePlanChanged.emit()
+
+    @staticmethod
+    def _windows_si_admin():
+        try:
+            import ctypes
+            return bool(ctypes.windll.shell32.IsUserAnAdmin())
+        except (AttributeError, OSError):
+            return False
+
+    @staticmethod
+    def _si_admin_message():
+        return ('SI требует прав администратора Windows. Устройство НЕ переключено в BR23. '
+                'Закройте приложение, запустите Vader5-Control.exe через «Запуск от имени администратора», '
+                'подтвердите UAC и повторно выполните inspect. Если отмените UAC, операция не начнётся.')
+
+    @Property('QVariantMap', notify=siBackupChanged)
+    def siBackup(self):
+        identity=self._native_fresh_identity()
+        allowed=bool(identity and identity.kind=='rf' and identity.version=='1.0.4.8' and
+                     ((identity.main=='7.1.5.4' and identity.si in ('3.5.1.8','3.6.0.5')) or
+                      (identity.main=='7.2.2.8' and identity.si=='3.6.0.5')))
+        blocked=bool(self._busy or self._pad_busy() or self._loader_preparing or self._backup_loading or
+                     self._native_postflight or self._native_uncertain or self._links_only)
+        return {'supported':allowed,'current':bool(identity and identity.main=='7.2.2.8'),
+                'device':f'{identity.main} / SI {identity.si} / RF {identity.version}' if identity else '',
+                'loader':self._backup_loader.path if self._backup_loader else '',
+                'name':self._si_backup_name,'directory':str(self._terminal_dir.parent/'si-backups'),
+                'ready':allowed and bool(self._backup_loader) and not blocked and native.binary_pinned(self._binary,_platform_name()),
+                'busy':blocked,'canInspect':bool(self.nativePlan['canInspect'] and not self._backup_loading),'loading':self._backup_loading,'status':self._si_backup_status,
+                'output':self._si_backup_output,'log':self._si_backup_log,'adminNeeded':_platform_name().startswith('win') and not self._windows_si_admin()}
+
+    def _set_backup_status(self,message):
+        self._si_backup_status=message
+        self.siBackupChanged.emit()
+
+    @Slot(str)
+    def importBackupLoader(self,path):
+        if self.siBackup['busy']: return
+        try:
+            with open(self.localPath(path),'rb') as stream:
+                self._backup_loader=native.cache_loader(stream.read(native.LOADER_SIZE+1),self._loader_cache)
+            self._set_backup_status('Служебный компонент SI проверен.')
+        except (OSError,native.PlanError,FirmwareError) as error:
+            self._backup_loader=None
+            self._set_backup_status('Не удалось подготовить служебный компонент SI: '+str(error))
+
+    @Slot()
+    def prepareBackupLoader(self):
+        if self.siBackup['busy']:return
+        self._backup_loading=True
+        self._set_backup_status('Подготовка служебного компонента SI…')
+        def work():
+            try:
+                result=native.cached_loader(self._loader_cache) or native.download_loader(self._loader_cache)
+                self.backupLoaderPrepared.emit(result)
+            except Exception as error:
+                self.backupLoaderPrepared.emit(str(error))
+        threading.Thread(target=work,daemon=True).start()
+        self.nativePlanChanged.emit()
+
+    @Slot(object)
+    def _finish_backup_loader(self,result):
+        self._backup_loading=False
+        self._backup_loader=result if isinstance(result,native.FirmwareFile) else None
+        self._set_backup_status('Служебный компонент SI проверен.' if self._backup_loader else 'Не удалось подготовить служебный компонент SI: '+str(result))
+        self.nativePlanChanged.emit()
+
+    @Slot(str,bool)
+    def startSIBackup(self,filename,current_confirmed):
+        view=self.siBackup
+        if not view['ready'] or (view['current'] and not current_confirmed): return
+        if view['adminNeeded']:
+            self._set_backup_status(self._si_admin_message());return
+        # All backups are private files in our own directory. No path traversal,
+        # replacement, arbitrary output paths or automatic fallback.
+        import re
+        if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,80}\.bin',filename) or '..' in filename:
+            self._set_backup_status('Укажите новое имя файла .bin (латинские буквы, цифры, дефис).');return
+        directory=self._terminal_dir.parent/'si-backups'
+        output=directory/filename
+        try:
+            self._native_check_artifacts(check_files=False)
+            native.verify_files({'loader': self._backup_loader})
+            directory.mkdir(mode=0o700,parents=True,exist_ok=True)
+            if directory.is_symlink() or output.exists() or output.is_symlink():
+                raise FirmwareError('Резервная копия уже существует или путь небезопасен.')
+            if os.name!='nt' and directory.stat().st_mode & 0o077:
+                raise FirmwareError('Каталог резервных копий должен быть приватным (0700).')
+            name=_platform_name()
+            if name.startswith('linux'):
+                sudo=_which('sudo');terminal=find_linux_terminal()
+                if not sudo or not terminal:raise FirmwareError('Для SI необходим sudo и видимый терминал.')
+                start=len(terminal);console=False
+            elif name.startswith('win'):
+                sudo=None;terminal=[];start=0;console=True
+            else:raise FirmwareError('Unsupported native platform')
+            self._native_staging=Path(tempfile.mkdtemp(prefix='native-backup-',dir=self._terminal_dir.parent))
+            executable,staged=native.stage_command_files(self._binary,'si-backup',{'loader':self._backup_loader},self._native_staging)
+            command=[executable,'backup-si']+(['--current-main'] if view['current'] else [])+[staged['loader'].path,str(output)]
+            argv=terminal+([sudo,'--'] if sudo else [])+command
+            self._si_backup_pending=str(output)
+            self._si_backup_output=str(output)
+            self._si_backup_log=''
+            self._si_backup_name=filename
+            self._launch_external(argv,console,start)
+        except (OSError,ValueError,native.PlanError,FirmwareError) as error:
+            self._si_backup_pending=None
+            self._cleanup_native_staging()
+            self._set_backup_status(str(error));return
+        self._native_identity=None;self._native_dry=None
+        self._set_backup_status('Чтение SI в видимом терминале. Прошивка не записывается. Не отключайте USB и питание.')
+        self._append_journal('action','SI backup: открыт терминал',command=format_command(argv),text=self._si_backup_output)
         self.nativePlanChanged.emit()
 
     @Slot()
@@ -665,6 +790,9 @@ class FirmwareController(QObject):
             self._native_process(action,args)
 
     def _native_verified_identity(self,identity):
+        if getattr(self,'_si_backup_reinspect',False):
+            self._native_uncertain=False
+            self._si_backup_reinspect=False
         self._native_identity=identity
         self._native_inspected_at=time.monotonic()
         self._native_fresh_timer.start(native.FRESH_SECONDS*1000)
@@ -763,13 +891,8 @@ class FirmwareController(QObject):
         name=_platform_name()
         backup=None
         if chip=='si':
-            if name.startswith('win'):
-                try:
-                    import ctypes
-                    if not ctypes.windll.shell32.IsUserAnAdmin():
-                        raise FirmwareError('SI требует запуска приложения с правами администратора.')
-                except AttributeError as error:
-                    raise FirmwareError('Не удалось проверить права администратора.') from error
+            if name.startswith('win') and not self._windows_si_admin():
+                raise FirmwareError(self._si_admin_message())
             directory=self._terminal_dir.parent/'si-backups'
             directory.mkdir(mode=0o700,parents=True,exist_ok=True)
             backup=directory/('si-before-'+secrets.token_hex(8)+'.bin')
@@ -865,6 +988,7 @@ class FirmwareController(QObject):
 
     @Property(str, notify=stateChanged)
     def progressComponent(self):
+        if self._si_backup_pending or (self._external and (self._active_marker() or {}).get('si_backup')):return 'SI backup'
         if self._native_pending_flash:return self._native_pending_flash[0].upper()
         if self._native_stage:return self._native_stage[0].upper()
         return ""
@@ -926,6 +1050,9 @@ class FirmwareController(QObject):
         return "Результат записи не подтверждён. Не отключайте питание или USB, сохраните вывод терминала и не повторяйте запись вслепую."
 
     def _finish_external(self, code):
+        # Identify persisted read-only operations even after reopening the GUI.
+        marker=self._active_marker() or {}
+        backup=self._si_backup_pending or marker.get('si_backup')
         # Only a verified marker or positively identified reboot can clear.
         try:
             # Atomically release the active name before cleanup; if rename
@@ -959,6 +1086,29 @@ class FirmwareController(QObject):
             message = 'Перезапуск подтверждён. Состояние прошивки неизвестно; сначала выполните inspect.'
         else:
             message = f'Терминал завершён (код {code}). Считайте устройство и проверьте состояние.' if code==0 else self._terminal_failure_hint(chip,self._last_output)
+        if backup:
+            self._si_backup_pending=None
+            self._si_backup_output=str(backup)
+            self._si_backup_log=self._last_output
+            self._cleanup_native_staging()
+            self._native_identity=None;self._native_dry=None
+            # Success requires native CLI's verified return AND saved output proof.
+            try:
+                saved=Path(backup);valid_file=not saved.is_symlink() and saved.is_file() and saved.stat().st_size==524288
+            except OSError:
+                valid_file=False
+            if code==0 and valid_file and 'Private full SI backup saved and verified: 524288 bytes' in self._last_output and 'Original controller returned at' in self._last_output:
+                message='Резервная копия SI сохранена и проверена; обычный режим восстановлен. Прошивка не записывалась.'
+                self._si_backup_name='SI-backup-'+secrets.token_hex(5)+'.bin'
+            elif 'controller has NOT been switched to BR23' in self._last_output:
+                message=self._si_admin_message()
+            else:
+                self._native_uncertain=True
+                self._si_backup_reinspect=True
+                message='Чтение SI не подтверждено полностью. Прошивка не записывалась; режим устройства может быть неизвестен. Сохраните журнал, выполните inspect. Не повторяйте автоматически.'
+                code=-1
+            self._last_exit_code=int(code) if code is not None else -1
+            self._set_backup_status(message)
         if code!=0 and chip:
             self._native_message=message
         self._append_journal('ok' if code == 0 else 'warning', message, exit_code=code, text=self._last_output)
@@ -1004,7 +1154,7 @@ class FirmwareController(QObject):
         try:
             with (self._terminal_dir / 'active.json').open('x', encoding='utf-8') as stream:
                 json.dump({'token': token, 'boot_id': self._boot_id(),
-                           'monotonic': time.monotonic()}, stream)
+                           'monotonic': time.monotonic(), 'si_backup': self._si_backup_pending}, stream)
             worker = str(Path(__file__).with_name('terminal_worker.py').resolve())
             wrapped = (*argv[:command_start], sys.executable, '-B', worker,
                        str(self._terminal_dir), token, *argv[command_start:])

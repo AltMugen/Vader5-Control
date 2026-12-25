@@ -74,6 +74,7 @@ ColumnLayout {
         if(simple[source])return tr(simple[source])
         if (typeof bridge === "undefined" || !bridge || bridge.language!=="ru") return tr(source)
         const ru={
+            "Main 7.2.2.8 with SI 3.5.1.8 is incompatible; restore verified factory Main 7.1.5.4 before considering this legacy combination complete":"Main 7.2.2.8 и SI 3.5.1.8 несовместимы. Сначала восстановите проверенную штатную Main 7.1.5.4.",
             "Inspect the connected device first":"Сначала считайте версии подключённого устройства.",
             "Main rollback does not roll back SI, RF, receiver or settings.":"Откат Main не откатывает SI, RF, приёмник или настройки.",
             "Rollback supports only exact Main 7.1.5.4 and SI 3.5.1.8; RF and receiver downgrade refused":"Откат поддерживает только точные Main 7.1.5.4 и SI 3.5.1.8. RF и приёмник не откатываются.",

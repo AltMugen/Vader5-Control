@@ -1,4 +1,4 @@
-"""Known-file, explicit-stage planner for native Go flasher commit 64297bd.
+"""Known-file, explicit-stage planner for native Go flasher commit 677b420.
 
 Only exact locally supplied approved kit files can enter automatic grouping.
 No executable is run by this pure planner. Native CLI verifies each selected
@@ -14,10 +14,10 @@ import re
 import stat
 import time
 
-COMMIT="64297bd824eb7641006fc196d44f8cb3b568ce99"
+COMMIT="677b420ccff910b5a4a6b63f8a1f885cfe4f7840"
 PINNED_BINARY={
-    "linux":"ba49d9c8acea125cb3f87157b2b22a6a63bdeb6f44e5664d28228da23a5b6a3b",
-    "win32":"7f969e72c536c5293906d1a60ea97c91958152bd812717f632a3f3d5e17b7560",
+    "linux":"4db51cffbed25818768ca85e5b25b8a92a2abbe69a81f69d365b0f1b3b360b43",
+    "win32":"1a6ab4743e82a3e9845440b34991e3e980a10164919bda1f392b718e92dfc895",
 }
 # Stock hashes from published F5 kit manifests and Go verifier; custom Main
 # is the byte-identical verified local d99a60b build (retains 7.2.2.8 version).
@@ -224,7 +224,10 @@ def _rollback_plan(files,identity,completed):
         if not si:
             warnings.append("Main rollback does not roll back SI, RF, receiver or settings.")
     if si:
-        if identity.si=="3.5.1.8":
+        if identity.si=="3.5.1.8" and identity.main!="7.1.5.4":
+            status="pending" if main and identity.main=="7.2.2.8" else "blocked"
+            reason="Main 7.2.2.8 with SI 3.5.1.8 is incompatible; restore verified factory Main 7.1.5.4 before considering this legacy combination complete"
+        elif identity.si=="3.5.1.8":
             done=completed.get("si")== (si.sha256,identity.location,"done")
             status="done" if done else "matched"
             reason="Native SI payload/backup verified by CLI; fresh reported version confirmed" if done else "Reported SI version meets requirement; not byte-verified"
@@ -262,6 +265,10 @@ def make_plan(files,identity=None,completed=None):
             if role in files:
                 f=files[role];stages.append(_stage(chip,"",f.version,"pending",f.path,reason="Inspect the connected device first"))
         return stages,missing,warnings
+    if identity.main=="7.2.2.8" and identity.si=="3.5.1.8":
+        si=files.get("si-target")
+        return [_stage("si",identity.si,"3.6.0.5","blocked",si.path if si else "",
+                       reason="Main 7.2.2.8 with SI 3.5.1.8 is incompatible; restore verified factory Main 7.1.5.4 before considering this legacy combination complete")],missing,warnings
     wired=identity.kind=="rf"
     any_wired=bool(requested&{"main","rf","si-target"})
     # When all explicitly requested wired stages were terminal-verified,
@@ -345,7 +352,7 @@ def make_plan(files,identity=None,completed=None):
 
 def bundled_binary_path(name):
     suffix=".exe" if name.startswith("win") else ""
-    return Path(__file__).resolve().parents[1]/"native-flasher"/("flydigi-vader-5-pro-flasher-64297bd"+suffix)
+    return Path(__file__).resolve().parents[1]/"native-flasher"/("flydigi-vader-5-pro-flasher-677b420"+suffix)
 
 
 def next_stage(stages):
@@ -403,7 +410,7 @@ def stage_command_files(binary,chip,files,directory):
 
     executable=copy_checked(binary["path"],directory/Path(binary["path"]).name,
                             binary["sha256"],binary["size"],True)
-    roles=("si-target","loader") if chip=="si" else (chip,)
+    roles=("si-target","loader") if chip=="si" else ("loader",) if chip=="si-backup" else (chip,)
     staged={}
     for role in roles:
         f=files[role];suffix=".ufw" if role.startswith("si-") else ".bin"

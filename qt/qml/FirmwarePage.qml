@@ -17,7 +17,8 @@ Item {
     readonly property bool catalogBusy: catalogAvailable && firmwareCatalogController.busy
     // Legacy is always accessible, including packages omitting the optional catalog.
     property int firmwareTab: firmware.linksOnly ? 2 : catalogAvailable ? 0 : 1
-    readonly property bool manualExpanded: firmwareTab === 2
+    property bool backupView: false
+    readonly property bool manualExpanded: firmwareTab === 2 && !backupView
 
     readonly property color cSurface: theme && theme.surface !== undefined ? theme.surface : "#1b1e26"
     readonly property color cSurfaceRaised: theme && theme.surfaceRaised !== undefined ? theme.surfaceRaised : "#222734"
@@ -192,11 +193,25 @@ Item {
                     Label { text:tr("Обновление прошивки");color:firmwarePage.cTextMain;font.bold:true;font.pixelSize:21 }
                     Label { Layout.fillWidth:true;wrapMode:Text.WordWrap;color:firmwarePage.cTextDim;text:tr("Выберите способ обновления. Перед каждой записью нужно отдельное подтверждение; не отключайте USB и питание.") }
                     TabBar {
+                        enabled:!firmwarePage.backupView
                         id: firmwareTabs;objectName:"firmwareTabs";Layout.fillWidth:true;currentIndex:firmwarePage.firmwareTab
                         onCurrentIndexChanged: if (currentIndex>=0 && (!firmwarePage.planLocked && !firmwarePage.catalogBusy || currentIndex===firmwarePage.firmwareTab)) { firmwarePage.firmwareTab=currentIndex; scroll.contentItem.contentY=0 }
                         TabButton { objectName:"automaticFirmwareTab";text:tr("Автоматическая");enabled:firmwarePage.catalogAvailable&&!firmware.linksOnly&&!firmwarePage.planLocked&&!firmwarePage.catalogBusy; background:Rectangle{color:parent.checked?firmwarePage.cAccentSoft:firmwarePage.cSurfaceRaised;border.color:parent.checked?firmwarePage.cAccent:firmwarePage.cBorder;radius:7} contentItem:Label{text:parent.text;color:parent.enabled?firmwarePage.cTextMain:firmwarePage.cTextDim;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter} }
                         TabButton { objectName:"manualFirmwareTab";text:tr("Ручная установка");enabled:!firmware.linksOnly&&!firmwarePage.planLocked&&!firmwarePage.catalogBusy;background:Rectangle{color:parent.checked?firmwarePage.cAccentSoft:firmwarePage.cSurfaceRaised;border.color:parent.checked?firmwarePage.cAccent:firmwarePage.cBorder;radius:7} contentItem:Label{text:parent.text;color:parent.enabled?firmwarePage.cTextMain:firmwarePage.cTextDim;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter} }
                         TabButton { objectName:"legacyFirmwareTab";text:tr("Старый режим");enabled:!firmwarePage.planLocked&&!firmwarePage.catalogBusy;background:Rectangle{color:parent.checked?firmwarePage.cAccentSoft:firmwarePage.cSurfaceRaised;border.color:parent.checked?firmwarePage.cAccent:firmwarePage.cBorder;radius:7} contentItem:Label{text:parent.text;color:parent.enabled?firmwarePage.cTextMain:firmwarePage.cTextDim;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter} }
+                    }
+                    RowLayout {
+                        Layout.fillWidth:true
+                        Item { Layout.fillWidth:true }
+                        ActionButton {
+                            objectName:"siBackupAction"
+                            implicitHeight:34;leftPadding:12;rightPadding:12
+                            background:Rectangle { radius:8;color:parent.hovered?firmwarePage.cAccentSoft:firmwarePage.cSurfaceRaised;border.color:firmwarePage.cBorder }
+                            contentItem:Label { text:parent.text;color:parent.enabled?firmwarePage.cTextMain:firmwarePage.cTextDim;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter }
+                            text: firmwarePage.backupView ? tr("Вернуться к установке") : tr("Резервная копия SI")
+                            enabled: !firmware.linksOnly && !firmwarePage.planLocked && !firmwarePage.catalogBusy
+                            onClicked: { firmwarePage.backupView=!firmwarePage.backupView; scroll.contentItem.contentY=0 }
+                        }
                     }
                 }
             }
@@ -225,7 +240,7 @@ Item {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
                         color: firmwarePage.cWarn
-                        text: !firmware.externalPending ? tr("Проводится проверка устройства; открытие терминала может занять время.") : firmware.progressComponent==="SI" ? tr("SI: переход в загрузчик, чтение памяти и резервная копия до подтверждения. Не отключайте USB и питание.") : tr("Операция запущена в видимом терминале. Подтвердите её там. Не отключайте USB и питание.")
+                        text: firmware.progressComponent==="SI backup" ? tr("Чтение SI без записи прошивки. Не отключайте USB и питание.") : !firmware.externalPending ? tr("Проводится проверка устройства; открытие терминала может занять время.") : firmware.progressComponent==="SI" ? tr("SI: переход в загрузчик, чтение памяти и резервная копия до подтверждения. Не отключайте USB и питание.") : tr("Операция запущена в видимом терминале. Подтвердите её там. Не отключайте USB и питание.")
                     }
                     Label {
                         visible: firmware.externalPending && firmware.terminalProgress.length>0
@@ -246,12 +261,12 @@ Item {
             }
             Loader {
                 active: firmwarePage.catalogAvailable
-                visible: active && status === Loader.Ready && firmwarePage.firmwareTab===0
+                visible: active && status === Loader.Ready && firmwarePage.firmwareTab===0 && !firmwarePage.backupView
                 Layout.fillWidth: true
                 Component.onCompleted: if (active) setSource("FirmwareCatalogPanel.qml", {catalog: firmwareCatalogController, firmware: firmwarePage.firmware, theme: firmwarePage.theme, translator: firmwarePage.tr})
             }
             NativeFirmwarePlan {
-                visible: !firmware.linksOnly && firmwarePage.firmwareTab!==2
+                visible: !firmware.linksOnly && firmwarePage.firmwareTab<2 && !firmwarePage.backupView
                 automatic: firmwarePage.firmwareTab===0
                 firmware: firmwarePage.firmware
                 theme: firmwarePage.theme
@@ -259,6 +274,13 @@ Item {
                 onChooseBackend: binaryDialog.open()
             }
 
+            SIBackupPanel {
+                visible: !firmware.linksOnly && firmwarePage.backupView
+                Layout.fillWidth:true
+                firmware: firmwarePage.firmware
+                theme: firmwarePage.theme
+                translator: firmwarePage.tr
+            }
             Rectangle {
                 Layout.fillWidth: true
                 visible: firmware.linksOnly || firmwarePage.manualExpanded
