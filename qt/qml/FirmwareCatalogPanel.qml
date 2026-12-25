@@ -44,7 +44,7 @@ Rectangle {
                 model: [panel.tr("Официальные Flydigi"), panel.tr("Основной проект Савелия"), panel.tr("Форк AltMugen")]
                 onActivated: { panel.catalog.selectSource(panel.sources[currentIndex]); asset.currentIndex=-1 }
             }
-            Button {
+            ActionButton {
                 objectName: "catalogRefresh"
                 text: panel.tr("Обновить список")
                 enabled: source.currentIndex > 0 && !panel.catalog.busy
@@ -122,21 +122,21 @@ Rectangle {
                     objectName: "catalogForkMatrix"
                     Layout.fillWidth: true; wrapMode: Text.WordWrap; color: panel.theme.textMain
                     visible: details.checked && panel.reviewedPreview > 0
-                    text: (panel.tr("Main · Preview 1+: раздельная grip-linked вибрация LT/RT; исправление осей EF; автономные анимации, 10 RGB-каналов, реакции на кнопки, триггеры, наклон и заряд; два проверяемых банка настроек; меньше работы в RGB и быстрые подтверждаемые SPI-передачи; кэш заголовков профилей. Штатные режимы подсветки сохранены.")
+                    text: (panel.tr("Main · Preview 1+: для проприетарного канала Flydigi применён принцип надёжной повторной отправки stop из штатного Xbox-канала: при занятой очереди повтор не расходуется и ждёт готовности UART, чтобы не потерять остановку вибрации; раздельная grip-linked вибрация LT/RT; исправление осей EF; автономные анимации, 10 RGB-каналов, реакции на кнопки, триггеры, наклон и заряд; два проверяемых банка настроек; меньше работы в RGB и быстрые подтверждаемые SPI-передачи; кэш заголовков профилей. Штатные режимы подсветки сохранены.")
                         + "\n\n" + panel.tr("RF / USB · Preview 1+: сохраняет команды остановки вибрации при заполнении очередей, исключает устаревшие эффекты после смены связи, повторяет остановки при занятом UART.")
                         + (panel.reviewedPreview >= 2 ? "\n\n" + panel.tr("Main · Preview 2+: ограниченное восстановление IMU при выбросах, изменение порядка чтения SPI без дополнительной задержки, повтор XInput-отчёта при занятом USB.") + "\n\n" + panel.tr("RF / USB · Preview 2+: полное сравнение пакетов, корректное сообщение переполнения и учёт повторов только после успешной постановки в очередь.") : "")
                         + (panel.reviewedPreview >= 3 ? "\n\n" + panel.tr("Main · Preview 3: восстановлены четыре независимых канала V2 (0x12) с исходным масштабированием и 30 мс стартовым усилением триггеров; отдельный HCFG на профиль: Auto / Game only / Grip-linked / Off. Обычная XInput/BA и штатные настройки остаются.") + "\n\n" + panel.tr("RF / USB · Preview 3: передаёт все четыре канала V2, повторяет только актуальное состояние, чередует вибрацию с управляющими пакетами. Неудерживаемый бесконечно эффект: защитный таймер 2250 мс.") : "")
                         + "\n\n" + panel.tr("SI · Во всех трёх preview: заводская 3.6.0.5 без изменений; исследовательские исходники SI не являются релизом для прошивки.")
                         + "\n\n" + panel.tr("Ограничения: тесты на одном физическом геймпаде под Linux; Windows-прошивка, длительные нагрузки, Steam в реальной игре, Bluetooth и Switch не проверены полностью. Для независимой V2-вибрации используйте согласованный комплект Preview 3."))
                 }
-                Button {
+                ActionButton {
                     text: panel.tr("Открыть описание выбранного релиза")
                     enabled: !!panel.selected.releaseUrl
                     onClicked: Qt.openUrlExternally(panel.selected.releaseUrl)
                 }
             }
         }
-        Button {
+        ActionButton {
             objectName: "catalogDownload"
             text: panel.tr("Скачать выбранный файл")
             enabled: asset.currentIndex >= 0 && !panel.catalog.busy
@@ -153,7 +153,7 @@ Rectangle {
             text: visible ? (panel.catalog.result.ready ? panel.tr("SHA-256 и классификация подтверждены. Требуется обычная проверка устройства.") :
                 panel.catalog.result.verified ? panel.tr("SHA-256 подтверждён, но совместимость не установлена. Нельзя добавить в план записи.") : panel.tr("Непроверенный файл. Нельзя добавить в план записи.")) + "\n" + panel.catalog.result.path : ""
         }
-        Button {
+        ActionButton {
             objectName: "catalogUse"
             visible: panel.catalog.status === "downloaded" && !!panel.catalog.result.ready
             enabled: visible && panel.catalog.result.asset.key === panel.selected.key && !panel.firmware.busy && !panel.firmware.linksOnly && !(panel.firmware.nativePlan || ({})).selectionLocked

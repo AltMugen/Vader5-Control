@@ -732,7 +732,9 @@ class QmlStaticTests(unittest.TestCase):
         path = QT_DIR / "qml" / "FirmwarePage.qml"
         text = path.read_text(encoding="utf-8")
         self.assertIn("required property var firmware", text)
-        self.assertNotIn("Component.onCompleted", text)
+        passive_catalog_loader = 'Component.onCompleted: if (active) setSource("FirmwareCatalogPanel.qml", {catalog: firmwareCatalogController, firmware: firmwarePage.firmware, theme: firmwarePage.theme, translator: firmwarePage.tr})'
+        self.assertLessEqual(text.count(passive_catalog_loader), 1)
+        self.assertNotIn("Component.onCompleted", text.replace(passive_catalog_loader, ""))
         self.assertNotIn("Timer {", text)
         for needle in (
             "firmware.setBinary(",

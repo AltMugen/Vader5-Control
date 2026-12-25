@@ -133,7 +133,7 @@ Rectangle {
                 }
             }
         }
-        Button {
+        ActionButton {
             objectName: section.buttonObjectName
             text: section.roles.length > 1 ? owner.tr("Выбрать файлы…") : owner.tr("Выбрать файл…")
             Layout.fillWidth: true

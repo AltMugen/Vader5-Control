@@ -121,7 +121,7 @@ Item {
         footer: RowLayout {
             spacing: 10
             Item { Layout.fillWidth: true }
-            Button {
+            ActionButton {
                 text: tr("Отмена")
                 onClicked: flashDialog.close()
                 background: Rectangle {
@@ -139,7 +139,7 @@ Item {
                     rightPadding: 14
                 }
             }
-            Button {
+            ActionButton {
                 text: tr("Открыть терминал")
                 enabled: flashAck.checked && firmware.canFlash
                 onClicked: {
@@ -215,7 +215,7 @@ Item {
                         Layout.fillWidth:true;wrapMode:Text.WordWrap;font.pixelSize:11;color:firmwarePage.cWarn
                         text:tr("Если терминал пропал, не продолжайте запись: после подтверждённого перезапуска ПК можно снять блокировку и заново считать версии устройства.")
                     }
-                    Button {
+                    ActionButton {
                         visible: firmware.recoveryAvailable
                         text: tr("Снять блокировку после перезапуска")
                         onClicked: firmware.recoverAfterRestart()
@@ -235,7 +235,7 @@ Item {
                 translator: firmwarePage.tr
                 onChooseBackend: binaryDialog.open()
             }
-            Button {
+            ActionButton {
                 objectName: "manualFirmwareToggle"
                 enabled: !firmware.busy && !(firmware.nativePlan || ({})).selectionLocked
                 visible: !firmware.linksOnly
@@ -275,7 +275,7 @@ Item {
                                 [tr("Релизы прошивки"), firmware.firmwareUrl + "/releases"],
                                 [tr("Сборка .bin"), firmware.firmwareUrl + "#build"]
                             ]
-                            Button {
+                            ActionButton {
                                 text: modelData[0] + "  ↗"
                                 ToolTip.visible: hovered
                                 ToolTip.text: modelData[1]
@@ -322,7 +322,7 @@ Item {
             }
 
             // ------------------------------------------------------------
-            Button {
+            ActionButton {
                 visible: firmwarePage.manualExpanded && !firmware.linksOnly && !(firmware.nativePlan || ({})).selectionLocked
                 enabled: !firmware.busy
                 text: tr("Старый заводской инструмент (Wine/DLL)")
@@ -387,7 +387,7 @@ Item {
                                 border.color: firmwarePage.cBorder
                             }
                         }
-                        Button {
+                        ActionButton {
                             text: tr("Выбрать программу…")
                             enabled: !firmware.busy
                             highlighted: true
@@ -407,7 +407,7 @@ Item {
                                 verticalAlignment: Text.AlignVCenter
                             }
                         }
-                        Button {
+                        ActionButton {
                             text: tr("Сбросить")
                             enabled: !firmware.busy && firmware.binaryReady
                             onClicked: firmware.clearBinary()
@@ -486,7 +486,7 @@ Item {
                                 border.color: firmwarePage.cBorder
                             }
                         }
-                        Button {
+                        ActionButton {
                             text: tr("Выбрать образ…")
                             enabled: !firmware.busy
                             highlighted: true
@@ -506,7 +506,7 @@ Item {
                                 verticalAlignment: Text.AlignVCenter
                             }
                         }
-                        Button {
+                        ActionButton {
                             text: tr("Сбросить")
                             enabled: !firmware.busy && firmware.imageReady
                             onClicked: firmware.clearImage()
@@ -544,7 +544,7 @@ Item {
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 10
-                        Button {
+                        ActionButton {
                             text: "main"
                             enabled: !firmware.busy
                             highlighted: firmware.target === "main"
@@ -563,7 +563,7 @@ Item {
                                 verticalAlignment: Text.AlignVCenter
                             }
                         }
-                        Button {
+                        ActionButton {
                             text: "rf"
                             enabled: !firmware.busy
                             highlighted: firmware.target === "rf"
@@ -582,7 +582,7 @@ Item {
                                 verticalAlignment: Text.AlignVCenter
                             }
                         }
-                        Button {
+                        ActionButton {
                             text: "dongle"
                             enabled: !firmware.busy
                             highlighted: firmware.target === "dongle"
@@ -658,7 +658,7 @@ Item {
                         Layout.fillWidth: true
                         spacing: 10
 
-                        Button {
+                        ActionButton {
                             text: firmware.busy && firmware.operation === "inspect" ? tr("Считывание…") : tr("Считать версии")
                             enabled: firmware.canInspect && !firmware.busy
                             highlighted: true
@@ -677,7 +677,7 @@ Item {
                                 verticalAlignment: Text.AlignVCenter
                             }
                         }
-                        Button {
+                        ActionButton {
                             text: firmware.operation === "verify" && firmware.busy ? tr("Проверка…") : tr("Проверить образ")
                             enabled: firmware.canVerify && !firmware.busy
                             highlighted: true
@@ -696,7 +696,7 @@ Item {
                                 verticalAlignment: Text.AlignVCenter
                             }
                         }
-                        Button {
+                        ActionButton {
                             text: firmware.operation === "dry-run" && firmware.busy ? tr("Проверка…") : tr("Проверить без записи")
                             enabled: firmware.canDryRun && !firmware.busy
                             highlighted: true
@@ -715,7 +715,7 @@ Item {
                                 verticalAlignment: Text.AlignVCenter
                             }
                         }
-                        Button {
+                        ActionButton {
                             text: tr("Отменить")
                             visible: firmware.busy && !firmware.externalPending && firmware.operation !== ""
                             enabled: visible
@@ -818,7 +818,7 @@ Item {
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 12
-                        Button {
+                        ActionButton {
                             text: tr("Открыть терминал для прошивки…")
                             enabled: firmware.canFlash
                             onClicked: {
@@ -876,7 +876,7 @@ Item {
                             font.bold: true
                         }
                         Item { Layout.fillWidth: true }
-                        Button {
+                        ActionButton {
                             text: tr("Очистить журнал")
                             enabled: firmware.journal.length > 0
                             onClicked: firmware.clearJournal()

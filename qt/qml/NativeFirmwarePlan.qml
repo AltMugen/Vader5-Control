@@ -27,7 +27,7 @@ ColumnLayout {
     Layout.fillWidth: true
     spacing: 12
 
-    component ActionButton: Button {
+    component FirmwareActionButton: ActionButton {
         required property var paletteSource
         property bool primary: false
         property bool danger: false
@@ -220,7 +220,7 @@ ColumnLayout {
             spacing:10
             Item{Layout.fillWidth:true}
             Button{text:planView.tr("Отмена");onClicked:nativeFlashDialog.close()}
-            Button {
+            ActionButton {
                 objectName:"confirmNativeFlashButton"
                 text:planView.tr("Открыть терминал")
                 enabled:ack.checked && !planView.locked && !!planView.plan.canFlash && nativeFlashDialog.requestedChip===planView.plan.nextChip
@@ -253,7 +253,7 @@ ColumnLayout {
                     Layout.fillWidth:true;wrapMode:Text.WordWrap
                     onLinkActivated:function(link){Qt.openUrlExternally(link)}
                 }
-                ActionButton{paletteSource:planView.theme;objectName:"openDongleFirmwareButton";text:planView.tr("Обновление USB-приёмника…");enabled:!planView.locked||!!planView.plan.selectionLocked;onClicked:dongleDialog.open()}
+                FirmwareActionButton{paletteSource:planView.theme;objectName:"openDongleFirmwareButton";text:planView.tr("Обновление USB-приёмника…");enabled:!planView.locked||!!planView.plan.selectionLocked;onClicked:dongleDialog.open()}
             }
             RowLayout {
                 visible:!planView.plan.binaryPinned
@@ -269,9 +269,9 @@ ColumnLayout {
     Flow {
         Layout.fillWidth:true;spacing:8
         Label{text:planView.tr("Проверка и запись");font.bold:true;color:planView.theme.textMain;topPadding:10;bottomPadding:10}
-        ActionButton{paletteSource:planView.theme;primary:true;objectName:"nativeInspectButton";text:planView.tr("Считать версии");enabled:!planView.locked&&!!planView.plan.canInspect;onClicked:planView.firmware.inspectFirmwarePlan()}
-        ActionButton{paletteSource:planView.theme;primary:true;objectName:"nativeDryRunButton";text:planView.tr("Проверить без записи");enabled:!planView.locked&&!!planView.plan.canDryRun&&planView.plan.nextChip!=="dongle";onClicked:planView.firmware.dryRunFirmwarePlan()}
-        ActionButton{
+        FirmwareActionButton{paletteSource:planView.theme;primary:true;objectName:"nativeInspectButton";text:planView.tr("Считать версии");enabled:!planView.locked&&!!planView.plan.canInspect;onClicked:planView.firmware.inspectFirmwarePlan()}
+        FirmwareActionButton{paletteSource:planView.theme;primary:true;objectName:"nativeDryRunButton";text:planView.tr("Проверить без записи");enabled:!planView.locked&&!!planView.plan.canDryRun&&planView.plan.nextChip!=="dongle";onClicked:planView.firmware.dryRunFirmwarePlan()}
+        FirmwareActionButton{
             paletteSource:planView.theme;danger:true
             objectName:"nativeFlashButton"
             text:planView.plan.nextChip&&planView.plan.nextChip!=="dongle"?planView.tr("Прошить")+" "+planView.chipLabel(planView.plan.nextChip)+"…":planView.tr("Прошить…")
@@ -355,7 +355,7 @@ ColumnLayout {
             Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.textDim;text:planView.tr("Для чтения резервной копии нужен служебный компонент. Его можно один раз загрузить с GitHub; программа проверит SHA-256 и сохранит локально.")}
             RowLayout {
                 Layout.fillWidth:true
-                ActionButton{objectName:"prepareSILoaderButton";paletteSource:planView.theme;primary:true;text:planView.plan.loaderPreparing?planView.tr("Подготовка…"):planView.tr("Подготовить SI");enabled:!planView.locked&&!planView.selectionLocked;onClicked:planView.firmware.prepareSILoader()}
+                FirmwareActionButton{objectName:"prepareSILoaderButton";paletteSource:planView.theme;primary:true;text:planView.plan.loaderPreparing?planView.tr("Подготовка…"):planView.tr("Подготовить SI");enabled:!planView.locked&&!planView.selectionLocked;onClicked:planView.firmware.prepareSILoader()}
                 Button{text:planView.tr("Выбрать локальный файл…");enabled:!planView.locked&&!planView.selectionLocked;onClicked:localLoaderDialog.open()}
                 Item{Layout.fillWidth:true}
             }
@@ -392,9 +392,9 @@ ColumnLayout {
                 RowLayout {
                     Layout.fillWidth:true
                     BusyIndicator{running:planView.locked;visible:running;Layout.preferredWidth:24;Layout.preferredHeight:24}
-                    ActionButton{paletteSource:planView.theme;primary:true;objectName:"dongleInspectButton";text:planView.tr("Считать версии");enabled:!planView.locked&&!!planView.plan.canInspect;onClicked:planView.firmware.inspectFirmwarePlan()}
-                    ActionButton{paletteSource:planView.theme;primary:true;objectName:"dongleCheckButton";text:planView.tr("Проверить без записи");enabled:!planView.locked&&!!planView.plan.canDryRun&&planView.plan.nextChip==="dongle";onClicked:planView.firmware.dryRunFirmwarePlan()}
-                    ActionButton{paletteSource:planView.theme;danger:true;objectName:"dongleFlashButton";text:planView.tr("Прошить…");enabled:!planView.locked&&!!planView.plan.canFlash&&planView.plan.nextChip==="dongle";onClicked:nativeFlashDialog.ask()}
+                    FirmwareActionButton{paletteSource:planView.theme;primary:true;objectName:"dongleInspectButton";text:planView.tr("Считать версии");enabled:!planView.locked&&!!planView.plan.canInspect;onClicked:planView.firmware.inspectFirmwarePlan()}
+                    FirmwareActionButton{paletteSource:planView.theme;primary:true;objectName:"dongleCheckButton";text:planView.tr("Проверить без записи");enabled:!planView.locked&&!!planView.plan.canDryRun&&planView.plan.nextChip==="dongle";onClicked:planView.firmware.dryRunFirmwarePlan()}
+                    FirmwareActionButton{paletteSource:planView.theme;danger:true;objectName:"dongleFlashButton";text:planView.tr("Прошить…");enabled:!planView.locked&&!!planView.plan.canFlash&&planView.plan.nextChip==="dongle";onClicked:nativeFlashDialog.ask()}
                 }
                 Button{text:planView.tr("Отменить");visible:planView.firmware.busy&&!planView.firmware.externalPending&&!!planView.firmware.operation;enabled:visible;onClicked:planView.firmware.cancelOperation()}
             }

@@ -19,7 +19,9 @@ class QmlStaticTests(unittest.TestCase):
     def test_qml_has_no_automatic_device_read(self):
         text = '\n'.join(path.read_text(encoding='utf-8')
                          for path in (QT_DIR / 'qml').glob('*.qml'))
-        self.assertNotIn('Component.onCompleted', text)
+        passive_catalog_loader = 'Component.onCompleted: if (active) setSource("FirmwareCatalogPanel.qml", {catalog: firmwareCatalogController, firmware: firmwarePage.firmware, theme: firmwarePage.theme, translator: firmwarePage.tr})'
+        self.assertLessEqual(text.count(passive_catalog_loader), 1)
+        self.assertNotIn('Component.onCompleted', text.replace(passive_catalog_loader, ''))
         self.assertNotIn('Timer {', text)
         for needle in (
                 'bridge.readDevice()', 'Считать с устройства',
