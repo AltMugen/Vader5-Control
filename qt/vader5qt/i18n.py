@@ -12,6 +12,25 @@ except ImportError:  # pragma: no cover - offline tests may only have PyQt6
 
 
 _RAW = r'''
+Загрузка прошивок|||Firmware downloads
+Загрузки не прошивают устройство. Перед записью обязательны обычные проверки совместимости и отдельное подтверждение.|||Downloads never flash the device. Standard compatibility checks and separate confirmation remain required.
+Официальные Flydigi|||Official Flydigi
+Основной проект Савелия|||Savely's upstream project
+Форк AltMugen|||AltMugen fork
+Обновить список|||Refresh releases
+Проверенные прямые ссылки: комплект Main 7.2.2.8, RF 1.0.4.8, USB 0.4.8.5. Официальный прямой SI и старые версии недоступны; используйте локальные файлы. SI 3.6.0.5 имеется в релизе форка.|||Verified direct links: Main 7.2.2.8, RF 1.0.4.8, USB 0.4.8.5. No direct official SI or older versions; use local files. SI 3.6.0.5 is available in the fork release.
+Версии компонентов определяются по проверенному образу. Релизы могут быть экспериментальными. Без поддерживаемых метаданных файл доступен только для ручной проверки.|||Component versions are determined from a verified image. Releases may be experimental. Without supported metadata a file is available for manual review only.
+Для Main 7.2.2.8 нужны совместимые SI 3.6.0.5 и RF 1.0.4.8; приёмник обновляется отдельно. Перед записью проверьте версии и сохраните резервную копию.|||Main 7.2.2.8 requires compatible SI 3.6.0.5 and RF 1.0.4.8; update the receiver separately. Check versions and back up before writing.
+Выберите компонент|||Select a component
+Предварительный релиз|||Pre-release
+SHA-256 указан источником|||SHA-256 supplied by source
+Нет доверенного SHA-256|||No trusted SHA-256
+Скачать выбранный файл|||Download selected file
+Ошибка загрузки или списка:|||Catalog or download error:
+SHA-256 и классификация подтверждены. Требуется обычная проверка устройства.|||SHA-256 and classification verified. Standard device checks remain required.
+SHA-256 подтверждён, но совместимость не установлена. Нельзя добавить в план записи.|||SHA-256 verified, but compatibility is unknown. Cannot add to flashing plan.
+Непроверенный файл. Нельзя добавить в план записи.|||Unverified file. Cannot add to flashing plan.
+Добавить проверенный файл в план|||Add verified file to plan
 Linux не видит все HID-интерфейсы геймпада. Если терминал завершён, переподключите USB, затем считайте версии. Не прошивайте при неполном подключении.|||Linux cannot see all controller HID interfaces. Once the terminal has exited, reconnect USB and read versions. Do not flash with incomplete connectivity.
 Результат записи не подтверждён. Не отключайте питание или USB, сохраните вывод терминала и не повторяйте запись вслепую.|||Writing result is unconfirmed. Keep power and USB connected, save terminal output, and do not retry blindly.
 

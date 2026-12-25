@@ -222,6 +222,12 @@ Item {
                     }
                 }
             }
+            Loader {
+                active: typeof firmwareCatalogController !== "undefined" && firmwareCatalogController !== null
+                visible: active && status === Loader.Ready
+                Layout.fillWidth: true
+                Component.onCompleted: if (active) setSource("FirmwareCatalogPanel.qml", {catalog: firmwareCatalogController, firmware: firmwarePage.firmware, theme: firmwarePage.theme, translator: firmwarePage.tr})
+            }
             NativeFirmwarePlan {
                 visible: !firmware.linksOnly
                 firmware: firmwarePage.firmware

@@ -54,6 +54,15 @@ def main():
     engine.rootContext().setContextProperty('i18n', i18n)
     firmware = FirmwareController(app)
     engine.rootContext().setContextProperty('firmwareController', firmware)
+    # Optional independent module. Legacy local-file flasher remains available.
+    catalog = None
+    if os.environ.get('VADER5_FIRMWARE_CATALOG', '1') != '0':
+        try:
+            from vader5qt.firmware_catalog_qt import CatalogController
+            catalog = CatalogController(app)
+        except ImportError:
+            pass  # Old releases may omit the optional module entirely.
+    engine.rootContext().setContextProperty('firmwareCatalogController', catalog)
     bridge = Bridge()
     firmware.bind_bridge(bridge)
     config = (os.environ.get('APPDATA') if sys.platform == 'win32'

@@ -84,3 +84,34 @@ python -B -m unittest discover -s gui/tests
 - Порядок нативного перехода: RF 1.0.4.8 → SI 3.6.0.5 → Main 7.2.2.8; приёмник отдельно. Если свежий inspect подтверждает уже совместимую SI, дополнительный образ не нужен (версия не доказательство побайтного совпадения); для RF/приёмника проверяется и CRC, для Main равная версия не означает равный образ. При несовместимых SI/RF Main блокируется, даже если его файл выбран. Для SI нужен только целевой заводской UFW и проверенный локальный кеш RAM-загрузчика; исходная память проверяется по закреплённому SHA-256, полный бэкап автоматически сохраняется до записи. Для обратного перехода порядок Main 7.1.5.4 → SI 3.5.1.8, RF и приёмник не меняются.
 - Сначала inspect, затем verify + dry run только для следующего компонента. Запись — отдельное подтверждение с SHA-256 и видимый терминал, где CLI сам проверяет устройство и запрашивает ввод. Не вводим пароли или подтверждения и не запускаем следующий этап автоматически. После записи пройдите новый inspect. Ручной режим/старый заводской инструмент остаётся отдельно свёрнутым; не смешивайте сценарии. Windows проверен только в Wine, физический USB/SI не проверен; права администратора вводятся вручную. Восстановление после сбоя не обещано. Если BR23 не получил SCSI-интерфейс и журнал однозначно подтверждает, что запись не началась, после полного завершения терминала отключите USB, удерживайте Start 8 секунд, оставьте устройство выключенным минимум 20 секунд, затем включите и подключите кабель. Этот порядок наблюдался на одном аппарате и не гарантирует восстановление; заново считайте версии. При неопределённой записи не отключайте питание и не повторяйте прошивку вслепую.
 - `QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software python -B qt/tests/native_firmware_ui_smoke.py /tmp/vader-native-ui` — fake-план, реальное синтетическое drag/drop событие, покомпонентное подтверждение в UI без запуска CLI или доступа к устройству.
+
+### Optional firmware download catalog
+
+The catalog is a separate, download-only module (`vader5qt/firmware_catalog.py`,
+`vader5qt/firmware_catalog_qt.py`, `qml/FirmwareCatalogPanel.qml`). The old local-file
+flasher and pinned native executable are unchanged. Set
+`VADER5_FIRMWARE_CATALOG=0` when launching to disable the catalog; packagers can
+omit all three module files and the existing app will still start in legacy mode.
+
+The catalog lists three pinned Flydigi CDN images from [the upstream flashing
+documentation](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw/blob/master/docs/flashing.md),
+plus individual `.bin`/`.ufw` assets from the two public GitHub release repositories.
+No archives or executable files are downloaded. Direct official SI and older stock
+version images are not listed because a public direct vendor endpoint has not been
+verified. The fork publishes a known stock SI 3.6.0.5 image separately. Current
+firmware compatibility still depends on the selected kit and existing device plan.
+
+Downloads require a user click; GitHub transport SHA-256 digests and pinned stock
+hashes are checked before saving. Unknown/no-digest images cannot be added to the
+plan. A verified transport digest alone is not proof of hardware compatibility.
+Fork images use separately downloaded, digest-checked published metadata where
+available. For precisely pinned upstream v0.1.0 images only, the catalog creates
+an explicit local planner declaration based on the release's documented factory
+versions and tagged commit; it is not a publisher signature. Unknown future
+upstream images without supported metadata remain download-only. The existing
+native verifier, per-component confirmation, compatibility and backup rules are
+not bypassed. A normal separate click adds a recognized download to the existing
+plan; the catalog never inspects devices or calls the flashing CLI.
+
+Offline verification: `PYTHONPATH=qt python -m unittest discover -s qt/tests -p test_firmware_catalog.py` and `QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software PYTHONPATH=qt python qt/tests/firmware_catalog_ui_smoke.py` (mocked network and
+ fake flasher, both enabled/disabled states). Windows is not yet physically tested.
