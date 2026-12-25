@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 ScrollView {
     id: page
+    objectName: "vibrationScroll"
     function tr(text) {
         if (typeof i18n !== "undefined" && i18n)
             return i18n.tr(text, (typeof bridge !== "undefined" && bridge && bridge.language) ? bridge.language : "ru")

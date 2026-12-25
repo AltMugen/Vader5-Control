@@ -1,8 +1,9 @@
-"""Qualified GPA6 vibration controls: XMUL feedback curves, not HAPT modes.
+"""Qualified GPA6 vibration controls: XMUL curves, read-only HAPT, optional HCFG.
 
 Main's CURRENT_MAPPING accepts A4; CURRENT_HAPTICS is read-only here. A7
-schedules a global flush, not a flash readback. 0x12 is a bounded *input*
-rumble request, not four independent physical motor commands.
+schedules a global flush, not a flash readback. HCFG v1 uses a separate
+synchronous A4 commit, no A7. 0x12 is a bounded input rumble request;
+qualified HCFG firmware interprets four V2 bytes, never measured motor output.
 """
 from dataclasses import dataclass, replace
 import json
@@ -22,6 +23,7 @@ class MotorRead:
     mapping: MappingCurves
     # Stored HAPT modes, presets, override modes; all informational only.
     haptics: tuple | None
+    source: "HapticSource | None" = None
 
 
 @dataclass(frozen=True)
@@ -98,10 +100,11 @@ def read_motors(snapshot, receiver_factory=None):
     with factory(snapshot.config.device) as receiver:
         mapping, fingerprint = _read_mapping(receiver, snapshot)
         haptics = _read_haptics(receiver, snapshot)
+        source = _read_hcfg(receiver, snapshot)
         _scope(receiver, snapshot)
         if receiver.gpa6_ram_info(5) != fingerprint:
             raise protocol.DeviceError('rgb_stale')
-        return MotorRead(mapping, haptics)
+        return MotorRead(mapping, haptics, source)
 
 
 def _verified_backup(snapshot, before, backup_dir, section="vibration"):
@@ -136,9 +139,9 @@ def apply_motors(snapshot, before, changes, backup_dir=None, receiver_factory=No
     after = edit_feedback(before.mapping, changes)
     if after.raw == before.mapping.raw:
         raise protocol.DeviceError('motor_format', 'no feedback changes')
-    after, haptics, fresh, backup = _apply_mapping(snapshot, before.mapping, after, backup_dir,
+    after, haptics, fresh, backup, source = _apply_mapping(snapshot, before.mapping, after, backup_dir,
                                                    receiver_factory, sleep=sleep, section="vibration")
-    return MotorWrite(MotorRead(after, haptics), fresh, True, backup)
+    return MotorWrite(MotorRead(after, haptics, source), fresh, True, backup)
 
 
 @dataclass(frozen=True)
@@ -155,7 +158,7 @@ def apply_axes(snapshot, before, changes, backup_dir=None, receiver_factory=None
     after = edit_axes(before, changes)
     if after.raw == before.raw:
         raise protocol.DeviceError('input_format')
-    after, _, fresh, backup = _apply_mapping(snapshot, before, after, backup_dir,
+    after, _, fresh, backup, _ = _apply_mapping(snapshot, before, after, backup_dir,
                                             receiver_factory, sleep=sleep, section="axis")
     return AxisWrite(after, fresh, True, backup)
 
@@ -203,7 +206,8 @@ def _apply_mapping(snapshot, before, after, backup_dir, receiver_factory, *, sle
         if (model.snapshot_key(fresh) != model.snapshot_key(snapshot) or fresh.state_token != state
                 or fresh.probes.get(5) != probes[5]):
             raise protocol.DeviceError('rgb_stale')
-        return after, haptics, fresh, backup
+        source = _read_hcfg(receiver, fresh) if section == "vibration" else None
+        return after, haptics, fresh, backup, source
 
 
 def pulse(snapshot, left, right, receiver_factory=None, *, sleep=time.sleep):
@@ -225,3 +229,127 @@ def pulse(snapshot, left, right, receiver_factory=None, *, sleep=time.sleep):
                 sleep(.05)
         finally:
             receiver.send_gpa6(0x12, b'\0' * 4)
+
+
+@dataclass(frozen=True)
+class HapticSource:
+    slot: int
+    raw: bytes
+    fingerprint: tuple
+
+    @property
+    def policy(self):
+        return self.raw[5]
+
+
+def hcfg_qualifies(snapshot):
+    # Firmware version is shared with stock. Only the exact custom record
+    # plus a qualified GPA6 identity and LSTA extension provides capability.
+    return bool(input_service.gpa6_input_available(snapshot) and model.snapshot_supports_extensions(snapshot))
+
+
+def _read_hcfg(receiver, snapshot, *, require_access=False):
+    if not hcfg_qualifies(snapshot):
+        return None
+    _scope(receiver, snapshot, require_access=require_access)
+    try:
+        status, slot, total, crc = receiver.gpa6_record_digest(12)
+    except (protocol.DeviceError, OSError, ValueError):
+        if require_access:
+            raise
+        return None  # optional unknown record on older qualified custom firmware
+    if status != 0 or total != 8:
+        return None
+    if slot != snapshot.config.profile:
+        raise protocol.DeviceError('rgb_profile')
+    got, fingerprint, raw = receiver.read_ram_gpa6(12, expected_slot=slot)
+    if got != slot or fingerprint != (slot, total, crc):
+        raise protocol.DeviceError('rgb_stale')
+    if (len(raw) != 8 or raw[:5] != b'HCFG\x01' or raw[5] > 3 or raw[6:] != b'\0\0'):
+        return None
+    _scope(receiver, snapshot, require_access=require_access)
+    if receiver.gpa6_ram_info(12) != fingerprint:
+        raise protocol.DeviceError('rgb_stale')
+    return HapticSource(slot, raw, fingerprint)
+
+
+def _hcfg_backup(snapshot, before, backup_dir):
+    directory = service._scoped_backup_directory(snapshot, backup_dir)
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = directory / ('hcfg-before-%d-profile%d.json' % (time.time_ns(), before.slot + 1))
+    record = {'device': snapshot.config.device, 'profile': before.slot,
+              'format': 'gpa6-hcfg-v1', 'raw': before.raw.hex(), 'crc32': before.fingerprint[2]}
+    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    with os.fdopen(fd, 'w', encoding='utf-8') as stream:
+        json.dump(record, stream, indent=2)
+        stream.flush(); os.fsync(stream.fileno())
+    if json.loads(path.read_text(encoding='utf-8')) != record:
+        raise protocol.DeviceError('rgb_verify', 'HCFG backup mismatch')
+    return path
+
+
+def apply_source(snapshot, before, policy, backup_dir=None, receiver_factory=None):
+    """Independent active-profile HCFG transaction, no A7 or blind retry.
+
+    Qualified firmware commits and verifies its separate persistent record
+    synchronously before A4 ACK. Host verifies exact active RAM readback;
+    it does not independently inspect flash or claim measured motor output.
+    """
+    if not editable(snapshot) or not isinstance(before, MotorRead) or not isinstance(before.source, HapticSource) or type(policy) is not int or not 0 <= policy <= 3 or policy == before.source.policy:
+        raise protocol.DeviceError('motor_format')
+    slot = snapshot.config.profile
+    expected_raw = b'HCFG\x01' + bytes((policy, 0, 0))
+    fingerprint = (slot, 8, zlib.crc32(expected_raw) & 0xffffffff)
+    factory = receiver_factory or compat.lighting.Receiver
+    with factory(snapshot.config.device) as receiver:
+        mapping, _ = _read_mapping(receiver, snapshot, require_access=True)
+        if mapping != before.mapping or _read_hcfg(receiver, snapshot, require_access=True) != before.source:
+            raise protocol.DeviceError('rgb_stale')
+        backup = _hcfg_backup(snapshot, before.source, backup_dir)
+        def guard():
+            _scope(receiver, snapshot, require_access=True)
+            if _read_hcfg(receiver, snapshot, require_access=True) != before.source:
+                raise protocol.DeviceError('rgb_stale')
+        # Firmware's HCFG-specific A4 generation guard rejects a stale commit.
+        receiver.write_ram_gpa6(12, expected_raw, slot, expected_before=before.source.fingerprint, before_commit=guard)
+        current = _read_hcfg(receiver, snapshot, require_access=True)
+        if current != HapticSource(slot, expected_raw, fingerprint):
+            raise protocol.DeviceError('rgb_verify', 'HCFG readback mismatch')
+        fresh = service.collect_snapshot(receiver, probe_custom=True)
+        if (model.snapshot_key(fresh) != model.snapshot_key(snapshot) or fresh.state_token != snapshot.state_token or fresh.probes != snapshot.probes or fresh.global_raw != snapshot.global_raw):
+            raise protocol.DeviceError('rgb_stale')
+        if _read_hcfg(receiver, fresh, require_access=True) != current:
+            raise protocol.DeviceError('rgb_verify', 'HCFG post-commit readback mismatch')
+        haptics = _read_haptics(receiver, fresh)
+        if haptics != before.haptics:
+            raise protocol.DeviceError('rgb_stale')
+        _scope(receiver, fresh, require_access=True)
+        if receiver.gpa6_ram_info(12) != fingerprint:
+            raise protocol.DeviceError('rgb_stale')
+        return MotorWrite(MotorRead(mapping, haptics, current), fresh, False, backup)
+
+
+def pulse_four(snapshot, before, left, right, lt, rt, receiver_factory=None, *, sleep=time.sleep):
+    """Bounded explicit V2 request; no ACK and no physical feedback claim."""
+    levels = (left, right, lt, rt)
+    if not hcfg_qualifies(snapshot) or not isinstance(before, MotorRead) or not isinstance(before.source, HapticSource) or any(type(v) is not int or not 0 <= v <= 100 for v in levels):
+        raise protocol.DeviceError('motor_format')
+    payload = bytes((value * 255 + 50) // 100 for value in levels)
+    factory = receiver_factory or compat.lighting.Receiver
+    with factory(snapshot.config.device) as receiver:
+        mapping, _ = _read_mapping(receiver, snapshot, require_access=True)
+        if mapping != before.mapping or _read_hcfg(receiver, snapshot, require_access=True) != before.source:
+            raise protocol.DeviceError('rgb_stale')
+        try:
+            for _ in range(5):
+                receiver.send_gpa6(0x12, payload)
+                sleep(.05)
+        finally:
+            failure = None
+            for _ in range(3):
+                try:
+                    receiver.send_gpa6(0x12, bytes(4))
+                except Exception as error:
+                    failure = error
+            if failure is not None:
+                raise protocol.DeviceError('rgb_verify', 'Vibration stop delivery not confirmed; stop attempts sent') from failure

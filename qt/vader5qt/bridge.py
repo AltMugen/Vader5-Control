@@ -119,6 +119,7 @@ class Bridge(QObject):
         self._motor_config = None
         self._gpa6_motor = None
         self._gpa6_motor_changes = {}
+        self._gpa6_hcfg_draft = None
         self._gpa6_motor_write_enabled = False
         self._motor_gains = [0, 0, 0, 0]
         self._motor_enabled = [False, False]
@@ -350,6 +351,7 @@ class Bridge(QObject):
             self._gpa6_axis_write_section = ''
             self._gpa6_motor = None
             self._gpa6_motor_changes = {}
+            self._gpa6_hcfg_draft = None
             self._gpa6_motor_write_enabled = False
             self._status = 'Кривые записаны и проверены. A7 запрошен; Flash не проверена.'
             self.snapshotChanged.emit()
@@ -649,6 +651,7 @@ class Bridge(QObject):
         self._motor_config = None
         self._gpa6_motor = None
         self._gpa6_motor_changes = {}
+        self._gpa6_hcfg_draft = None
         self._gpa6_motor_write_enabled = False
         self._motor_gains = [0, 0, 0, 0]
         self._motor_enabled = [False, False]
@@ -1628,6 +1631,7 @@ class Bridge(QObject):
         self._gpa6_axis_changes = {}
         self._gpa6_axis_write_section = ""
         self._gpa6_motor_changes = {}
+        self._gpa6_hcfg_draft = None
         self._gpa6_motor_write_enabled = False
         self.inputChanged.emit()
         self.motorChanged.emit()
@@ -2146,6 +2150,7 @@ class Bridge(QObject):
         self._gpa6_axis_changes = {}
         self._gpa6_axis_write_section = ""
         self._gpa6_motor_changes = {}
+        self._gpa6_hcfg_draft = None
         self._gpa6_motor_write_enabled = False
         self.inputChanged.emit()
         self.motorChanged.emit()
@@ -2696,7 +2701,7 @@ class Bridge(QObject):
         return rows
 
     def _set_gpa6_motor_field(self, tag, field, value):
-        if self.busy or not self.gpa6MotorWritable:
+        if self.busy or not self.gpa6MotorWritable or self.gpa6SourcePending:
             return
         curve = next((row for row in self._gpa6_motor[1].mapping.motors if row.tag == tag), None)
         if curve is None or not curve.available or (field == 'enabled' and tag not in (8, 9)):
@@ -2724,11 +2729,12 @@ class Bridge(QObject):
     def resetGpa6MotorDraft(self):
         if not self.busy:
             self._gpa6_motor_changes.clear()
+            self._gpa6_hcfg_draft = None
             self.motorChanged.emit()
 
     @Slot()
     def applyGpa6Motors(self):
-        if self.busy or not self.gpa6MotorPending or not self._gpa6_motor_write_enabled:
+        if self.busy or not self.gpa6MotorPending or not self._gpa6_motor_write_enabled or self.gpa6SourcePending:
             return
         self._gpa6_motor_write_enabled = False
         self.motorChanged.emit()
@@ -2742,6 +2748,7 @@ class Bridge(QObject):
             self._gpa6_axis_write_section = ""
             self._gpa6_motor = (written.snapshot, written.result)
             self._gpa6_motor_changes = {}
+            self._gpa6_hcfg_draft = None
             self._gpa6_motor_write_enabled = False
             self._status = 'Кривые вибрации записаны и проверены. A7 запрошен; Flash не проверена.'
             self.snapshotChanged.emit()
@@ -2755,9 +2762,80 @@ class Bridge(QObject):
                       lambda: gpa6_vibration.apply_motors(snapshot, before, changes, self._backup_dir),
                       done, 'Запись кривых вибрации с резервной копией и проверкой…')
 
+    @Property(bool, notify=motorChanged)
+    def gpa6SourceAvailable(self):
+        return bool(self.state.snapshot_fresh and self._gpa6_motor and
+                    self._gpa6_motor[0] == self.state.snapshot and
+                    gpa6_vibration.hcfg_qualifies(self.state.snapshot) and
+                    self._gpa6_motor[1].source is not None)
+
+    @Property(int, notify=motorChanged)
+    def gpa6SourcePolicy(self):
+        if not self.gpa6SourceAvailable:
+            return -1
+        return self._gpa6_hcfg_draft if self._gpa6_hcfg_draft is not None else self._gpa6_motor[1].source.policy
+
+    @Property(int, notify=motorChanged)
+    def gpa6SourceStoredPolicy(self):
+        return self._gpa6_motor[1].source.policy if self.gpa6SourceAvailable else -1
+
+    @Property(bool, notify=motorChanged)
+    def gpa6SourcePending(self):
+        return bool(self.gpa6SourceAvailable and self._gpa6_hcfg_draft is not None)
+
+    @Property(bool, notify=motorChanged)
+    def gpa6SourceWritable(self):
+        return bool(self.gpa6SourceAvailable and self.gpa6MotorWritable and not self._gpa6_motor_changes)
+
+    @Property(bool, notify=motorChanged)
+    def gpa6FourTestAvailable(self):
+        return bool(self.gpa6SourceAvailable and self.gpa6TestAvailable)
+
+    @Slot(int)
+    def setGpa6SourcePolicy(self, policy):
+        if self.busy or not self.gpa6SourceWritable or not 0 <= policy <= 3:
+            return
+        self._gpa6_hcfg_draft = None if policy == self.gpa6SourceStoredPolicy else policy
+        self.motorChanged.emit()
+
+    @Slot()
+    def resetGpa6SourceDraft(self):
+        if self.busy:
+            return
+        self._gpa6_hcfg_draft = None
+        self.motorChanged.emit()
+
+    @Slot()
+    def applyGpa6Source(self):
+        if self.busy or not self.gpa6SourceWritable or not self.gpa6SourcePending:
+            return
+        snapshot, before = self._gpa6_motor
+        policy = self._gpa6_hcfg_draft
+        self._gpa6_motor_write_enabled = False
+        self.motorChanged.emit()
+
+        def done(written):
+            self.state.apply_snapshot(written.snapshot)
+            # HCFG has independent storage; A1 and XMUL digest verified unchanged.
+            # Preserve unrelated drafts on the exact same scoped snapshot.
+            if self._gpa6_input and self._gpa6_input[0] == snapshot:
+                self._gpa6_input = (written.snapshot, self._gpa6_input[1])
+            if self._mapping_source == snapshot:
+                self._mapping_source = written.snapshot
+            if self._global_draft_source == snapshot:
+                self._global_draft_source = written.snapshot
+            self._gpa6_motor = (written.snapshot, written.result)
+            self._gpa6_hcfg_draft = None
+            self._status = self._loc('Источник вибрации сохранён прошивкой; активный профиль проверен. Flash отдельно не проверена.')
+            self.snapshotChanged.emit(); self.motorChanged.emit(); self.inputChanged.emit(); self.mappingChanged.emit(); self.hardwareChanged.emit(); self.draftChanged.emit(); self.tilesChanged.emit()
+            self._refresh_preview()
+
+        self._run_job('write_gpa6_hcfg', lambda: gpa6_vibration.apply_source(snapshot, before, policy, self._backup_dir),
+                      done, self._loc('Запись источника вибрации с резервной копией…'))
+
     @Slot()
     def testGpa6Vibration(self):
-        if self.busy or not self.gpa6TestAvailable:
+        if self.busy or not self.gpa6TestAvailable or self.gpa6SourcePending:
             return
         try:
             blocked = input_service.backend.active('padctl') or input_service.backend.steam_running()
@@ -2767,13 +2845,15 @@ class Bridge(QObject):
             self._set_status(model.ERROR_MESSAGES['motor_hint'], model.ERROR_MESSAGES['motor_hint'])
             return
         snapshot = self.state.snapshot
-        levels = tuple(self._rumble_levels[:2])
+        four = self.gpa6FourTestAvailable
+        levels = tuple(self._rumble_levels if four else self._rumble_levels[:2])
+        before = self._gpa6_motor[1] if four else None
 
         def done(_result):
-            self._status = 'Команда L/R отправлена и остановлена; фактическое движение не проверено.'
+            self._status = self._loc('Команда четырёх каналов отправлена, нулевой сигнал отправлен; фактическое движение не проверено.') if four else 'Команда L/R отправлена и остановлена; фактическое движение не проверено.'
 
-        self._run_job('test_gpa6_vibration', lambda: gpa6_vibration.pulse(snapshot, *levels),
-                      done, 'Короткий тест игрового отклика L/R…')
+        self._run_job('test_gpa6_vibration', lambda: gpa6_vibration.pulse_four(snapshot, before, *levels) if four else gpa6_vibration.pulse(snapshot, *levels),
+                      done, self._loc('Короткий тест четырёх каналов…') if four else 'Короткий тест игрового отклика L/R…')
 
     @Slot()
     def readMotors(self):
@@ -2783,6 +2863,7 @@ class Bridge(QObject):
             snapshot = self.state.snapshot
             self._gpa6_motor = None
             self._gpa6_motor_changes.clear()
+            self._gpa6_hcfg_draft = None
             self._gpa6_motor_write_enabled = False
             self.motorChanged.emit()
 
