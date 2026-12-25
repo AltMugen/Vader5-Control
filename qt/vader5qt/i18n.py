@@ -671,6 +671,8 @@ GPA6: независимая проверка четырёх моторов по
 Покой:|||Idle:
 Внешняя программа|||Third-party application
 Управление занято внешней программой. Закройте её и обновите снимок.|||A third-party application controls the device. Close it and refresh the snapshot.
+Настройка доступа сторонних программ. Изменение только по кнопке «Применить».|||Third-party access setting. Changes are applied only with the Apply button.
+Доступ изменён и проверен обратным чтением.|||Access changed and verified by reading it back.
 Общая настройка всех профилей. Запрет отзывает управление внешних программ. Изменение только по кнопке «Применить».|||Global setting for all profiles. Disabling revokes third-party control. Changes require Apply.
 Изменение доступа и проверка обратным чтением…|||Changing access and verifying readback…
 Доступ проверен в RAM. Запись во флеш отложена прошивкой; постоянное сохранение не подтверждено.|||Access verified in RAM. Firmware defers flash writes; persistence is not confirmed.

@@ -825,7 +825,8 @@ class Bridge(QObject):
         access = (snapshot.info.get('access') if snapshot else None)
         supported = access_service.available(snapshot)
         current = bool(self.state.snapshot_fresh and supported)
-        return {'visible': bool(snapshot and snapshot.dialect == 'gpa6'),
+        return {'visible': bool(snapshot and (snapshot.dialect == 'gpa6' or access_service.legacy_available(snapshot))),
+                'legacy':bool(snapshot and snapshot.dialect=='legacy'),
                 'supported': current,
                 'enabled': bool(access and access.enabled),
                 'claimed': bool(access and access.owner),
@@ -844,8 +845,8 @@ class Bridge(QObject):
                 self.invalidate_snapshot()
                 raise input_service.protocol.DeviceError('rgb_stale')
             self._on_read_finished({'ok': True, 'snapshot': fresh})
-            self._status = ('Доступ проверен в RAM. Запись во флеш отложена прошивкой; '
-                            'постоянное сохранение не подтверждено.')
+            self._status = ('Доступ изменён и проверен обратным чтением.' if snapshot.dialect=='legacy' else
+                            'Доступ проверен в RAM. Запись во флеш отложена прошивкой; постоянное сохранение не подтверждено.')
 
         self._run_job('third_party', lambda: access_service.apply(
             snapshot, enabled, self._backup_dir), done,

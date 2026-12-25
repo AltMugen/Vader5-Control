@@ -35,6 +35,25 @@ def endpoints():
     return result
 
 
+def legacy_access_qualified(info):
+    """Only legacy Vader 5 Pro (F5) protocol 7.1.4.1–7.1.x."""
+    version=info.get('firmware_value')
+    access=info.get('access')
+    return (info.get('dialect')=='legacy' and info.get('device_type')==130
+            and type(version) is int and 0x7141<=version<0x7200
+            and info.get('access_writable') is True
+            and info.get('connection') in ('USB','USB receiver')
+            and bool(info.get('device')) and isinstance(access, AccessStatus)
+            and len(access.flags)==5 and all(v in (0,1) for v in access.flags)
+            and access.enabled==bool(access.flags[4]))
+
+
+def legacy_access_identity(info):
+    return tuple(info.get(key) for key in ('device','dialect','device_type','connection',
+        'firmware_value','receiver_firmware','board_firmware','aux_firmware',
+        'radio_firmware','features'))
+
+
 class Session:
     def __init__(self, device=None):
         self.fd = self.lock = None
@@ -432,12 +451,16 @@ class Session:
                 # Do not send a write for that branch until its transport is traced.
                 'access_writable': 0x7141 <= version < 0x7200}
 
-    def set_access(self, enabled):
+    def set_access(self, enabled, *, expected_info=None):
         if not isinstance(enabled, bool):
             raise ValueError("Access state must be boolean")
         before = self.information()
-        if not before['access_writable']:
+        if not legacy_access_qualified(before) or before['device']!=self.device:
             raise DeviceError('access_unsupported')
+        if expected_info is not None and (not legacy_access_qualified(expected_info)
+                or legacy_access_identity(before)!=legacy_access_identity(expected_info)
+                or before['access']!=expected_info['access']):
+            raise DeviceError('rgb_stale')
         if before['access'].owner:
             raise DeviceError('device_owned', before['access'].owner)
         if before['access'].enabled != enabled:
@@ -445,7 +468,8 @@ class Session:
             self.send(0x11, b'\xff\xff\xff\xff' + bytes([enabled]))
             time.sleep(.08)
         after = self.information()
-        if (after['access'].enabled != enabled or
+        if (not legacy_access_qualified(after) or legacy_access_identity(after)!=legacy_access_identity(before)
+                or after['access'].enabled != enabled or
                 after['access'].flags[:4] != before['access'].flags[:4]):
             raise DeviceError('access_verify')
         return after

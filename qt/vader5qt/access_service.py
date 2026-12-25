@@ -1,4 +1,4 @@
-"""Qualified 7.2.2.8 third-party option (A0/25), never a legacy 0x11 write."""
+"""Separate qualified GPA6 A0/25 and legacy F5 0x11 access options."""
 import binascii
 import os
 from pathlib import Path
@@ -12,13 +12,69 @@ protocol = compat.protocol
 THIRD_PARTY_OFFSET = 49
 
 
-def available(snapshot):
+def gpa6_available(snapshot):
     if snapshot is None or snapshot.dialect != 'gpa6' or not snapshot.config or not snapshot.state_token:
         return False
     info = snapshot.info
     return (info.get('firmware_value') == 0x7228 and info.get('device_type') == 130
             and info.get('features') == 0x27 and info.get('access') is not None
             and snapshot.config.profile == snapshot.state_token[0])
+
+
+def legacy_available(snapshot):
+    if snapshot is None or snapshot.dialect!='legacy' or not snapshot.config:
+        return False
+    info=snapshot.info or {}
+    return (compat.device.legacy_access_qualified(info)
+            and getattr(snapshot.config,'format',None)=='legacy'
+            and snapshot.config.device==info.get('device')
+            and model.snapshot_key(snapshot) is not None)
+
+
+def available(snapshot):
+    return gpa6_available(snapshot) or legacy_available(snapshot)
+
+
+def _legacy_scope(receiver,snapshot,expected_access):
+    info=receiver.information()
+    if (receiver.device!=snapshot.config.device
+            or not compat.device.legacy_access_qualified(info)
+            or compat.device.legacy_access_identity(info)!=compat.device.legacy_access_identity(snapshot.info)
+            or info['access']!=expected_access
+            or receiver.current_profile()!=snapshot.config.profile):
+        raise protocol.DeviceError('rgb_stale')
+    if info['access'].owner:
+        raise protocol.DeviceError('device_owned',info['access'].owner)
+    return info
+
+
+def _apply_legacy(snapshot,enabled,receiver_factory=None):
+    if not legacy_available(snapshot) or type(enabled) is not bool:
+        raise protocol.DeviceError('access_unsupported')
+    prior=snapshot.info['access']
+    if prior.owner:
+        raise protocol.DeviceError('device_owned',prior.owner)
+    factory=receiver_factory or compat.lighting.Receiver
+    with factory(snapshot.config.device) as receiver:
+        info=_legacy_scope(receiver,snapshot,prior)
+        if prior.enabled==enabled:
+            return snapshot
+        # Session.set_access performs its own final information/owner and
+        # exact expected-state check before the existing nullable 0x11 write.
+        # It also verifies the unchanged four other access flags afterwards.
+        after=receiver.set_access(enabled,expected_info=info)
+        if (not compat.device.legacy_access_qualified(after)
+                or compat.device.legacy_access_identity(after)!=compat.device.legacy_access_identity(info)
+                or after['access'].enabled!=enabled
+                or after['access'].flags[:4]!=prior.flags[:4]):
+            raise protocol.DeviceError('access_verify')
+        fresh=service.collect_snapshot(receiver,probe_custom=False)
+        if (not legacy_available(fresh) or model.snapshot_key(fresh)!=model.snapshot_key(snapshot)
+                or compat.device.legacy_access_identity(fresh.info)!=compat.device.legacy_access_identity(info)
+                or fresh.info['access'].enabled!=enabled
+                or fresh.info['access'].flags[:4]!=prior.flags[:4]):
+            raise protocol.DeviceError('access_verify')
+        return fresh
 
 
 def _scope(receiver, snapshot):
@@ -65,7 +121,9 @@ def apply(snapshot, enabled, backup_dir, receiver_factory=None):
     changes; do not send it or claim flash persistence from a RAM read.
     An active third-party claim prevents any change (disabling revokes it).
     """
-    if not available(snapshot) or type(enabled) is not bool:
+    if legacy_available(snapshot):
+        return _apply_legacy(snapshot,enabled,receiver_factory)
+    if not gpa6_available(snapshot) or type(enabled) is not bool:
         raise protocol.DeviceError('access_unsupported')
     prior_access = snapshot.info['access']
     if prior_access.owner:
