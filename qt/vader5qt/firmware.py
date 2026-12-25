@@ -379,6 +379,8 @@ class FirmwareController(QObject):
         self._native_pending_flash = None
         self._native_pending_backup = None
         self._si_prewrite_result = ''
+        self._native_retry_identity = None
+        self._native_retry_check = False
         self._si_postwrite_result = ''
         self._native_postflight = None
         self._native_uncertain = False
@@ -555,6 +557,7 @@ class FirmwareController(QObject):
                 'platformSupported':supported,'platformWarning':warning,
                 'siNotice':si_notice if si_context and not admin_needed else '', 'siConfirmationNotice':si_confirmation,
                 'siAdminNeeded':admin_needed,'adminRestartAvailable':self._admin_restart_callback is not None,
+                'retryStep':bool(self._native_retry_identity), 'uncertain':self._native_uncertain,
                 'adminRestartStatus':self._admin_restart_status,'siPrewriteResult':self._si_prewrite_result,'siPostwriteResult':self._si_postwrite_result,
                 'compatibleEligible':self._compatible_context(identity),'compatibleEnabled':self._compatible_requested,
                 'compatibleLoading':self._compatible_loading,'compatibleStatus':self._compatible_status,
@@ -580,6 +583,8 @@ class FirmwareController(QObject):
                 (self._compatible_source.sha256,self._compatible_source.path) if self._compatible_requested and self._compatible_source else None)
 
     def _native_reset(self, *, files=False):
+        self._native_retry_identity=None
+        self._native_retry_check=False
         self._si_prewrite_result=''
         self._si_postwrite_result=''
         self._admin_restart_status=''
@@ -902,6 +907,7 @@ class FirmwareController(QObject):
             self._finish_action(-1)
 
     def _native_fail(self,error,*,uncertain=False):
+        self._native_retry_check=False
         self._native_chain=[]
         self._native_dry=None
         self._native_stage=None
@@ -924,6 +930,14 @@ class FirmwareController(QObject):
             self._native_process('native-inspect',['inspect'])
         except (FirmwareError,native.PlanError) as error:
             self._native_fail(error)
+
+    @Slot()
+    def retryFirmwareStep(self):
+        # Reuse the selected kit, never a previous inspection or dry-run.
+        if not self._native_retry_identity or not self.nativePlan['canInspect']:
+            return
+        self._native_retry_check=True
+        self.inspectFirmwarePlan()
 
     @Slot()
     def dryRunFirmwarePlan(self):
@@ -952,6 +966,15 @@ class FirmwareController(QObject):
             self._native_process(action,args)
 
     def _native_verified_identity(self,identity):
+        if self._native_retry_check:
+            self._native_retry_check=False
+            expected=self._native_retry_identity
+            if expected is None or identity.key()!=expected.key():
+                self._native_fail('Устройство изменилось после отменённого шага. Проверьте подключение и версии, затем повторите проверку.',uncertain=True)
+                return
+            self._native_retry_identity=None
+            self._native_uncertain=False
+            self._si_prewrite_result=''
         if getattr(self,'_si_backup_reinspect',False):
             self._native_uncertain=False
             self._si_backup_reinspect=False
@@ -1095,6 +1118,8 @@ class FirmwareController(QObject):
         self._native_pending_flash=(chip,f.sha256,identity)
         self._native_pending_backup=str(backup) if backup else None
         self._native_dry=None
+        self._native_retry_identity=None
+        self._native_retry_check=False
         self._native_stage=None
         try:
             self._launch_external(argv,console,start)
@@ -1304,6 +1329,7 @@ class FirmwareController(QObject):
         self.outputChanged.emit()
         self._external = self._busy = False
         self._operation = ''
+        pending_identity=self._native_pending_flash[2] if self._native_pending_flash else None
         chip=self._native_pending_flash[0] if self._native_pending_flash else ('si' if marker.get('native_chip')=='si' and flash_backup else '')
         if self._native_pending_flash:
             self._cleanup_native_staging()
@@ -1328,10 +1354,22 @@ class FirmwareController(QObject):
                 self._si_prewrite_result=exact
                 message=exact
                 self._native_uncertain=True
+                # A known pre-write failure is retryable only with the
+                # original in-memory attachment identity and selected kit.
+                # Source rejection is not a transient cancelled operation.
+                low=self._last_output.lower()
+                if pending_identity and not ('physical flash does not match pinned' in low or 'unrecognized si source, compatibility rejected' in low):
+                    if (self._si_initial_prewrite_failure_hint(self._last_output) or
+                        (exact.startswith('Запись SI отменена') and self._si_saved_backup_matches(self._last_output,flash_backup))):
+                        self._native_retry_identity=pending_identity
             elif postwrite:=self._si_postwrite_failure_hint(self._last_output):
                 self._si_postwrite_result=postwrite
                 message=postwrite
                 self._native_uncertain=True
+        if code is not None and code!=0 and chip and pending_identity and not backup:
+            low=self._last_output.lower()
+            if ('cancelled before update mode' in low and 'starting native go' not in low and 'state uncertain' not in low and not self._si_postwrite_result):
+                self._native_retry_identity=pending_identity
         if code==0 and chip=='si' and not backup and 'SI_NOOP_RETURN_VERIFIED backup_saved=true' in self._last_output and 'Original controller returned at' in self._last_output and self._si_saved_backup_matches(self._last_output,flash_backup):
             message='SI уже соответствует заводскому образу. Запись не требовалась; считайте версии снова.'
         if backup:

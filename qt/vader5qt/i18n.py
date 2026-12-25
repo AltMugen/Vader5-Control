@@ -104,6 +104,9 @@ SI требует прав администратора Windows. Устройс�
 Загрузка комплекта…|||Downloading kit…
 Скачать и подготовить комплект|||Download and prepare kit
 Подготовить следующий этап|||Prepare next stage
+Повторить шаг|||Retry step
+Считать версии без записи|||Read versions without writing
+Устройство изменилось после отменённого шага. Проверьте подключение и версии, затем повторите проверку.|||Controller changed after the cancelled stage. Check the connection and versions, then retry the check.
 Подготовленный комплект|||Prepared kit
 В плане уже есть файлы. Очистите его перед загрузкой нового комплекта.|||The plan already contains files. Clear it before downloading another kit.
 3. Подтвердите запись компонента ниже|||3. Confirm each component write below

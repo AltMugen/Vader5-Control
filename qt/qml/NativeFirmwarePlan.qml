@@ -23,7 +23,7 @@ ColumnLayout {
     property bool planExpanded: false
     readonly property var controllerStages: automatic ? stages : stages.filter(row => row.chip !== "dongle")
     readonly property var firstUnfinished: controllerStages.find(row => ["matched", "done"].indexOf(row.status) < 0) || ({})
-    readonly property bool planComplete: !!plan.inspected && !plan.selectionLocked && !missing.length && controllerStages.length > 0 && controllerStages.every(row => ["matched", "done"].indexOf(row.status) >= 0)
+    readonly property bool planComplete: !!plan.inspected && !plan.uncertain && !plan.selectionLocked && !missing.length && controllerStages.length > 0 && controllerStages.every(row => ["matched", "done"].indexOf(row.status) >= 0)
     readonly property var nextStage: stages.find(row => row.chip === plan.nextChip) || ({chip:"",current:"",target:"",path:"",reason:""})
     Layout.fillWidth: true
     spacing: 12
@@ -318,7 +318,7 @@ ColumnLayout {
     Flow {
         Layout.fillWidth:true;spacing:8
         Label{visible:!planView.automatic;text:planView.tr("Проверка и запись");font.bold:true;color:planView.theme.textMain;topPadding:10;bottomPadding:10}
-        FirmwareActionButton{visible:!planView.automatic;paletteSource:planView.theme;primary:true;objectName:"nativeInspectButton";text:planView.tr("Считать версии");enabled:!planView.locked&&!!planView.plan.canInspect;onClicked:planView.firmware.inspectFirmwarePlan()}
+        FirmwareActionButton{visible:!planView.automatic;paletteSource:planView.theme;primary:true;objectName:"nativeInspectButton";text:planView.plan.retryStep?planView.tr("Повторить шаг"):planView.tr("Считать версии");enabled:!planView.locked&&!!planView.plan.canInspect;onClicked:{if(planView.plan.retryStep)planView.firmware.retryFirmwareStep();else planView.firmware.inspectFirmwarePlan()}}
         FirmwareActionButton{visible:!planView.automatic;paletteSource:planView.theme;primary:true;objectName:"nativeDryRunButton";text:planView.tr("Проверить без записи");enabled:!planView.locked&&!!planView.plan.canDryRun&&planView.plan.nextChip!=="dongle";onClicked:planView.firmware.dryRunFirmwarePlan()}
         FirmwareActionButton{
             paletteSource:planView.theme;danger:true
@@ -463,7 +463,7 @@ ColumnLayout {
                 Label{Layout.fillWidth:true;visible:!!planView.plan.inspected&&planView.device.kind!=="dongle";wrapMode:Text.WordWrap;color:planView.theme.warnColor;text:planView.tr("Сейчас считан геймпад, а не приёмник. Переподключите устройства и считайте версии снова.")}
                 Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.plan.canFlash&&planView.plan.nextChip==="dongle"?planView.theme.okColor:planView.theme.textDim;text:planView.planText(String(planView.plan.message||""))}
                 Repeater{model:planView.warnings;delegate:Label{required property var modelData;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.warnColor;text:"• "+planView.planText(String(modelData))}}
-                Label{visible:!!planView.firmware.error;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.badColor;text:planView.planText(planView.firmware.error)}
+                Label{visible:!!planView.firmware.error && planView.firmware.error!==planView.firmware.status && planView.firmware.error!==planView.plan.siPrewriteResult && planView.firmware.error!==planView.plan.siPostwriteResult;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.badColor;text:planView.planText(planView.firmware.error)}
                 RowLayout {
                     Layout.fillWidth:true
                     BusyIndicator{running:planView.locked;visible:running;Layout.preferredWidth:24;Layout.preferredHeight:24}
@@ -524,10 +524,10 @@ ColumnLayout {
             RowLayout{
                 Layout.fillWidth:true
                 BusyIndicator{running:planView.locked;visible:running;Layout.preferredWidth:22;Layout.preferredHeight:22}
-                Label{text:planView.planText(String(planView.firmware.status||planView.tr("Ход проверки")));Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.firmware.error?planView.theme.badColor:planView.theme.textMain;font.bold:true}
+                Label{objectName:"nativeOutputHeadline";text:planView.planText(String(planView.firmware.status===planView.plan.siPrewriteResult||planView.firmware.status===planView.plan.siPostwriteResult?planView.tr("Ход проверки"):planView.firmware.status||planView.tr("Ход проверки")));Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.firmware.error?planView.theme.badColor:planView.theme.textMain;font.bold:true}
                 Button{text:planView.tr("Отменить");visible:planView.firmware.busy&&!planView.firmware.externalPending&&!!planView.firmware.operation;enabled:visible;onClicked:planView.firmware.cancelOperation()}
             }
-            Label{visible:!!planView.firmware.error;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.badColor;text:planView.planText(planView.firmware.error)}
+            Label{visible:!!planView.firmware.error && planView.firmware.error!==planView.firmware.status && planView.firmware.error!==planView.plan.siPrewriteResult && planView.firmware.error!==planView.plan.siPostwriteResult;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.badColor;text:planView.planText(planView.firmware.error)}
             ToolButton{visible:!!planView.firmware.liveOutput||!!planView.firmware.lastOutput;text:planView.tr("Технические подробности")+(planView.technicalExpanded?"  ▴":"  ▾");onClicked:planView.technicalExpanded=!planView.technicalExpanded}
             TextArea{visible:planView.technicalExpanded&&!!text;Layout.fillWidth:true;Layout.preferredHeight:130;readOnly:true;selectByMouse:true;font.family:"monospace";font.pixelSize:11;wrapMode:TextEdit.WrapAnywhere;color:planView.theme.textMain;text:planView.firmware.liveOutput||planView.firmware.lastOutput||"";background:Rectangle{radius:7;color:"#101520";border.color:planView.theme.border}}
         }

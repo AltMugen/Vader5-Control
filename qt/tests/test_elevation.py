@@ -6,7 +6,7 @@ import sys
 import subprocess
 import time
 import unittest
-from unittest.mock import patch,Mock
+from unittest.mock import PropertyMock, patch,Mock
 from vader5qt import elevation, firmware, native_flasher as native
 from test_native_flasher import current_files,wired
 from test_firmware import FirmwareTestBase
@@ -85,7 +85,7 @@ class ControllerRestartTests(FirmwareTestBase):
         self.assertFalse(hint('no flash erase/program'))
         self.assertFalse(hint('SI changed or readback failed after confirmation; no writes; automatic reset not attempted'))
 
-    def test_initial_prewrite_terminal_keeps_selection_locked_until_regroup(self):
+    def test_initial_prewrite_terminal_requires_explicit_same_identity_retry(self):
         import json
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);c=firmware.FirmwareController(terminal_state_dir=root/'external')
@@ -101,6 +101,7 @@ class ControllerRestartTests(FirmwareTestBase):
             self.assertIn('Запись не началась',c.nativePlan['siPrewriteResult'])
             self.assertNotIn('Геймпад вернулся',c.nativePlan['siPrewriteResult'])
             self.assertFalse(c.nativePlan['warnings'])
+            self.assertTrue(c.nativePlan['retryStep'])
             c.clearFirmwareFiles();self.assertFalse(c.nativePlan['siPrewriteResult'])
 
     def test_postwrite_failure_advice_never_suggests_reset_or_repeat(self):
@@ -118,7 +119,7 @@ class ControllerRestartTests(FirmwareTestBase):
             msg=c.nativePlan['siPostwriteResult'];self.assertIn('итоговая сверка не подтверждена',msg);self.assertIn('Не отключайте',msg)
             self.assertNotIn('Start 8',msg);self.assertFalse(c.nativePlan['siPrewriteResult'])
             self.assertFalse(c.nativePlan['canFlash']);self.assertEqual(completed,[('si',1)])
-            self.assertTrue(c._native_uncertain);self.assertFalse(c.nativePlan['warnings'])
+            self.assertTrue(c._native_uncertain);self.assertFalse(c.nativePlan['warnings']);self.assertFalse(c.nativePlan['retryStep'])
             self.assertEqual(firmware.FirmwareController._terminal_failure_hint('si',output),msg)
             c.clearFirmwareFiles();self.assertFalse(c.nativePlan['siPostwriteResult'])
 
@@ -159,9 +160,39 @@ class ControllerRestartTests(FirmwareTestBase):
             self.assertFalse(c.externalPending);self.assertFalse(c.nativePlan['canFlash'])
             self.assertTrue(c._native_uncertain);self.assertIsNone(c._native_postflight)
             self.assertIn('Геймпад вернулся',c.nativePlan['siPrewriteResult'])
-            self.assertEqual(c.nativePlan['message'],c.nativePlan['siPrewriteResult'])
+            self.assertEqual(c.nativePlan['message'],c.nativePlan['siPrewriteResult']);self.assertFalse(c.nativePlan['retryStep'])
             c.clearFirmwareFiles()
             self.assertFalse(c.nativePlan['siPrewriteResult'])
+
+    def test_cancelled_si_retry_preserves_kit_and_requires_same_identity(self):
+        import hashlib,json
+        from dataclasses import replace
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);c=firmware.FirmwareController(terminal_state_dir=root/'external')
+            c._native_files=current_files()
+            identity=wired(rf='1.0.4.8',crc='24040e04')
+            c._native_pending_flash=('si',c._native_files['si-target'].sha256,identity)
+            files=dict(c._native_files)
+            backup=root/'backup.bin';backup.write_bytes(b'\x00'*524288)
+            digest=hashlib.sha256(backup.read_bytes()).hexdigest()
+            c._native_pending_backup=str(backup)
+            c._external_output=f'Private full SI backup saved and verified: 524288 bytes, SHA-256 {digest}.\nOriginal controller returned at fixture: unchanged.\nSI_PREWRITE_RETURN_VERIFIED backup_saved=true\ncancelled confirmation; no flash erase/program'
+            c._terminal_dir.mkdir();(c._terminal_dir/'active.json').write_text(json.dumps({'token':'fixture'}))
+            c._external=c._busy=True;c._native_dry='obsolete'
+            c._finish_external(1)
+            self.assertTrue(c.nativePlan['retryStep']);self.assertFalse(c.nativePlan['canFlash'])
+            self.assertEqual(c._native_files,files);self.assertIsNone(c._native_dry)
+            with patch.object(firmware.FirmwareController,'nativePlan',new_callable=PropertyMock,return_value={'canInspect':True}),patch.object(c,'_native_process') as process:
+                c.retryFirmwareStep();process.assert_called_once_with('native-inspect',['inspect'])
+            c._native_verified_identity(replace(identity,location='other-port'))
+            self.assertTrue(c._native_uncertain);self.assertTrue(c.nativePlan['retryStep'])
+            self.assertIsNone(c._native_identity);self.assertFalse(c.nativePlan['canFlash'])
+            with patch.object(firmware.FirmwareController,'nativePlan',new_callable=PropertyMock,return_value={'canInspect':True}),patch.object(c,'_native_process') as process:
+                c.retryFirmwareStep();process.assert_called_once_with('native-inspect',['inspect'])
+            c._native_verified_identity(identity)
+            self.assertFalse(c._native_uncertain);self.assertFalse(c.nativePlan['retryStep'])
+            self.assertFalse(c.nativePlan['canFlash']);self.assertIsNone(c._native_dry)
+            self.assertEqual(c._native_files,files)
 
     def test_cancel_and_busy_guard_preserve_selection(self):
         with tempfile.TemporaryDirectory() as d,patch.object(firmware,'_platform_name',return_value='win32'),patch.object(native,'platform_supported',return_value=True),patch.object(firmware.FirmwareController,'_windows_si_admin',return_value=False):

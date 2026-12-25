@@ -9,7 +9,7 @@ Rectangle {
     required property var theme
     property var translator: function(s) { return s }
     function tr(s) { return translator(s) }
-    readonly property var sources: ["stock", "upstream", "fork"]
+    readonly property var sources: ["stock", "fork", "upstream"]
     readonly property var selected: versions.currentIndex >=0 && versions.currentIndex < versions.count ? versions.model[versions.currentIndex] : ({})
     readonly property int reviewedPreview: selected.reviewedPreview || 0
     readonly property var plan: firmware.nativePlan || ({})
@@ -18,7 +18,7 @@ Rectangle {
     readonly property bool haveFiles: (plan.files || []).length > 0
     readonly property var stages: plan.stages || []
     readonly property bool receiverReconnect: stages.some(s=>s.chip==="dongle"&&s.status==="reconnect") && !stages.some(s=>s.chip!=="dongle"&&["matched","done"].indexOf(s.status)<0)
-    readonly property bool allComplete: !!plan.inspected && !plan.selectionLocked && !(plan.missing||[]).length && stages.length>0 && stages.every(s=>["matched","done"].indexOf(s.status)>=0)
+    readonly property bool allComplete: !!plan.inspected && !plan.uncertain && !plan.selectionLocked && !(plan.missing||[]).length && stages.length>0 && stages.every(s=>["matched","done"].indexOf(s.status)>=0)
     property var keys: []
     property bool pendingKit: false
     property string phase: ""
@@ -43,13 +43,14 @@ Rectangle {
         if (!firmware.nativePlan.canInspect) { workflowMessage=tr("Встроенный инструмент недоступен. Проверьте подключение и повторите подготовку здесь."); return }
         workflowMessage=tr("Считывание версий устройства…")
         phase="inspect"
-        firmware.inspectFirmwarePlan()
+        if (plan.retryStep) firmware.retryFirmwareStep(); else firmware.inspectFirmwarePlan()
     }
     function advance() {
         if (!phase || operationBusy) return
         if (firmware.error) {phase=""; workflowMessage=tr("Автоподготовка остановлена: проверьте сообщение ниже.");return}
         if (phase==="inspect" || phase==="loader") {
             if (!plan.inspected) { phase="";workflowMessage=tr("Не удалось подтвердить версии устройства. Проверьте подключение и повторите подготовку.");return }
+            if (plan.uncertain) { phase="";workflowMessage="";return }
             if ((plan.missing || []).indexOf("loader")>=0 && phase!=="loader") {phase="loader";workflowMessage=tr("Подготовка служебного компонента SI…");firmware.prepareSILoader();return}
             if (plan.canDryRun) {phase="dry";workflowMessage=tr("Проверка следующего компонента без записи…");firmware.dryRunFirmwarePlan();return}
             phase=""
@@ -102,7 +103,7 @@ Rectangle {
         RowLayout {
             Layout.fillWidth:true
             ComboBox {id:source;objectName:"catalogSource";Layout.fillWidth:true;enabled:!panel.catalog.busy&&!panel.locked&&!panel.haveFiles;
-                model:[panel.tr("Заводские Flydigi (зеркало)"),panel.tr("Проект savely-krasovsky"),panel.tr("Форк AltMugen")];onActivated:{panel.catalog.selectSource(panel.sources[currentIndex]);if(currentIndex>0)panel.catalog.refresh()}}
+                model:[panel.tr("Заводские Flydigi (зеркало)"),panel.tr("Форк AltMugen"),panel.tr("Проект savely-krasovsky")];onActivated:{panel.catalog.selectSource(panel.sources[currentIndex]);if(currentIndex>0)panel.catalog.refresh()}}
             ActionButton {objectName:"catalogRefresh";text:panel.tr("Обновить список");enabled:source.currentIndex>0&&!panel.catalog.busy&&!panel.locked&&!panel.haveFiles;onClicked:panel.catalog.refresh()}
             BusyIndicator{running:panel.catalog.busy;visible:running;Layout.preferredWidth:24;Layout.preferredHeight:24}
             ActionButton { objectName:"catalogCancel";text:panel.tr("Отменить загрузку");visible:panel.catalog.busy;enabled:panel.catalog.status!=="cancelling";onClicked:panel.catalog.cancel() }
@@ -152,8 +153,8 @@ Rectangle {
         Label {visible:panel.effectiveMissing.length>0;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.warnColor;text:panel.tr("Неполный комплект:")+" "+panel.effectiveMissing.map(panel.roleText).join(", ")+". "+panel.tr("Недоступные компоненты не будут скачаны из другого источника. Если установленные версии несовместимы, запись будет заблокирована.")}
         Label {visible:source.currentIndex===0;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.tr("Заводские образы без изменений. Загрузка из зеркала AltMugen, SHA-256 закреплён для каждого файла.")}
         Label {visible:!panel.selected.rollback;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.tr("Для Main 7.2.2.8 нужны совместимые SI 3.6.0.5 и RF 1.0.4.8; приёмник обновляется отдельно. Перед записью проверьте версии и сохраните резервную копию.")}
-        Label {objectName:"upstreamFeatureNote";visible:source.currentIndex===1&&!!panel.selected.key;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.selected.auditedUpstreamRelease?panel.tr("В проверенном upstream v0.1.0 нет расширенной подсветки AltMugen, отдельных режимов триггерной вибрации HCFG и исправлений очереди остановки вибрации из preview 3. Эти изменения пока не входят в данный релиз savely-krasovsky."):panel.tr("Набор функций и исправлений upstream может отличаться от форка AltMugen; для этого релиза сравнение не проверено.")}
-        Label { visible:source.currentIndex===2&&!!panel.selected.key&&panel.reviewedPreview===0;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.tr("Для выбранного образа подробный перечень отличий не проверен. Не переносите возможности из другой версии или ветки; прочитайте описание этого релиза.") }
+        Label {objectName:"upstreamFeatureNote";visible:source.currentIndex===2&&!!panel.selected.key;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.selected.auditedUpstreamRelease?panel.tr("В проверенном upstream v0.1.0 нет расширенной подсветки AltMugen, отдельных режимов триггерной вибрации HCFG и исправлений очереди остановки вибрации из preview 3. Эти изменения пока не входят в данный релиз savely-krasovsky."):panel.tr("Набор функций и исправлений upstream может отличаться от форка AltMugen; для этого релиза сравнение не проверено.")}
+        Label { visible:source.currentIndex===1&&!!panel.selected.key&&panel.reviewedPreview===0;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.tr("Для выбранного образа подробный перечень отличий не проверен. Не переносите возможности из другой версии или ветки; прочитайте описание этого релиза.") }
         RowLayout {
             Layout.fillWidth:true;visible:!!panel.selected.releaseUrl
             CheckBox {id:details;objectName:"catalogForkDetails";visible:panel.reviewedPreview>0;text:panel.tr("Подробнее: отличия Main, RF, приёмника и SI");Layout.fillWidth:true}
@@ -192,7 +193,7 @@ Rectangle {
             enabled:panel.keys.length>0&&!!panel.selected.key&&!panel.catalog.busy&&!panel.locked&&!panel.haveFiles&&panel.phase===""
             onClicked:{panel.pendingKit=true;panel.workflowMessage="";panel.loadedRelease="";panel.loadedFactoryMirror=false;if(panel.includeFactorySI)panel.catalog.prepareKitWithFactorySI(panel.selected.key,panel.keys);else panel.catalog.prepareKit(panel.selected.key,panel.keys)}
         }
-        ActionButton {objectName:"catalogAutoCheck";background:Rectangle{radius:8;color:parent.enabled?panel.theme.accentSoft:panel.theme.surfaceRaised;border.color:parent.enabled?panel.theme.accent:panel.theme.border} contentItem:Label{text:parent.text;color:parent.enabled?panel.theme.textMain:panel.theme.textDim;font.bold:true;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter} visible:panel.haveFiles&&!panel.allComplete&&!panel.plan.canFlash&&!panel.plan.siAdminNeeded;Layout.fillWidth:true;implicitHeight:40;text:panel.receiverReconnect?panel.tr("Приёмник подключён — проверить"):panel.tr("Подготовить следующий этап");enabled:panel.haveFiles&&!panel.operationBusy&&!panel.catalog.busy&&panel.phase==="";onClicked:panel.prepareChecks()}
+        ActionButton {objectName:"catalogAutoCheck";background:Rectangle{radius:8;color:parent.enabled?panel.theme.accentSoft:panel.theme.surfaceRaised;border.color:parent.enabled?panel.theme.accent:panel.theme.border} contentItem:Label{text:parent.text;color:parent.enabled?panel.theme.textMain:panel.theme.textDim;font.bold:true;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter} visible:panel.haveFiles&&!panel.allComplete&&!panel.plan.canFlash&&!panel.plan.siAdminNeeded;Layout.fillWidth:true;implicitHeight:40;text:panel.plan.retryStep?panel.tr("Повторить шаг"):panel.plan.uncertain?panel.tr("Считать версии без записи"):panel.receiverReconnect?panel.tr("Приёмник подключён — проверить"):panel.tr("Подготовить следующий этап");enabled:panel.haveFiles&&!panel.operationBusy&&!panel.catalog.busy&&panel.phase==="";onClicked:panel.prepareChecks()}
         Label {objectName:"catalogComplete";visible:panel.allComplete;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.okColor;font.bold:true;text:panel.tr("Все выбранные компоненты проверены. Дополнительная запись не требуется.")}
         Label {visible:panel.haveFiles&&panel.receiverReconnect;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.warnColor;text:panel.tr("Геймпад готов. Отключите кабель, подключите только USB-приёмник, включите и спарьте геймпад, затем нажмите кнопку проверки.")}
         Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;visible:panel.catalog.status==="cancelled";text:panel.tr("Загрузка отменена. Комплект не добавлен в план.")}
