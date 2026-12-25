@@ -106,6 +106,16 @@ class CatalogTest(unittest.TestCase):
             self.assertEqual(len(result['paths']),4);self.assertEqual(result['missing'],[])
             with self.assertRaises(cat.CatalogError):cat.download_kit(rows,'stock','fixture',[x.url for x in rows],d,lambda url,*_:b'bad')
 
+    def test_upstream_note_requires_all_exact_audited_pins(self):
+        tag='v0.1.0';base='https://github.com/'+cat.REPOS['upstream']+'/releases/'
+        rows=[cat.Asset('upstream',tag,role,version,name,base+'download/'+tag+'/'+name,
+                        base+'tag/'+tag,size,sha) for name,(sha,size,role,version) in cat.UPSTREAM_PIN.items()]
+        self.assertTrue(cat.kit_groups(rows)[0]['auditedUpstreamRelease'])
+        self.assertFalse(cat.kit_groups(rows[:-1])[0]['auditedUpstreamRelease'])
+        # Different bytes under same name/version cannot inherit audit claims.
+        self.assertFalse(cat.kit_groups(rows[:-1]+[replace(rows[-1],sha256='0'*64)])[0]['auditedUpstreamRelease'])
+        self.assertFalse(cat.kit_groups([replace(a,release='v0.1.1') for a in rows])[0]['auditedUpstreamRelease'])
+
     def test_release_review_assigned_only_exact_artifact_digest(self):
         for tag,(level,commit,roles) in cat.FORK_PREVIEWS.items():
             for role,digest in roles.items():

@@ -36,6 +36,9 @@ def main(output):
         with patch.object(c,'stock_assets',lambda:rows),patch.object(c,'FACTORY_SI_HASH',mirror_sha):
             def read(url,*args):
                 if url.startswith('https://api.github.com/repos/'):
+                    if c.REPOS['upstream'] in url:
+                        tag='v0.1.0';assets=[{'name':name,'state':'uploaded','size':size,'digest':'sha256:'+digest,'browser_download_url':'https://github.com/'+c.REPOS['upstream']+'/releases/download/'+tag+'/'+name} for name,(digest,size,_,_) in c.UPSTREAM_PIN.items()]
+                        return json.dumps([{'tag_name':tag,'prerelease':False,'assets':assets}]).encode()
                     tag='altmugen-0.1.0-lighting.3'
                     assets=[{'name':name,'state':'uploaded','size':100,
                              'digest':'sha256:'+digest,
@@ -76,6 +79,14 @@ def main(output):
                     assert window.grabWindow().save(str(out/'automatic-prepared-en.png'))
                     assert not find('catalogPrepareKit').property('enabled')
                     fw.clearFirmwareFiles();wait()
+                    source=find('catalogSource');source.setProperty('currentIndex',1)
+                    assert QMetaObject.invokeMethod(source,'activated',Q_ARG(int,1));wait()
+                    note=find('upstreamFeatureNote');assert note.isVisible() and 'HCFG' in note.property('text')
+                    assert 'savely-krasovsky' in note.property('text')
+                    assert window.grabWindow().save(str(out/'upstream-note-en.png'))
+                    bridge.setLanguage('ru');wait();assert 'HCFG' in note.property('text')
+                    assert window.grabWindow().save(str(out/'upstream-note-ru.png'))
+                    bridge.setLanguage('en');wait()
                     source=find('catalogSource');source.setProperty('currentIndex',2)
                     assert QMetaObject.invokeMethod(source,'activated',Q_ARG(int,2));wait()
                     select=find('catalogKitVersion');select.setProperty('currentIndex',0);wait()

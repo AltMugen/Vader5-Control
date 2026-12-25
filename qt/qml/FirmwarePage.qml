@@ -16,8 +16,8 @@ Item {
     readonly property bool planLocked: firmware.busy || firmware.externalPending || !!(firmware.nativePlan || ({})).selectionLocked
     readonly property bool catalogBusy: catalogAvailable && firmwareCatalogController.busy
     // Legacy is always accessible, including packages omitting the optional catalog.
-    property int firmwareTab: firmware.linksOnly ? 2 : catalogAvailable ? 0 : 1
-    property bool backupView: false
+    property int firmwareTab: firmware.linksOnly ? 2 : (typeof startupFirmwareMode!=="undefined"&&startupFirmwareMode==="manual") ? 1 : catalogAvailable ? 0 : 1
+    property bool backupView: typeof startupFirmwareMode!=="undefined"&&startupFirmwareMode==="backup"
     readonly property bool manualExpanded: firmwareTab === 2 && !backupView
 
     readonly property color cSurface: theme && theme.surface !== undefined ? theme.surface : "#1b1e26"
@@ -784,7 +784,7 @@ Item {
 
                     Label {
                         Layout.fillWidth: true
-                        visible: firmware.error.length > 0
+                        visible: firmware.error.length > 0 && (firmwarePage.firmwareTab===2 || (firmware.error!==String((firmware.nativePlan||{}).message||"") && firmware.error!==String((firmware.siBackup||{}).status||"")))
                         text: tr(firmware.error)
                         color: firmwarePage.cBad
                         font.pixelSize: 12

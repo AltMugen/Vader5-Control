@@ -29,6 +29,7 @@ def main():
     from vader5qt.firmware import FirmwareController
     from vader5qt.i18n import I18n
     from vader5qt.app_updates_qt import UpdateController
+    from vader5qt import elevation, native_flasher as native
 
     app = QGuiApplication(sys.argv)
     app.setApplicationName('Vader5 Control')
@@ -45,12 +46,29 @@ def main():
     except OSError as error:
         print(f'Vader5 Control: {error}', file=sys.stderr)
         return 2
+    resume = None
+    if '--elevated-restart' in sys.argv:
+        try:
+            if sys.platform != 'win32' or not FirmwareController._windows_si_admin():
+                raise ValueError('Restart requires Windows administrator privileges')
+            old_pid, token = elevation.parse_args(sys.argv[1:])
+            resume = elevation.read_ticket(lock_dir,old_pid,token)
+            if not elevation.wait_for_pid(old_pid):
+                raise ValueError('Previous instance did not exit')
+        except (ValueError,OSError) as error:
+            print(f'Vader5 Control: {error}',file=sys.stderr)
+            return 2
     app_lock = QLockFile(str(lock_dir / 'application.lock'))
     app_lock.setStaleLockTime(0)
-    if not app_lock.tryLock(0):
+    if not app_lock.tryLock(1500 if resume else 0):
         print('Vader5 Control is already running.', file=sys.stderr)
         return 2
 
+    if resume:
+        try:
+            elevation.ticket_path(lock_dir,token).unlink()
+        except OSError:
+            return 2
     engine = QQmlApplicationEngine()
     i18n = I18n(app)
     engine.rootContext().setContextProperty('i18n', i18n)
@@ -76,6 +94,32 @@ def main():
     presets = Path(config or Path.home() / fallback) / 'vader5-control' / 'lighting-presets.json'
     if presets.is_file():
         bridge.loadPresetFile(str(presets))
+    launcher=elevation.trusted_launcher()
+    if launcher:
+        def restart_admin(mode):
+            if catalog is not None and catalog.busy:
+                raise RuntimeError('Wait for the catalog download to finish.')
+            # Keep only reclassifiable local selections. Do not retain identity,
+            # verified flags, completed state or the old dry-run token.
+            native.verify_files(firmware._native_files)
+            paths=[f.path for role,f in firmware._native_files.items()
+                   if not (role in ('main','rf','dongle','si-target') and
+                           (firmware._native_completed.get('si' if role=='si-target' else role) or (None,None,None))[2]=='done')]
+            loader=firmware._backup_loader.path if mode=='backup' and firmware._backup_loader else ''
+            if not elevation.request_restart(lock_dir,launcher,mode,paths,loader):
+                return False
+            bridge.shutdown()
+            # New elevated app waits for this Python PID; QLockFile remains held
+            # until this instance exits. Never close before UAC success.
+            app.quit()
+            return True
+        firmware._admin_restart_callback=restart_admin
+    if resume:
+        # Exact classification and pin verification again; no automatic inspect
+        # or write and no restoration of a previous device or preflight result.
+        if resume['files']:firmware.addFirmwareFiles(resume['files'])
+        if resume['backupLoader']:firmware.importBackupLoader(resume['backupLoader'])
+    engine.rootContext().setContextProperty('startupFirmwareMode',resume['mode'] if resume else '')
     engine.rootContext().setContextProperty('bridge', bridge)
     qml = Path(__file__).resolve().parent / 'qml' / 'Main.qml'
     engine.load(QUrl.fromLocalFile(str(qml)))

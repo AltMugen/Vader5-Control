@@ -377,6 +377,7 @@ def kit_groups(assets):
                        'components':[a.view() for a in eligible],
                        'missing':[role for role in roles if role not in {a.role for a in eligible} and not (rollback and role in ('rf','dongle'))],
                        'rollback':rollback,'referenceComponents':reference,
+                       'auditedUpstreamRelease':source=='upstream' and release=='v0.1.0' and all(a.sha256==UPSTREAM_PIN[a.name][0] and a.size==UPSTREAM_PIN[a.name][1] for a in eligible if a.name in UPSTREAM_PIN) and sum(a.name in UPSTREAM_PIN for a in eligible)==3,
                        'factoryMirrorAvailable':not rollback and source in ('stock','upstream') and 'si-target' not in {a.role for a in eligible},
                        'reviewedPreview':review.get('reviewedPreview',0),'sourceCommit':review.get('sourceCommit','')})
     return result

@@ -284,9 +284,18 @@ ColumnLayout {
                     }
                 }}
             }
-            Label {visible:!planView.planComplete;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.textDim;text:planView.plan.canFlash?planView.tr("Следующий компонент проверен."):planView.planText(String(planView.firstUnfinished.reason||""))}
+            Label {visible:!planView.planComplete&&!planView.plan.siAdminNeeded;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.textDim;text:planView.plan.canFlash?planView.tr("Следующий компонент проверен."):planView.planText(String(planView.firstUnfinished.reason||""))}
         }
     }
+    RowLayout {
+        objectName:"siAdminRestartRow"
+        visible:!!planView.plan.siAdminNeeded
+        Layout.fillWidth:true;spacing:10
+        Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.textDim;font.pixelSize:12;text:planView.tr("Для SI нужны права администратора.")}
+        FirmwareActionButton {objectName:"siAdminRestartButton";paletteSource:planView.theme;primary:true;visible:!!planView.plan.adminRestartAvailable;text:planView.tr("Перезапустить от имени администратора");enabled:!planView.selectionLocked&&!(typeof firmwareCatalogController!=="undefined"&&firmwareCatalogController&&firmwareCatalogController.busy);onClicked:planView.firmware.restartAsAdministrator(planView.automatic?"automatic":"manual")}
+    }
+    Label {visible:!!planView.plan.siAdminNeeded&&!planView.plan.adminRestartAvailable;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.textDim;text:planView.tr("Откройте Vader5-Control.exe от имени администратора в папке программы.")}
+    Label {visible:!!planView.plan.adminRestartStatus&&!!planView.plan.siAdminNeeded;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.textDim;text:planView.tr(String(planView.plan.adminRestartStatus||""))}
     Label {
         objectName:"siContextNotice"
         visible:!!planView.plan.siNotice
@@ -323,7 +332,7 @@ ColumnLayout {
         }
     }
     Label {
-        visible:!planView.automatic || (!!planView.plan.message&&!planView.plan.canFlash&&!planView.planComplete)
+        visible:!planView.plan.siAdminNeeded&&(!planView.automatic || (!!planView.plan.message&&!planView.plan.canFlash&&!planView.planComplete))
         Layout.fillWidth:true;color:planView.plan.canFlash?planView.theme.okColor:planView.theme.textDim;wrapMode:Text.WordWrap;font.pixelSize:12
         text:planView.plan.nextChip==="dongle" && !planView.automatic ? planView.tr("Для продолжения откройте окно обновления USB-приёмника.") : planView.planText(String(planView.plan.message||planView.tr("Считайте версии и добавьте нужные образы. Проверки не изменяют устройство.")))
     }

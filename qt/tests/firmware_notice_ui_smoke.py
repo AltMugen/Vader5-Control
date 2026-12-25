@@ -14,10 +14,11 @@ from test_native_flasher import artifact,wired,current_files
 def main(output):
     out=Path(output);out.mkdir(parents=True,exist_ok=True)
     app=QGuiApplication([])
-    with tempfile.TemporaryDirectory() as d,patch.object(firmware,'_platform_name',return_value='win32'),patch.object(native,'binary_pinned',return_value=True),patch.object(native,'platform_supported',return_value=True):
+    with tempfile.TemporaryDirectory() as d,patch.object(firmware,'_platform_name',return_value='win32'),patch.object(native,'binary_pinned',return_value=True),patch.object(native,'platform_supported',return_value=True),patch.object(firmware.FirmwareController,'_windows_si_admin',return_value=True):
         root=Path(d);bridge=Bridge(prefs_path=root/'prefs.json',reader=OfflineReader())
         fw=OfflineFirmware(terminal_state_dir=root/'external');fw.bind_bridge(bridge)
         fw._binary={'path':'fixture','sha256':'a'*64,'size':1,'name':'fixture'}
+        calls=[];fw._admin_restart_callback=lambda mode:calls.append(mode) or False
         ctl=CatalogController(app,read=lambda *_: (_ for _ in ()).throw(AssertionError('unexpected network')),cache=root)
         engine=QQmlApplicationEngine()
         for key,value in [('bridge',bridge),('firmwareController',fw),('i18n',I18n(app)),('firmwareCatalogController',ctl)]:engine.rootContext().setContextProperty(key,value)
@@ -55,16 +56,32 @@ def main(output):
                     label=find('siContextNotice');assert label.isVisible()==visible,(tab,lang,state,label.property('text'))
                     assert not find('firmwarePlatformBlocker').isVisible()
                     if visible:
-                        assert ('Windows' in label.property('text') and ('администратор' in label.property('text') if lang=='ru' else 'administrator' in label.property('text')))
+                        assert 'Windows' in label.property('text') and ('не проверена' in label.property('text') if lang=='ru' else 'not been tested' in label.property('text'))
                     if tab==0 and state in ('empty','main','si'):
                         assert win.grabWindow().save(str(out/f'{state}-{lang}.png'))
                     if state=='si':
                         item=find('nativeFlashButton');assert item.property('enabled')
                         assert QMetaObject.invokeMethod(item,'clicked');pause()
                         notice=find('siConfirmationNotice');assert notice.isVisible()
-                        assert 'Windows' in notice.property('text') and ('администратор' in notice.property('text') if lang=='ru' else 'administrator' in notice.property('text'))
+                        assert 'Windows' in notice.property('text') and ('не проверена' in notice.property('text') if lang=='ru' else 'not been tested' in notice.property('text'))
                         assert not find('confirmNativeFlashButton').property('enabled')
                         dialog=win.findChild(QObject,'nativeFlashDialog');assert QMetaObject.invokeMethod(dialog,'close');pause()
+        with patch.object(firmware.FirmwareController,'_windows_si_admin',return_value=False):
+            for lang in ('ru','en'):
+                bridge.setLanguage(lang);pause()
+                find('firmwareTabs').setProperty('currentIndex',0);pause()
+                set_plan(current_files(),wired(rf='1.0.4.8',crc='24040e04'),dry=True)
+                restart=find('siAdminRestartButton');assert restart.isVisible() and restart.property('enabled')
+                assert not find('nativeFlashButton').isVisible()
+                assert QMetaObject.invokeMethod(restart,'clicked');pause()
+                assert calls[-1]=='automatic' and fw._native_identity is not None
+                assert not fw.nativePlan['canFlash'] and fw.nativePlan['adminRestartStatus']
+                assert win.grabWindow().save(str(out/f'admin-cancel-{lang}.png'))
+                assert QMetaObject.invokeMethod(find('siBackupAction'),'clicked');pause()
+                restart=find('siBackupAdminRestartButton');assert restart.isVisible() and restart.property('enabled')
+                assert QMetaObject.invokeMethod(restart,'clicked');pause()
+                assert calls[-1]=='backup';assert win.grabWindow().save(str(out/f'backup-admin-{lang}.png'))
+                assert QMetaObject.invokeMethod(find('siBackupAction'),'clicked');pause()
         win.close();bridge.shutdown();pause()
         import shiboken6
         shiboken6.delete(engine)

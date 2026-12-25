@@ -267,7 +267,7 @@ class ControllerTests(FirmwareTestBase):
         with tempfile.TemporaryDirectory() as d:
             c=firmware.FirmwareController(terminal_state_dir=Path(d)/'active')
             for platform in ('win32','linux'):
-                with patch.object(firmware,'_platform_name',return_value=platform), patch.object(native,'platform_supported',return_value=True):
+                with patch.object(firmware,'_platform_name',return_value=platform), patch.object(native,'platform_supported',return_value=True), patch.object(c,'_windows_si_admin',return_value=True):
                     c._native_files={};c._native_identity=None
                     self.assertFalse(c.nativePlan['platformWarning']);self.assertFalse(c.nativePlan['siNotice'])
                     c._native_files={'main':artifact('main','7.2.2.8')}

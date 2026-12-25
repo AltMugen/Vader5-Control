@@ -43,8 +43,14 @@ Rectangle {
         x:16; y:16; width:parent.width-32; spacing:12
         Label { text:panel.tr("Резервная копия SI"); font.bold:true;font.pixelSize:21; color:panel.theme.textMain }
         Label { Layout.fillWidth:true; wrapMode:Text.WordWrap; text:panel.tr("Только чтение · 512 КиБ · не прошивка. Поддерживается проводной F5 с RF 1.0.4.8, Main 7.1.5.4 и SI 3.5.1.8/3.6.0.5. Кастомный Main 7.2.2.8 + SI 3.6.0.5 — экспериментальный режим. На одном таком геймпаде под Windows подтверждены два полных чтения и возврат в обычный режим; запись SI под Windows не проверена."); color:panel.theme.textDim }
-        Label { Layout.fillWidth:true;wrapMode:Text.WordWrap; color:panel.theme.warnColor;text:panel.tr("Отключите приёмник, закройте Steam и игры. На Linux требуется sudo и изолированная USB-шина. Для SI на Windows требуется запуск от администратора.") }
-        Label { visible:!!panel.backupState.adminNeeded; Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.warnColor;text:panel.tr("Закройте приложение, запустите Vader5-Control.exe через «Запуск от имени администратора» и подтвердите UAC. Отмена UAC не запускает операцию. Затем заново считайте устройство.") }
+        Label { Layout.fillWidth:true;wrapMode:Text.WordWrap; color:panel.theme.warnColor;text:panel.tr("Отключите приёмник, закройте Steam и игры. На Linux требуется sudo и изолированная USB-шина.") }
+        RowLayout {
+            visible:!!panel.backupState.adminNeeded;Layout.fillWidth:true;spacing:10
+            Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.tr("Для SI нужны права администратора.")}
+            BackupButton {objectName:"siBackupAdminRestartButton";visible:!!panel.backupState.adminRestartAvailable;primary:true;text:panel.tr("Перезапустить от имени администратора");enabled:!panel.backupState.busy&&!(typeof firmwareCatalogController!=="undefined"&&firmwareCatalogController&&firmwareCatalogController.busy);onClicked:firmware.restartAsAdministrator("backup")}
+        }
+        Label {visible:!!panel.backupState.adminNeeded&&!panel.backupState.adminRestartAvailable;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.tr("Откройте Vader5-Control.exe от имени администратора в папке программы.")}
+        Label {visible:!!panel.backupState.adminNeeded&&!!panel.backupState.adminRestartStatus;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.tr(panel.backupState.adminRestartStatus||"")}
         RowLayout {
             Layout.fillWidth:true
             BackupButton { objectName:"siBackupInspect";text:panel.tr("Считать версии");enabled:!!panel.backupState.canInspect;onClicked:firmware.inspectFirmwarePlan() }
@@ -64,7 +70,7 @@ Rectangle {
         Label { Layout.fillWidth:true;wrapMode:Text.WrapAnywhere;color:panel.theme.textDim;text:(panel.backupState.directory||"")+" / "+filename.text }
         CheckBox { id:currentOpt;objectName:"siBackupCurrentOptIn";visible:!!panel.backupState.current;enabled:!panel.backupState.busy;text:panel.tr("Подтверждаю известный кастомный Main 7.2.2.8 (экспериментально)");onVisibleChanged:if(!visible)checked=false }
         BackupButton { objectName:"siBackupStart"; primary:true; text:panel.tr("Создать резервную копию SI");enabled:!!panel.backupState.ready&&!panel.backupState.adminNeeded&&(!panel.backupState.current||currentOpt.checked)&&filename.text.length>0;onClicked:confirm.open() }
-        Label { objectName:"siBackupStatus";visible:!!panel.backupState.status;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textMain;text:panel.tr(panel.backupState.status||"") }
+        Label { objectName:"siBackupStatus";visible:!!panel.backupState.status&&!(panel.backupState.adminNeeded&&panel.backupState.status==="SI требует прав администратора. Устройство не переключено в BR23.");Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textMain;text:panel.tr(panel.backupState.status||"") }
         Label { visible:!!panel.backupState.output;Layout.fillWidth:true;wrapMode:Text.WrapAnywhere;color:panel.theme.textDim;text:panel.backupState.output||"" }
         Label { visible:!firmware.externalPending && !!panel.backupState.output && !!panel.backupState.log;Layout.fillWidth:true;wrapMode:Text.WrapAnywhere;color:panel.theme.textDim;text:panel.backupState.log||"";font.family:"monospace";font.pixelSize:11 }
     }

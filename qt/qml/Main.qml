@@ -396,7 +396,7 @@ ApplicationWindow {
                 transform: Translate { x: root.pageOffset }
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                currentIndex: 0
+                currentIndex: (typeof startupFirmwareMode!=="undefined"&&startupFirmwareMode) ? 2 : 0
                 onCurrentIndexChanged: bridge.setPage(currentIndex)
 
                 OverviewPage { theme: root }

@@ -40,7 +40,7 @@ class SIBackupTests(TestCase):
     def test_nonadmin_no_mode_entry_or_launch(self):
         with mock.patch.object(firmware,'_platform_name',return_value='win32'), mock.patch.object(self.fw,'_windows_si_admin',return_value=False),mock.patch.object(self.fw,'_launch_external') as launch:
             self.fw.startSIBackup('test.bin',False)
-            launch.assert_not_called();self.assertIn('НЕ переключено',self.fw.siBackup['status']);self.assertFalse(self.fw.externalPending)
+            launch.assert_not_called();self.assertIn('не переключено',self.fw.siBackup['status']);self.assertFalse(self.fw.externalPending)
     def test_current_requires_optin_and_path_guards(self):
         self.identity('7.2.2.8','3.6.0.5')
         with mock.patch.object(self.fw,'_launch_external') as launch:
