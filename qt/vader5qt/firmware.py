@@ -452,7 +452,7 @@ class FirmwareController(QObject):
         ready = bool(stage and not missing and not any(s["status"]=="blocked" for s in stages)
                      and not self._native_uncertain and not self._native_postflight)
         dry = bool(ready and self._native_dry == self._native_key(identity,stage))
-        warning = ('Windows SI: аппаратная проверка не проводилась; запуск от администратора.'
+        warning = ('Windows SI: чтение проверено на одном кастомном геймпаде; запись не проверена. Запуск от администратора.'
                    if _platform_name().startswith('win') else
                    'Linux SI/Main: sudo в видимом терминале; SI требует изолированную USB-шину.')
         if not supported:

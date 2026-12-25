@@ -1,11 +1,15 @@
 """Optional, download-only F5 firmware catalog. No hardware or flasher calls."""
 from dataclasses import dataclass
 import hashlib
+import errno
+import socket
+import ssl
 import json
 from pathlib import Path
 import re
 import tempfile
 import time
+from urllib.error import URLError, HTTPError
 from urllib.parse import quote, urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 
@@ -105,6 +109,21 @@ def stock_assets():
             for role, name, sha in STOCK]
 
 
+# Explicit mirror of the exact *factory* SI 3.6.0.5 image; not the fork's
+# custom Main or the user's personal SI. Only this fixed asset is allowed to
+# supplement otherwise incomplete stock/upstream current kits.
+FACTORY_SI_MIRROR_TAG='altmugen-0.1.0-lighting.3'
+FACTORY_SI_MIRROR_SIZE=355104
+FACTORY_SI_MIRROR_NAME='SI-3.6.0.5.ufw'
+FACTORY_SI_MIRROR_URL='https://github.com/AltMugen/flydigi-vader-5-pro-fw/releases/download/'+FACTORY_SI_MIRROR_TAG+'/'+FACTORY_SI_MIRROR_NAME
+
+
+def factory_si_mirror():
+    return Asset('fork',FACTORY_SI_MIRROR_TAG,'si-target','3.6.0.5',FACTORY_SI_MIRROR_NAME,
+                 FACTORY_SI_MIRROR_URL,'https://github.com/AltMugen/flydigi-vader-5-pro-fw/releases/tag/'+FACTORY_SI_MIRROR_TAG,
+                 FACTORY_SI_MIRROR_SIZE,FACTORY_SI_HASH,True)
+
+
 def _url_host(url):
     p = urlsplit(url)
     if p.scheme != 'https' or p.port not in (None, 443) or p.username or p.password or p.fragment:
@@ -124,7 +143,56 @@ class _Redirect(HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def fetch(url, max_bytes, mode, expected_size=None):
+class DownloadCancelled(CatalogError):
+    """The user cancelled this network operation; no plan may be added."""
+
+
+def _check_cancel(cancel):
+    if cancel is not None and cancel.is_set():
+        raise DownloadCancelled('Download cancelled')
+
+
+def _transient_network(error):
+    # Never retry HTTP status/redirect, TLS trust errors, validation errors or
+    # malformed responses. Only interruptions and temporary connect/read errors.
+    if isinstance(error,HTTPError): return False
+    if isinstance(error,URLError): return _transient_network(error.reason)
+    if isinstance(error,ssl.SSLCertVerificationError): return False
+    if isinstance(error,(TimeoutError,ssl.SSLEOFError,ConnectionResetError,ConnectionAbortedError,BrokenPipeError)):
+        return True
+    if isinstance(error,socket.gaierror): return error.errno==socket.EAI_AGAIN
+    return isinstance(error,OSError) and error.errno in (errno.ETIMEDOUT,errno.ECONNRESET,errno.ECONNABORTED,errno.ENETUNREACH,errno.EHOSTUNREACH,errno.EPIPE)
+
+
+RETRY_DELAYS=(0.8,1.6)
+
+
+def retry_read(read,cancel,progress=lambda *_:None):
+    """Bounded per-request retry. Never rerun a kit or a device operation.
+
+    No validation is retried: callers check digest, size, metadata and role
+    only after the response returns. Cancellation prevents publishing a plan,
+    even if a blocked socket returns after the user requested cancellation.
+    """
+    def request(*args):
+        total=len(RETRY_DELAYS)+1
+        for index in range(total):
+            _check_cancel(cancel)
+            try:
+                value=read(*args,cancel=cancel) if read is fetch else read(*args)
+                _check_cancel(cancel)
+                progress(0,total)
+                return value
+            except Exception as error:
+                _check_cancel(cancel)
+                if index==total-1 or not _transient_network(error):raise
+                progress(index+2,total)
+                if cancel.wait(RETRY_DELAYS[index]):raise DownloadCancelled('Download cancelled')
+    return request
+
+
+def fetch(url, max_bytes, mode, expected_size=None, *, cancel=None):
+    _check_cancel(cancel)
     host = _url_host(url)
     if host != {'github-api': 'api.github.com', 'github-asset': 'github.com', 'stock': 'api-web.cdn.flydigi.com'}[mode]:
         raise CatalogError('Unexpected source host')
@@ -138,14 +206,16 @@ def fetch(url, max_bytes, mode, expected_size=None):
         if n is not None and (not n.isdecimal() or int(n) > max_bytes or (expected_size is not None and int(n) != expected_size)):
             raise CatalogError('Unexpected download size')
         while True:
+            _check_cancel(cancel)
             if time.monotonic() > deadline:
-                raise CatalogError('Download timed out')
+                raise TimeoutError('Download timed out')
             chunk = response.read(min(65536, max_bytes+1-len(chunks)))
             if not chunk:
                 break
             chunks.extend(chunk)
             if len(chunks) > max_bytes:
                 raise CatalogError('Download exceeds size limit')
+    _check_cancel(cancel)
     if expected_size is not None and len(chunks) != expected_size:
         raise CatalogError('Unexpected download size')
     return bytes(chunks)
@@ -297,14 +367,16 @@ def kit_groups(assets):
         result.append({'key':release,'source':source,'label':release,'releaseUrl':rows[0].release_url,
                        'components':[a.view() for a in eligible],
                        'missing':[role for role in roles if role not in {a.role for a in eligible}],
+                       'factoryMirrorAvailable':source in ('stock','upstream') and 'si-target' not in {a.role for a in eligible},
                        'reviewedPreview':review.get('reviewedPreview',0),'sourceCommit':review.get('sourceCommit','')})
     return result
 
 
-def download_kit(assets,source,release,keys,cache,read=fetch):
+def download_kit(assets,source,release,keys,cache,read=fetch,*,include_factory_si=False):
     """Transfer chosen components atomically as a plan; no mixed sources, no writes.
 
-    A missing component is not fetched from any other release. Known versions and
+    A missing component is not fetched from another release unless the caller
+    explicitly opts into the single pinned factory SI mirror. Known versions and
     existing group classifier are checked again; the native planner determines
     whether an incomplete kit can update the actual installed device.
     """
@@ -314,12 +386,20 @@ def download_kit(assets,source,release,keys,cache,read=fetch):
     allowed={a['key'] for a in group['components']}
     if not set(keys)<=allowed:
         raise CatalogError('Mixed, unverified or incompatible firmware kit')
+    if include_factory_si and not group['factoryMirrorAvailable']:
+        raise CatalogError('Factory SI mirror is not available for this kit')
     selected={a.url:a for a in assets if a.source==source and a.release==release}
     downloads=[download(selected[k],cache,read) for k in keys]
+    if include_factory_si:
+        mirror=factory_si_mirror()
+        downloaded=download(mirror,cache,read)
+        if not downloaded['verified'] or downloaded['digest']!=FACTORY_SI_HASH or not downloaded['ready']:
+            raise CatalogError('Factory SI mirror digest or classification mismatch')
+        downloads.append(downloaded)
     expected={'main':'7.2.2.8','rf':'1.0.4.8','dongle':'0.4.8.5','si-target':'3.6.0.5'}
     if not all(d['ready'] and d['version']==expected[d['asset']['role']] for d in downloads):
         raise CatalogError('Kit classification failed; nothing was added to the firmware plan')
     paths=[d['path'] for d in downloads]
     native.group_files({},paths)
-    return {'paths':paths,'release':release,'source':source,'missing':group['missing'],
-            'components':[d['asset'] for d in downloads]}
+    return {'paths':paths,'release':release,'source':source,'missing':[r for r in group['missing'] if not (include_factory_si and r=='si-target')],
+            'factoryMirror':bool(include_factory_si),'components':[d['asset'] for d in downloads]}

@@ -42,7 +42,7 @@ Rectangle {
         id: body
         x:16; y:16; width:parent.width-32; spacing:12
         Label { text:panel.tr("Резервная копия SI"); font.bold:true;font.pixelSize:21; color:panel.theme.textMain }
-        Label { Layout.fillWidth:true; wrapMode:Text.WordWrap; text:panel.tr("Только чтение · 512 КиБ · не прошивка. Поддерживается проводной F5 с RF 1.0.4.8, Main 7.1.5.4 и SI 3.5.1.8/3.6.0.5. Кастомный Main 7.2.2.8 + SI 3.6.0.5 — экспериментальный режим; проверен вход в BR23 на Linux, аппаратное чтение Windows не подтверждено."); color:panel.theme.textDim }
+        Label { Layout.fillWidth:true; wrapMode:Text.WordWrap; text:panel.tr("Только чтение · 512 КиБ · не прошивка. Поддерживается проводной F5 с RF 1.0.4.8, Main 7.1.5.4 и SI 3.5.1.8/3.6.0.5. Кастомный Main 7.2.2.8 + SI 3.6.0.5 — экспериментальный режим. На одном таком геймпаде под Windows подтверждены два полных чтения и возврат в обычный режим; запись SI под Windows не проверена."); color:panel.theme.textDim }
         Label { Layout.fillWidth:true;wrapMode:Text.WordWrap; color:panel.theme.warnColor;text:panel.tr("Отключите приёмник, закройте Steam и игры. На Linux требуется sudo и изолированная USB-шина. Для SI на Windows требуется запуск от администратора.") }
         Label { visible:!!panel.backupState.adminNeeded; Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.warnColor;text:panel.tr("Закройте приложение, запустите Vader5-Control.exe через «Запуск от имени администратора» и подтвердите UAC. Отмена UAC не запускает операцию. Затем заново считайте устройство.") }
         RowLayout {

@@ -25,11 +25,15 @@ def main(output):
         from unittest.mock import patch
         data_by_url={};rows=[]
         for role,name,version in FILES:
-            if role=='loader':continue
+            if role in ('loader','si-target'):continue
             data=(role+' fixture').encode();sha=hashlib.sha256(data).hexdigest();url=c.STOCK_BASE+name
             c.native.KNOWN[sha]=(role,version,len(data),'fake','current');data_by_url[url]=data
             rows.append(c.Asset('stock','7.2.2.8 kit',role,version,name,url,c.STOCK_DOC,len(data),sha))
-        with patch.object(c,'stock_assets',lambda:rows):
+        # Stock listing deliberately lacks SI. Exact mirror uses a synthetic
+        # factory fixture of production size, with a temporary test-only pin.
+        mirror_data=b'SI fixture'+b'\0'*(355104-len(b'SI fixture'));mirror_sha=hashlib.sha256(mirror_data).hexdigest()
+        c.native.KNOWN[mirror_sha]=('si-target','3.6.0.5',len(mirror_data),'fake','current')
+        with patch.object(c,'stock_assets',lambda:rows),patch.object(c,'FACTORY_SI_HASH',mirror_sha):
             def read(url,*args):
                 if url.startswith('https://api.github.com/repos/'):
                     tag='altmugen-0.1.0-lighting.3'
@@ -38,6 +42,7 @@ def main(output):
                              'browser_download_url':'https://github.com/'+c.REPOS['fork']+'/releases/download/'+tag+'/'+name}
                             for name,digest in [('F5-Main.bin',c.FORK_PREVIEWS[tag][2]['main']),('F5-RF.bin',c.FORK_PREVIEWS[tag][2]['rf']),('F5-Dongle.bin',c.FORK_PREVIEWS[tag][2]['dongle']),('SI-3.6.0.5.ufw',c.FACTORY_SI_HASH)]]
                     return json.dumps([{'tag_name':tag,'prerelease':True,'assets':assets}]).encode()
+                if url==c.FACTORY_SI_MIRROR_URL:return mirror_data
                 return data_by_url[url]
             for enabled in (False,True):
                 catalog=CatalogController(app,read=read,cache=d)
@@ -62,8 +67,10 @@ def main(output):
                     assert find('catalogPrepareKit').property('enabled')
                     for lang in ('ru','en'):
                         bridge.setLanguage(lang);wait();assert window.grabWindow().save(str(out/f'automatic-{lang}.png'))
+                    mirror=find('catalogFactorySIMirror');assert mirror.isVisible() and not mirror.property('checked');mirror.setProperty('checked',True);assert QMetaObject.invokeMethod(mirror,'toggled');wait();assert window.grabWindow().save(str(out/'automatic-factory-mirror-en.png'))
                     click('catalogPrepareKit');wait(1.5)
                     assert catalog.status=='kit-ready',catalog.error
+                    assert catalog.result['factoryMirror'] and not catalog.result['missing']
                     assert [x[0] for x in fw.calls]==['files','inspect','prepare-service-only','dry-run'],fw.calls
                     assert fw.nativePlan['canFlash'] and not any(x[0]=='terminal-only-fake' for x in fw.calls)
                     assert window.grabWindow().save(str(out/'automatic-prepared-en.png'))

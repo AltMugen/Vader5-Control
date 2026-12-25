@@ -17,7 +17,7 @@ Configuration utility and SDL3 fixes for **Flydigi Vader 5 Pro** on Windows and 
 ### What's new in 2.2.2
 
 - Redesigned native Qt interface with a compact live tester, lighting studio, configurable motion, and a separate app settings page.
-- Optional firmware catalog and separate automatic preparation, manual installation and legacy modes. Downloads and per-component writes always require user action.
+- Optional firmware catalog and separate automatic preparation, manual installation and legacy modes. Downloads and per-component writes always require user action. A missing stock SI can optionally be obtained from the exact digest-pinned factory mirror; transient downloads retry at most twice and can be cancelled.
 - Native Go flasher now recognizes an additional exact SI NOR identity observed on early controllers. Existing loader, image, source checksum, backup and readback safeguards remain unchanged.
 - Background stable app-release checks with a non-blocking notice; manual check and opt-out in About. No automatic application installation or firmware flashing.
 
@@ -60,7 +60,7 @@ Configuration utility and SDL3 fixes for **Flydigi Vader 5 Pro** on Windows and 
 
 Download the **Windows x64** ZIP from [Releases](https://github.com/AltMugen/Vader5-Control/releases), extract it completely to its own folder and run **`Vader5-Control.exe`**. Keep the `runtime`, `qt`, `gui` and `factory` directories next to it. Python installation is not required.
 
-Windows x64 is experimental. This release was tested **only under Wine**, without a physical Windows controller or flash write. See [Windows test details](docs/Windows-flasher-test.md).
+Windows x64 is experimental. On one physical Windows controller, stock catalog downloads, native inspect and RF dry-run were verified; a separate read-only SI backup on a custom controller also passed. Physical firmware writes on Windows were not tested. See [release notes](release-notes/v2.2.2.md).
 
 ### Installation — Linux x86_64
 
@@ -94,7 +94,7 @@ Close Steam before switching modes and reconnect the controller afterwards. The 
 
 In **Firmware**, drop or select the local images. Use the pinned local [Go flasher](https://github.com/savely-krasovsky/flydigi-vader-5-pro-flasher), inspect the device, review current → target versions and run verify + dry run for the next component. Files and backend are fingerprinted; only an explicit confirmation opens a terminal for that component, where the CLI requests its native confirmation and any required privileges. No background write, automatic next stage or silent download; inspect again after each stage. Recovery after a failed flash is not supported.
 
-For a native 7.1.5.4 → 7.2.2.8 transition, the required order is **RF 1.0.4.8 → SI 3.6.0.5 → Main 7.2.2.8**; already-compatible components are identified by fresh inspection. SI upgrade requires the exact target UFW and a verified local service-loader cache; the source flash is matched to a pinned digest and backed up before any write. Main 7.2.2.8 is blocked on incompatible SI/RF. The receiver is a separate connection. The old factory transition (Wine/DLL on Linux) remains under Manual mode, not the native default. Do not mix workflows. For the reverse transition, use stock Main 7.1.5.4, then SI 3.5.1.8; RF and receiver remain unchanged. Both SI directions were hardware-tested on one Linux controller. Windows executable and simulated transfers passed under Wine; physical Windows USB/HID/SCSI remains untested.
+For a native 7.1.5.4 → 7.2.2.8 transition, the required order is **RF 1.0.4.8 → SI 3.6.0.5 → Main 7.2.2.8**; already-compatible components are identified by fresh inspection. SI upgrade requires the exact target UFW and a verified local service-loader cache; the source flash is matched to a pinned digest and backed up before any write. Main 7.2.2.8 is blocked on incompatible SI/RF. The receiver is a separate connection. The old factory transition (Wine/DLL on Linux) remains under Manual mode, not the native default. Do not mix workflows. For the reverse transition, use stock Main 7.1.5.4, then SI 3.5.1.8; RF and receiver remain unchanged. Both SI directions were hardware-tested on one Linux controller. Windows native inspect, RF dry-run and read-only SI backup have been tested on one physical controller. No physical Windows flash write was performed.
 
 ### Credits & References
 
@@ -117,7 +117,7 @@ For a native 7.1.5.4 → 7.2.2.8 transition, the required order is **RF 1.0.4.8 
 ### Что нового в 2.2.2
 
 - Новый интерфейс Qt: компактный тестер, студия подсветки, настраиваемые анимации и отдельные настройки программы.
-- Каталог прошивок, отдельные режимы автоматической подготовки, ручной и старой установки. Загрузка и запись компонентов требуют действий пользователя.
+- Каталог прошивок, отдельные режимы автоматической подготовки, ручной и старой установки. Загрузка и запись компонентов требуют действий пользователя. Отсутствующая штатная SI может быть явно добавлена из закреплённого зеркала; при временных сбоях сети загрузка повторяется не более двух раз и отменяется.
 - Go-прошивальщик распознаёт дополнительный точный идентификатор NOR SI ранней партии. Проверки загрузчика, образа, исходной контрольной суммы, резервной копии и сверки сохранены.
 - Фоновая проверка стабильных релизов приложения, ручная проверка и отключение уведомлений в «О программе». Нет автоматической установки или записи прошивки.
 
@@ -160,7 +160,7 @@ For a native 7.1.5.4 → 7.2.2.8 transition, the required order is **RF 1.0.4.8 
 
 Скачайте ZIP **Windows x64** из [Releases](https://github.com/AltMugen/Vader5-Control/releases), полностью распакуйте его в отдельную папку и запустите **`Vader5-Control.exe`**. Оставьте рядом каталоги `runtime`, `qt`, `gui` и `factory`. Устанавливать Python отдельно не нужно.
 
-Windows x64 экспериментальная. Сборка проверена **только под Wine**, без физического геймпада и записи прошивки на Windows. [Подробности проверки](docs/Windows-flasher-test.md).
+Windows x64 экспериментальная. На одном реальном Windows-контроллере проверены загрузка штатных образов, inspect, RF dry-run и отдельно чтение SI на кастомной прошивке. Физическая запись прошивки на Windows не проверена. [Примечания к релизу](release-notes/v2.2.2.md).
 
 ### Установка — Linux x86_64
 
@@ -194,7 +194,7 @@ bash Vader5-Control-2.2.2-Linux-x86_64.run
 
 В разделе «Прошивки» перетащите или выберите локальные образы. Используйте закреплённую проверенную сборку [Go-прошивальщика](https://github.com/savely-krasovsky/flydigi-vader-5-pro-flasher), выполните inspect, проверьте текущие → целевые версии и запустите verify + dry run следующего компонента. Проверяются SHA-256 файлов и backend. Только явное подтверждение открывает терминал для выбранного компонента, где CLI сам запрашивает родное подтверждение и необходимые права. Нет фоновой записи, автоматического следующего шага или скачивания; после каждого шага заново выполняйте inspect. Восстановление после неудачной записи не поддерживается.
 
-Нативный переход 7.1.5.4 → 7.2.2.8 выполняется в порядке **RF 1.0.4.8 → SI 3.6.0.5 → Main 7.2.2.8**; уже совместимые компоненты определяются свежим inspect. Для обновления SI выбирается только точный целевой UFW; служебный загрузчик подготавливается отдельно, исходная память сверяется с эталонным SHA-256 и сохраняется в резервную копию до записи. Main 7.2.2.8 блокируется при несовместимых SI/RF. Приёмник подключается отдельно. Старый заводской переход (Wine/DLL на Linux) остаётся в ручном режиме, не в нативном сценарии; не смешивайте их. Для полного обратного перехода сначала Main 7.1.5.4, затем SI 3.5.1.8; RF и приёмник не меняются. Оба направления SI проверены на одном геймпаде под Linux. Windows-бинарник и симуляции проверены в Wine; физический USB/HID/SCSI на Windows ещё не проверен.
+Нативный переход 7.1.5.4 → 7.2.2.8 выполняется в порядке **RF 1.0.4.8 → SI 3.6.0.5 → Main 7.2.2.8**; уже совместимые компоненты определяются свежим inspect. Для обновления SI выбирается только точный целевой UFW; служебный загрузчик подготавливается отдельно, исходная память сверяется с эталонным SHA-256 и сохраняется в резервную копию до записи. Main 7.2.2.8 блокируется при несовместимых SI/RF. Приёмник подключается отдельно. Старый заводской переход (Wine/DLL на Linux) остаётся в ручном режиме, не в нативном сценарии; не смешивайте их. Для полного обратного перехода сначала Main 7.1.5.4, затем SI 3.5.1.8; RF и приёмник не меняются. Оба направления SI проверены на одном геймпаде под Linux. Под Windows на одном физическом геймпаде проверены inspect, RF dry-run и чтение SI. Запись прошивки на Windows не выполнялась.
 
 ### Благодарности и ссылки
 

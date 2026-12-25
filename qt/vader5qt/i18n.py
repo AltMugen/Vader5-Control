@@ -12,6 +12,14 @@ except ImportError:  # pragma: no cover - offline tests may only have PyQt6
 
 
 _RAW = r'''
+Добавить штатную SI 3.6.0.5 из проверенного зеркала AltMugen (не кастомная SI)|||Include stock SI 3.6.0.5 from the verified AltMugen mirror (not custom SI)
+Для перехода с SI 3.5.1.8 нужен совместимый образ. При выборе пункта выше будет скачана только штатная SI 3.6.0.5 из релиза AltMugen preview 3 (355104 байта, закреплённый SHA-256). Остальные компоненты остаются из выбранного комплекта.|||Upgrading from SI 3.5.1.8 requires a compatible image. Selecting this option downloads only stock SI 3.6.0.5 from AltMugen preview 3 (355104 bytes, pinned SHA-256). All other components remain from the selected kit.
+штатная SI из закреплённого зеркала|||stock SI from pinned mirror
+Factory SI mirror is not available for this kit|||Factory SI mirror is not available for this kit
+Отменить загрузку|||Cancel download
+Отмена сетевой операции…|||Cancelling network operation…
+Временный сбой сети. Повтор запроса|||Temporary network interruption. Retrying request
+Загрузка отменена. Комплект не добавлен в план.|||Download cancelled. No kit was added to the plan.
 Резервная копия SI|||SI backup
 Вернуться к установке|||Back to installation
 Чтение SI без записи прошивки. Не отключайте USB и питание.|||Reading SI without writing firmware. Keep USB and power connected.
@@ -19,7 +27,7 @@ _RAW = r'''
 Скачать или проверить загрузчик|||Download or verify loader
 Подтвердить только чтение SI|||Confirm read-only SI backup
 Геймпад временно перейдёт в BR23. Будут считаны две полные копии SI, без стирания и записи. После успешной сверки прошивальщик проверит возвращение исходного устройства. Не отключайте USB и питание.|||The controller temporarily enters BR23. Two complete SI reads are compared without erasing or programming. After verification, the tool checks that the original controller returned. Keep USB and power connected.
-Только чтение · 512 КиБ · не прошивка. Поддерживается проводной F5 с RF 1.0.4.8, Main 7.1.5.4 и SI 3.5.1.8/3.6.0.5. Кастомный Main 7.2.2.8 + SI 3.6.0.5 — экспериментальный режим; проверен вход в BR23 на Linux, аппаратное чтение Windows не подтверждено.|||Read only · 512 KiB · not flashing. Supports wired F5, RF 1.0.4.8, Main 7.1.5.4 and SI 3.5.1.8/3.6.0.5. Custom Main 7.2.2.8 + SI 3.6.0.5 is experimental; BR23 entry was tested on Linux, physical Windows reads remain unverified.
+Только чтение · 512 КиБ · не прошивка. Поддерживается проводной F5 с RF 1.0.4.8, Main 7.1.5.4 и SI 3.5.1.8/3.6.0.5. Кастомный Main 7.2.2.8 + SI 3.6.0.5 — экспериментальный режим. На одном таком геймпаде под Windows подтверждены два полных чтения и возврат в обычный режим; запись SI под Windows не проверена.|||Read only · 512 KiB · not flashing. Supports wired F5, RF 1.0.4.8, Main 7.1.5.4 and SI 3.5.1.8/3.6.0.5. Custom Main 7.2.2.8 + SI 3.6.0.5 is experimental. Two complete reads and normal return were verified on one such Windows controller; Windows SI flashing has not been tested.
 Отключите приёмник, закройте Steam и игры. На Linux требуется sudo и изолированная USB-шина. Для SI на Windows требуется запуск от администратора.|||Unplug the receiver and close Steam and games. Linux requires sudo and an isolated USB bus. Windows SI requires administrator privileges.
 Закройте приложение, запустите Vader5-Control.exe через «Запуск от имени администратора» и подтвердите UAC. Отмена UAC не запускает операцию. Затем заново считайте устройство.|||Close the app, right-click Vader5-Control.exe, choose Run as administrator, and accept UAC. Cancelling UAC does not start the operation. Then inspect the controller again.
 Сначала считайте устройство.|||Inspect the device first.
@@ -226,7 +234,7 @@ SI · вспомогательный контроллер|||SI · auxiliary cont
 Текущая прошивка не подтвердила поддержку маппингов и макросов GPA6.|||The current firmware has not confirmed GPA6 mapping and macro support.
 Маппинги и макросы GPA6 недоступны на текущей прошивке.|||GPA6 mappings and macros are unavailable on the current firmware.
 Встроенный|||Bundled
-Windows SI: аппаратная проверка не проводилась; запуск от администратора.|||Windows SI: hardware untested; run as administrator.
+Windows SI: чтение проверено на одном кастомном геймпаде; запись не проверена. Запуск от администратора.|||Windows SI: read-only backup verified on one custom controller; flashing not tested. Run as administrator.
 Linux SI/Main: sudo в видимом терминале; SI требует изолированную USB-шину.|||Linux SI/Main: sudo in a visible terminal; SI requires an isolated USB bus.
 Встроенный native Go CLI доступен только для Linux/Windows x86-64.|||The bundled native Go CLI supports Linux/Windows x86-64 only.
 Предыдущая операция завершилась неоднозначно. Не повторяйте запись вслепую; inspect и новая осознанная группировка обязательны.|||The previous operation ended ambiguously. Do not retry blindly; inspect and explicitly regroup files first.

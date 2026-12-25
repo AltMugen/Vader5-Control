@@ -21,7 +21,10 @@ Rectangle {
     property string phase: ""
     property string workflowMessage: ""
     property string loadedRelease: ""
-    function selectDefault() { keys=(selected.components || []).map(x=>x.key) }
+    property bool loadedFactoryMirror: false
+    property bool includeFactorySI: false
+    readonly property var effectiveMissing: (selected.missing||[]).filter(r=>r!=="si-target"||!includeFactorySI)
+    function selectDefault() { keys=(selected.components || []).map(x=>x.key);includeFactorySI=false }
     onSelectedChanged: if (!catalog.busy && !pendingKit && phase==="") selectDefault()
     onVisibleChanged: if (!visible && !pendingKit) phase=""
     function roleText(s) { return s==="main"?"Main":s==="rf"?"RF":s==="si-target"?"SI":s==="dongle"?tr("USB-приёмник"):s }
@@ -54,7 +57,7 @@ Rectangle {
         target:panel.catalog
         function onChanged() {
             if (!panel.pendingKit || panel.catalog.busy) return
-            if (panel.catalog.status==="error") {panel.pendingKit=false; return}
+            if (panel.catalog.status==="error" || panel.catalog.status==="cancelled") {panel.pendingKit=false; return}
             if (panel.catalog.status!=="kit-ready") return
             panel.pendingKit=false
             if (panel.haveFiles || panel.locked) {panel.workflowMessage=panel.tr("Комплект скачан. Очистите предыдущий план и повторите подготовку.");return}
@@ -62,6 +65,7 @@ Rectangle {
             panel.firmware.addFirmwareFiles(result.paths)
             if (!panel.haveFiles || panel.firmware.error) {panel.workflowMessage=panel.tr("Автоподготовка остановлена: проверьте сообщение ниже.");return}
             panel.loadedRelease=result.release
+            panel.loadedFactoryMirror=!!result.factoryMirror
             Qt.callLater(panel.prepareChecks)
         }
     }
@@ -78,7 +82,9 @@ Rectangle {
                 model:[panel.tr("Официальные Flydigi"),panel.tr("Основной проект Савелия"),panel.tr("Форк AltMugen")];onActivated:{panel.catalog.selectSource(panel.sources[currentIndex]);if(currentIndex>0)panel.catalog.refresh()}}
             ActionButton {objectName:"catalogRefresh";text:panel.tr("Обновить список");enabled:source.currentIndex>0&&!panel.catalog.busy&&!panel.locked&&!panel.haveFiles;onClicked:panel.catalog.refresh()}
             BusyIndicator{running:panel.catalog.busy;visible:running;Layout.preferredWidth:24;Layout.preferredHeight:24}
+            ActionButton { objectName:"catalogCancel";text:panel.tr("Отменить загрузку");visible:panel.catalog.busy;enabled:panel.catalog.status!=="cancelling";onClicked:panel.catalog.cancel() }
         }
+        Label {objectName:"catalogRetryStatus";visible:panel.catalog.busy&&(panel.catalog.retryAttempt>0||panel.catalog.status==="cancelling");Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.warnColor;text:panel.catalog.status==="cancelling"?panel.tr("Отмена сетевой операции…"):panel.tr("Временный сбой сети. Повтор запроса")+" "+panel.catalog.retryAttempt+" / "+panel.catalog.retryTotal}
         ComboBox {
             id:versions;objectName:"catalogKitVersion";Layout.fillWidth:true;model:panel.catalog.kits;textRole:"label";enabled:count>0&&!panel.catalog.busy&&!panel.locked&&!panel.haveFiles
             displayText:currentIndex<0?panel.tr("Выберите версию"):currentText
@@ -100,7 +106,15 @@ Rectangle {
             }
         }
         }
-        Label {visible:(panel.selected.missing||[]).length>0;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.warnColor;text:panel.tr("Неполный комплект:")+" "+(panel.selected.missing||[]).map(panel.roleText).join(", ")+". "+panel.tr("Недоступные компоненты не будут скачаны из другого источника. Если установленные версии несовместимы, запись будет заблокирована.")}
+        CheckBox {
+            objectName:"catalogFactorySIMirror";visible:!!panel.selected.factoryMirrorAvailable
+            enabled:!panel.catalog.busy&&!panel.locked&&!panel.haveFiles
+            checked:panel.includeFactorySI
+            text:panel.tr("Добавить штатную SI 3.6.0.5 из проверенного зеркала AltMugen (не кастомная SI)")
+            onToggled:panel.includeFactorySI=checked
+        }
+        Label { visible:!!panel.selected.factoryMirrorAvailable;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim; text:panel.tr("Для перехода с SI 3.5.1.8 нужен совместимый образ. При выборе пункта выше будет скачана только штатная SI 3.6.0.5 из релиза AltMugen preview 3 (355104 байта, закреплённый SHA-256). Остальные компоненты остаются из выбранного комплекта.") }
+        Label {visible:panel.effectiveMissing.length>0;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.warnColor;text:panel.tr("Неполный комплект:")+" "+panel.effectiveMissing.map(panel.roleText).join(", ")+". "+panel.tr("Недоступные компоненты не будут скачаны из другого источника. Если установленные версии несовместимы, запись будет заблокирована.")}
         Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.tr("Для Main 7.2.2.8 нужны совместимые SI 3.6.0.5 и RF 1.0.4.8; приёмник обновляется отдельно. Перед записью проверьте версии и сохраните резервную копию.")}
         Label { visible:source.currentIndex===2&&!!panel.selected.key&&panel.reviewedPreview===0;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.tr("Для выбранного образа подробный перечень отличий не проверен. Не переносите возможности из другой версии или ветки; прочитайте описание этого релиза.") }
         RowLayout {
@@ -129,12 +143,13 @@ Rectangle {
             contentItem:Label{text:parent.text;color:parent.enabled?panel.theme.textMain:panel.theme.textDim;font.bold:true;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}
             text:panel.catalog.busy?panel.tr("Загрузка комплекта…"):panel.tr("Скачать и подготовить комплект")
             enabled:panel.keys.length>0&&!!panel.selected.key&&!panel.catalog.busy&&!panel.locked&&!panel.haveFiles&&panel.phase===""
-            onClicked:{panel.pendingKit=true;panel.workflowMessage="";panel.loadedRelease="";panel.catalog.prepareKit(panel.selected.key,panel.keys)}
+            onClicked:{panel.pendingKit=true;panel.workflowMessage="";panel.loadedRelease="";panel.loadedFactoryMirror=false;if(panel.includeFactorySI)panel.catalog.prepareKitWithFactorySI(panel.selected.key,panel.keys);else panel.catalog.prepareKit(panel.selected.key,panel.keys)}
         }
         ActionButton {objectName:"catalogAutoCheck";text:panel.tr("Подготовить следующий этап");enabled:panel.haveFiles&&!panel.operationBusy&&!panel.catalog.busy&&panel.phase==="";onClicked:panel.prepareChecks()}
+        Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;visible:panel.catalog.status==="cancelled";text:panel.tr("Загрузка отменена. Комплект не добавлен в план.")}
         Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.warnColor;visible:panel.catalog.status==="error";text:panel.tr("Ошибка загрузки или списка:")+" "+panel.catalog.error}
         Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;visible:!!panel.workflowMessage;text:panel.workflowMessage}
-        Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;visible:panel.haveFiles;text:panel.loadedRelease?panel.tr("Подготовленный комплект")+": "+panel.loadedRelease:panel.tr("В плане уже есть файлы. Очистите его перед загрузкой нового комплекта.")}
+        Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;visible:panel.haveFiles;text:panel.loadedRelease?panel.tr("Подготовленный комплект")+": "+panel.loadedRelease+(panel.loadedFactoryMirror?" · "+panel.tr("штатная SI из закреплённого зеркала"):""):panel.tr("В плане уже есть файлы. Очистите его перед загрузкой нового комплекта.")}
         Label {text:panel.tr("3. Подтвердите запись компонента ниже");color:panel.theme.textMain;font.bold:true;font.pixelSize:17;visible:panel.haveFiles}
     }
 }

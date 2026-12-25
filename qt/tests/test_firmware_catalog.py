@@ -118,3 +118,88 @@ class CatalogTest(unittest.TestCase):
 
 
 if __name__ == '__main__':unittest.main()
+
+class CatalogRetryTest(unittest.TestCase):
+    def test_transient_retries_bounded_and_progress(self):
+        import threading,ssl
+        from urllib.error import URLError
+        from unittest.mock import Mock
+        events=[];cancel=threading.Event()
+        read=Mock(side_effect=[URLError(TimeoutError('TLS timeout')),URLError(ssl.SSLEOFError(8,'EOF')),b'good'])
+        with patch.object(cat,'RETRY_DELAYS',(0,0)):
+            self.assertEqual(cat.retry_read(read,cancel,lambda *x:events.append(x))('url',100,'stock'),b'good')
+            self.assertEqual(read.call_count,3);self.assertEqual(events,[(2,3),(3,3),(0,3)])
+            read=Mock(side_effect=URLError(TimeoutError('timeout')))
+            with self.assertRaises(URLError):cat.retry_read(read,cancel)('url',100,'stock')
+            self.assertEqual(read.call_count,3)
+
+    def test_no_retry_validation_http_certificate_or_bad_redirect(self):
+        import threading,ssl
+        from urllib.error import URLError,HTTPError
+        from unittest.mock import Mock
+        for error in (cat.CatalogError('SHA-256 mismatch'),cat.CatalogError('Unexpected download size'),cat.CatalogError('Unexpected redirect'),ValueError('bad schema'),URLError(ssl.SSLCertVerificationError(1,'cert invalid')),HTTPError('url',503,'service unavailable',{},None),URLError('unknown')):
+            read=Mock(side_effect=error)
+            with self.assertRaises(type(error)):cat.retry_read(read,threading.Event())('url',100,'stock')
+            self.assertEqual(read.call_count,1)
+
+    def test_cancel_before_request_wait_or_return(self):
+        import threading
+        from urllib.error import URLError
+        from unittest.mock import Mock
+        cancelled=threading.Event();cancelled.set();read=Mock()
+        with self.assertRaises(cat.DownloadCancelled):cat.retry_read(read,cancelled)('url',100,'stock')
+        read.assert_not_called();cancelled.clear()
+        read=Mock(side_effect=URLError(TimeoutError('timeout')))
+        with self.assertRaises(cat.DownloadCancelled):cat.retry_read(read,cancelled,lambda *_:cancelled.set())('url',100,'stock')
+        self.assertEqual(read.call_count,1);cancelled.clear()
+        read=Mock(side_effect=lambda *_:(cancelled.set(),b'good')[1])
+        with self.assertRaises(cat.DownloadCancelled):cat.retry_read(read,cancelled)('url',100,'stock')
+        self.assertEqual(read.call_count,1)
+
+    def test_catalog_cancelled_worker_never_adds_results(self):
+        import threading,time
+        from PySide6.QtCore import QCoreApplication
+        from vader5qt.firmware_catalog_qt import CatalogController
+        app=QCoreApplication.instance() or QCoreApplication([])
+        entered=threading.Event();release=threading.Event()
+        def read(*_):
+            entered.set();release.wait(3);return listing(fake_asset())
+        ctl=CatalogController(read=read);ctl.selectSource('fork');ctl.refresh()
+        self.assertTrue(entered.wait(2));ctl.cancel();self.assertEqual(ctl.status,'cancelling')
+        self.assertTrue(ctl.busy);release.set()
+        end=time.monotonic()+3
+        while ctl.busy and time.monotonic()<end:app.processEvents();time.sleep(.01)
+        self.assertFalse(ctl.busy);self.assertEqual(ctl.status,'cancelled');self.assertEqual(ctl.result,{});self.assertFalse(ctl.kits)
+
+class FactorySIMirrorTest(unittest.TestCase):
+    def test_exact_mirror_pin_and_default_off(self):
+        a=cat.factory_si_mirror()
+        self.assertEqual(a.url,'https://github.com/AltMugen/flydigi-vader-5-pro-fw/releases/download/altmugen-0.1.0-lighting.3/SI-3.6.0.5.ufw')
+        self.assertEqual(a.sha256,'4634d9594dbea7ed1bd981a791489e8c4352279842f86e84f60c336662eccb53')
+        self.assertEqual((a.size,a.role,a.version),(355104,'si-target','3.6.0.5'))
+        self.assertEqual(cat.native.KNOWN[a.sha256][:3],('si-target','3.6.0.5',355104))
+        self.assertTrue(cat.kit_groups(cat.stock_assets())[0]['factoryMirrorAvailable'])
+        self.assertFalse(cat.kit_groups([a])[0]['factoryMirrorAvailable'])
+
+    def test_explicit_mirror_only_and_no_arbitrary_mixing(self):
+        data=b'factory fixture'+b'\0'*(355104-len(b'factory fixture'));digest=hashlib.sha256(data).hexdigest()
+        main=b'main fixture';mainsha=hashlib.sha256(main).hexdigest();calls=[]
+        stock=cat.Asset('stock','stock-fixture','main','7.2.2.8','main.bin',cat.STOCK_BASE+'main.bin',cat.STOCK_DOC,len(main),mainsha)
+        upstream=replace(stock,source='upstream',name='F5-Main.bin',release='v1',url='https://github.com/'+cat.REPOS['upstream']+'/releases/download/v1/F5-Main.bin')
+        def read(url,*_):
+            calls.append(url)
+            if url==cat.FACTORY_SI_MIRROR_URL:return data
+            if url in (stock.url,upstream.url):return main
+            raise AssertionError('unexpected URL '+url)
+        known={digest:('si-target','3.6.0.5',len(data),'fake','current'),mainsha:('main','7.2.2.8',len(main),'fake','current')}
+        with tempfile.TemporaryDirectory() as d,patch.object(cat,'FACTORY_SI_HASH',digest),patch.dict(cat.native.KNOWN,known),patch.object(cat,'stock_assets',lambda:[stock]):
+            for a in (stock,upstream):
+                calls.clear();res=cat.download_kit([a],a.source,a.release,[a.url],d,read)
+                self.assertEqual(calls,[a.url]);self.assertIn('si-target',res['missing']);self.assertFalse(res['factoryMirror'])
+                calls.clear();res=cat.download_kit([a],a.source,a.release,[a.url],d,read,include_factory_si=True)
+                self.assertEqual(calls,[a.url,cat.FACTORY_SI_MIRROR_URL]);self.assertNotIn('si-target',res['missing']);self.assertTrue(res['factoryMirror']);self.assertEqual(len(res['paths']),2)
+                grouped=cat.native.group_files({},res['paths']);self.assertEqual(grouped['si-target'].sha256,digest)
+            with self.assertRaises(cat.CatalogError):cat.download_kit([stock,upstream],'stock',stock.release,[stock.url,upstream.url],d,read,include_factory_si=True)
+            fork=replace(upstream,source='fork',url='https://github.com/'+cat.REPOS['fork']+'/releases/download/v1/F5-Main.bin')
+            with self.assertRaises(cat.CatalogError):cat.download_kit([fork],fork.source,fork.release,[fork.url],d,read,include_factory_si=True)
+            with self.assertRaises(cat.CatalogError):cat.download_kit([stock],stock.source,stock.release,[stock.url],d,lambda url,*_:b'x'*len(data) if url==cat.FACTORY_SI_MIRROR_URL else main,include_factory_si=True)

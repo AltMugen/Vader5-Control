@@ -39,7 +39,7 @@ cat > "$output/NOTICE.txt" <<EOF
 Flydigi Vader 5 Pro native Go flasher, commit $commit
 Upstream: https://github.com/savely-krasovsky/flydigi-vader-5-pro-flasher
 Exact BR23 flash identities 0xcd7113 and 0xcd7013 only; no other safety checks weakened.
-Read-only SI backup uses two matching full reads and unchanged controller return checks. Windows requires elevated administrator process before mode entry. Physical Windows SI read/program not yet verified.
+Read-only SI backup uses two matching full reads and unchanged controller return checks. Windows requires elevated administrator process before mode entry. Read-only backup on one custom Main 7.2.2.8 / SI 3.6.0.5 / RF 1.0.4.8 Windows controller was verified; physical Windows SI programming not tested.
 Go 1.27.3, CGO_ENABLED=0, amd64, source revision clean, -trimpath.
 MIT license and dependency notices in licenses/.
 No firmware images, SI loader binaries, proprietary DLLs or user backups included.

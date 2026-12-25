@@ -82,7 +82,7 @@ python -B -m unittest discover -s gui/tests
 
 - Поддерживаемые объявленные версии новых образов: `main` 7.2.2.8, `rf` 1.0.4.8, `dongle` 0.4.8.5. Декларация версии в sidecar не аутентифицируется CLI; перед записью нативный `verify` проверяет фактическую совместимость цели/образа. Неподтверждённый или неоднозначный файл не считается готовым к записи.
 - Порядок нативного перехода: RF 1.0.4.8 → SI 3.6.0.5 → Main 7.2.2.8; приёмник отдельно. Если свежий inspect подтверждает уже совместимую SI, дополнительный образ не нужен (версия не доказательство побайтного совпадения); для RF/приёмника проверяется и CRC, для Main равная версия не означает равный образ. При несовместимых SI/RF Main блокируется, даже если его файл выбран. Для SI нужен только целевой заводской UFW и проверенный локальный кеш RAM-загрузчика; исходная память проверяется по закреплённому SHA-256, полный бэкап автоматически сохраняется до записи. Для обратного перехода порядок Main 7.1.5.4 → SI 3.5.1.8, RF и приёмник не меняются.
-- Сначала inspect, затем verify + dry run только для следующего компонента. Запись — отдельное подтверждение с SHA-256 и видимый терминал, где CLI сам проверяет устройство и запрашивает ввод. Не вводим пароли или подтверждения и не запускаем следующий этап автоматически. После записи пройдите новый inspect. Ручной режим/старый заводской инструмент остаётся отдельно свёрнутым; не смешивайте сценарии. Windows проверен только в Wine, физический USB/SI не проверен; права администратора вводятся вручную. Восстановление после сбоя не обещано. Если BR23 не получил SCSI-интерфейс и журнал однозначно подтверждает, что запись не началась, после полного завершения терминала отключите USB, удерживайте Start 8 секунд, оставьте устройство выключенным минимум 20 секунд, затем включите и подключите кабель. Этот порядок наблюдался на одном аппарате и не гарантирует восстановление; заново считайте версии. При неопределённой записи не отключайте питание и не повторяйте прошивку вслепую.
+- Сначала inspect, затем verify + dry run только для следующего компонента. Запись — отдельное подтверждение с SHA-256 и видимый терминал, где CLI сам проверяет устройство и запрашивает ввод. Не вводим пароли или подтверждения и не запускаем следующий этап автоматически. После записи пройдите новый inspect. Ручной режим/старый заводской инструмент остаётся отдельно свёрнутым; не смешивайте сценарии. На одном реальном Windows-контроллере проверены считывание версий, RF dry-run и отдельно полное чтение SI; запись прошивок на Windows не проверена. Запуск SI требует прав администратора. Восстановление после сбоя не обещано. Если BR23 не получил SCSI-интерфейс и журнал однозначно подтверждает, что запись не началась, после полного завершения терминала отключите USB, удерживайте Start 8 секунд, оставьте устройство выключенным минимум 20 секунд, затем включите и подключите кабель. Этот порядок наблюдался на одном аппарате и не гарантирует восстановление; заново считайте версии. При неопределённой записи не отключайте питание и не повторяйте прошивку вслепую.
 - `QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software python -B qt/tests/native_firmware_ui_smoke.py /tmp/vader-native-ui` — fake-план, реальное синтетическое drag/drop событие, покомпонентное подтверждение в UI без запуска CLI или доступа к устройству.
 
 ### Optional firmware download catalog
@@ -98,10 +98,9 @@ documentation](https://github.com/savely-krasovsky/flydigi-vader-5-pro-fw/blob/m
 plus individual `.bin`/`.ufw` assets from the two public GitHub release repositories.
 No archives or executable files are downloaded. Direct official SI and older stock
 version images are not listed because a public direct vendor endpoint has not been
-verified. The fork publishes a known stock SI 3.6.0.5 image separately. Current
-firmware compatibility still depends on the selected kit and existing device plan.
+verified. The fork publishes a known stock SI 3.6.0.5 image separately. For a stock or upstream kit lacking SI, the explicitly selected, default-off factory mirror option downloads only the exact 355104-byte factory image from the pinned AltMugen preview 3 URL, SHA-256 `4634d9594dbea7ed1bd981a791489e8c4352279842f86e84f60c336662eccb53`. It is not a custom SI and does not substitute other components. Firmware compatibility still depends on the existing device plan.
 
-Downloads require a user click; GitHub transport SHA-256 digests and pinned stock
+Downloads require a user click; individual requests retry temporary connection/TLS failures at most twice (three attempts total), with a visible retry count and Cancel. Certificate/trust, HTTP status, redirect, digest, size and schema failures are not retried. Cancellation prevents adding a kit; partially received data cannot enter the plan. GitHub transport SHA-256 digests and pinned stock
 hashes are checked before saving. Unknown/no-digest images cannot be added to the
 plan. A verified transport digest alone is not proof of hardware compatibility.
 Fork images use separately downloaded, digest-checked published metadata where
@@ -114,7 +113,7 @@ not bypassed. A normal separate click adds a recognized download to the existing
 plan; the catalog never inspects devices or calls the flashing CLI.
 
 Offline verification: `PYTHONPATH=qt python -m unittest discover -s qt/tests -p test_firmware_catalog.py` and `QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software PYTHONPATH=qt python qt/tests/firmware_catalog_ui_smoke.py` (mocked network and
- fake flasher, both enabled/disabled states). Windows is not yet physically tested.
+ fake flasher, both enabled/disabled states). On one physical Windows controller the stock catalog downloaded and verified Main/RF/receiver, and native inspect plus RF dry-run passed without writing.
 
 #### Fork feature audit (2026-12-25)
 
@@ -143,8 +142,8 @@ Bluetooth/Switch. Detailed figures and tests are in the individual release notes
 #### Firmware page workflows
 
 The firmware page has three independent entry points. Automatic selects one
-source, release and optional component checkboxes; no cross-release/source
-mixing is performed, unavailable components are displayed explicitly, and the
+source, release and optional component checkboxes; arbitrary cross-release/source
+mixing is refused, unavailable components are displayed explicitly, and the only optional exception is the digest-pinned factory SI mirror described above. The
 entire group must classify before it enters the native plan. Digest-verified
 future fork assets with valid adjacent sidecars may establish their version
 on download. A user-initiated "Download and prepare kit" downloads the group,
@@ -161,9 +160,7 @@ Offline UI: `QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software PYTHONPATH=qt
 python qt/tests/firmware_catalog_ui_smoke.py /tmp/vader-tabs-smoke` exercises all
 three tabs, complete synthetic kit, read-only inspect/loader/dry-run sequence,
 release details, enabled/disabled catalog mode and RU/EN screenshots. It never
-runs a physical command. Actual official catalog lacks a verified direct SI
-source; a partial group can only proceed if the existing planner confirms the
-installed SI is compatible.
+runs a physical command. Actual official catalog lacks a verified direct SI source; the explicit pinned factory SI option can complete the kit. Otherwise a partial group can only proceed if the planner confirms the installed SI is compatible. `qt/tests/catalog_retry_ui_smoke.py` checks bounded retries and cancellation with simulated TLS interruption and no device call.
 
 ### Application update notifications
 
@@ -208,4 +205,4 @@ firmware writes are performed by these tests.
 
 ### Read-only SI backup
 
-The separate SI backup action uses the pinned `677b420` tool. Inspect a single wired F5 first; legacy Main 7.1.5.4 requires RF 1.0.4.8 and SI 3.5.1.8/3.6.0.5. A known custom Main 7.2.2.8 + SI 3.6.0.5 requires separate explicit opt-in; firmware version alone cannot certify the custom binary. Main 7.2.2.8 + SI 3.5.1.8 is incompatible and blocked. Choose/import the hash-verified BR23 service loader, or explicitly prepare it, and choose a new filename under the private application's `si-backups` directory. Two complete reads are compared and published as one 512 KiB file without overwriting; the CLI then verifies the original board returned to normal mode. No erase/program or automatic retries. On Linux sudo may leave the resulting backup root-owned; retain it privately. On Windows close the app and right-click the trusted launcher → Run as administrator, accept UAC and inspect again. Cancelling UAC cannot enter BR23. No general privilege bypass or background elevation is used. Physical Windows SI read/flash is not validated; a prior unelevated attempt entered BR23 but was denied opening its disk interface. The new native preflight refuses before switching modes when unelevated.
+The separate SI backup action uses the pinned `677b420` tool. Inspect a single wired F5 first; legacy Main 7.1.5.4 requires RF 1.0.4.8 and SI 3.5.1.8/3.6.0.5. A known custom Main 7.2.2.8 + SI 3.6.0.5 requires separate explicit opt-in; firmware version alone cannot certify the custom binary. Main 7.2.2.8 + SI 3.5.1.8 is incompatible and blocked. Choose/import the hash-verified BR23 service loader, or explicitly prepare it, and choose a new filename under the private application's `si-backups` directory. Two complete reads are compared and published as one 512 KiB file without overwriting; the CLI then verifies the original board returned to normal mode. No erase/program or automatic retries. On Linux sudo may leave the resulting backup root-owned; retain it privately. On Windows close the app and right-click the trusted launcher → Run as administrator, accept UAC and inspect again. Cancelling UAC cannot enter BR23. No general privilege bypass or background elevation is used. Two matching complete reads and unchanged normal return were verified on one custom Main 7.2.2.8 / SI 3.6.0.5 / RF 1.0.4.8 physical Windows controller using an elevated process. Physical SI flashing on Windows has not been performed; a prior unelevated attempt entered BR23 but was denied opening its disk interface. The new native preflight refuses before switching modes when unelevated.
