@@ -82,6 +82,19 @@ def main(output):
                 assert QMetaObject.invokeMethod(restart,'clicked');pause()
                 assert calls[-1]=='backup';assert win.grabWindow().save(str(out/f'backup-admin-{lang}.png'))
                 assert QMetaObject.invokeMethod(find('siBackupAction'),'clicked');pause()
+        # Exact pre-write storage refusal is persistent and not duplicated
+        # as an unconfirmed write / red journal error in both languages.
+        find('firmwareTabs').setProperty('currentIndex',0);pause()
+        failure="pre-write SI storage not ready; public RAM loader not established; no flash erase/program, automatic reset not attempted: error31"
+        message=fw._si_initial_prewrite_failure_hint(failure)
+        fw._native_uncertain=True;fw._si_prewrite_result=message;fw._native_message=message;fw._set_status(message,message);fw.nativePlanChanged.emit();pause()
+        for lang in ('ru','en'):
+            bridge.setLanguage(lang);pause()
+            label=find('siPrewriteResult');assert label.isVisible()
+            assert ('Запись не началась' in label.property('text') if lang=='ru' else 'Programming did not begin' in label.property('text'))
+            assert 'BR23' in label.property('text') and not find('nativePlanStatus').isVisible()
+            assert not find('firmwareJournalError').isVisible()
+            assert win.grabWindow().save(str(out/f'prewrite-refusal-{lang}.png'))
         win.close();bridge.shutdown();pause()
         import shiboken6
         shiboken6.delete(engine)

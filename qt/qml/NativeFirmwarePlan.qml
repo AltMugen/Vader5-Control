@@ -352,6 +352,7 @@ ColumnLayout {
         text:planView.tr(String(planView.plan.siPrewriteResult||""))
     }
     Label {
+        objectName:"nativePlanStatus"
         visible:!planView.plan.siAdminNeeded&&(!planView.plan.siPrewriteResult||planView.plan.message!==planView.plan.siPrewriteResult)&&(!planView.automatic || (!!planView.plan.message&&!planView.plan.canFlash&&!planView.planComplete))
         Layout.fillWidth:true;color:planView.plan.canFlash?planView.theme.okColor:planView.theme.textDim;wrapMode:Text.WordWrap;font.pixelSize:12
         text:planView.plan.nextChip==="dongle" && !planView.automatic ? planView.tr("Для продолжения откройте окно обновления USB-приёмника.") : planView.planText(String(planView.plan.message||planView.tr("Считайте версии и добавьте нужные образы. Проверки не изменяют устройство.")))

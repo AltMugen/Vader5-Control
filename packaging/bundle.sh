@@ -16,11 +16,11 @@ git archive HEAD qt gui factory Gamepad.json START-RU.md README.md docs release-
 mkdir "$dest/licenses"
 native=$(realpath "${NATIVE_FLASHER_BUNDLE:?missing pinned native flasher bundle}")
 (cd "$native" && printf '%s\n' \
-  '5135810b6238358c162d8db4c476fa777ed1c1be596f03ded86e44b7daae77d4  flydigi-vader-5-pro-flasher-9178594' \
-  '00b3f16dbab1001252cc0424f692fbb54f419f5b0c8f1277168292c22c796fa8  flydigi-vader-5-pro-flasher-9178594.exe' | sha256sum -c -)
-[[ "$(cat "$native/SOURCE-COMMIT.txt")" == "91785945a855d38e1fbadb9d11b31260d97af783" ]]
+  '55fe53ac8a023915e6a3635f488120a3a324165a86daa1e3670749015fa848dd  flydigi-vader-5-pro-flasher-fdb4b13' \
+  'acf5bd4445ce90855aa3f117cf9d6217c55d266b7f9d107f02658e053d67ac41  flydigi-vader-5-pro-flasher-fdb4b13.exe' | sha256sum -c -)
+[[ "$(cat "$native/SOURCE-COMMIT.txt")" == "fdb4b1305d88d2626f2b84dde9647a5e47b72616" ]]
 mkdir "$dest/qt/native-flasher"
-cp "$native"/{flydigi-vader-5-pro-flasher-9178594,flydigi-vader-5-pro-flasher-9178594.exe,NOTICE.txt,SHA256SUMS.txt,SOURCE-COMMIT.txt} "$dest/qt/native-flasher/"
+cp "$native"/{flydigi-vader-5-pro-flasher-fdb4b13,flydigi-vader-5-pro-flasher-fdb4b13.exe,NOTICE.txt,SHA256SUMS.txt,SOURCE-COMMIT.txt} "$dest/qt/native-flasher/"
 cp -a "$native/licenses" "$dest/qt/native-flasher/"
 git rev-parse HEAD > "$dest/BUILD-COMMIT"
 printf '%s\n' "$version" > "$dest/qt/APP-VERSION"

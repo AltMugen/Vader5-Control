@@ -1195,9 +1195,30 @@ class FirmwareController(QObject):
         self._finish_external(None)
 
     @staticmethod
+    def _si_initial_prewrite_failure_hint(output):
+        """Only explicit native pre-loader/read failures before erase/program.
+        BR23 may remain active; a successful automatic reset is not inferred.
+        """
+        low=output.lower()
+        if ('starting native go si update' in low or 'state uncertain' in low or
+                'si_prewrite_return_' in low or 'si_noop_return_' in low):
+            return ''
+        if ('pre-write si storage not ready; public ram loader not established; no flash erase/program, automatic reset not attempted' in low):
+            prefix='Не удалось открыть SI.'
+        elif 'pre-write si loader preparation failed; no flash erase/program, automatic reset not attempted' in low:
+            prefix='Не удалось подготовить загрузчик SI.'
+        elif 'pre-write si read failed; no erase/program, automatic reset not attempted' in low:
+            prefix='Не удалось подтвердить чтение SI.'
+        else:
+            return ''
+        return prefix+' '+('Запись не началась; BR23 мог остаться активен. После закрытия терминала отключите кабель, удерживайте Start 8 секунд, оставьте геймпад выключенным 20 секунд, затем включите, подключите USB и считайте версии. Не повторяйте запись вслепую.')
+
+    @staticmethod
     def _terminal_failure_hint(chip, output):
         """Specific pre-write evidence only. Unknown failures remain uncertain."""
         low=output.lower()
+        initial=FirmwareController._si_initial_prewrite_failure_hint(output) if chip=='si' else ''
+        if initial:return initial
         # The SI entry can leave BR23 enumerated even before a write; the
         # physical Start reset was observed on this controller. Never offer it
         # after a write began or evidence is incomplete.
@@ -1289,7 +1310,7 @@ class FirmwareController(QObject):
         else:
             message = f'Терминал завершён (код {code}). Считайте устройство и проверьте состояние.' if code==0 else self._terminal_failure_hint(chip,self._last_output)
         if code is not None and code!=0 and chip=='si' and not backup:
-            exact=self._si_prewrite_hint(self._last_output,flash_backup)
+            exact=self._si_prewrite_hint(self._last_output,flash_backup) or self._si_initial_prewrite_failure_hint(self._last_output)
             if exact:
                 self._si_prewrite_result=exact
                 message=exact

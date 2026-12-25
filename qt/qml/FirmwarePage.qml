@@ -784,6 +784,7 @@ Item {
 
                     Label {
                         Layout.fillWidth: true
+                        objectName: "firmwareJournalError"
                         visible: firmware.error.length > 0 && (firmwarePage.firmwareTab===2 || (firmware.error!==String((firmware.nativePlan||{}).message||"") && firmware.error!==String((firmware.siBackup||{}).status||"")))
                         text: tr(firmware.error)
                         color: firmwarePage.cBad

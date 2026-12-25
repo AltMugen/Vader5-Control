@@ -63,6 +63,45 @@ class TicketTests(unittest.TestCase):
 
 
 class ControllerRestartTests(FirmwareTestBase):
+    def test_native_initial_prewrite_failures_remain_distinct(self):
+        messages=(
+            'pre-write SI storage not ready; public RAM loader not established; no flash erase/program, automatic reset not attempted: error31',
+            'pre-write SI loader preparation failed; no flash erase/program, automatic reset not attempted: xfer',
+            'pre-write SI read failed; no erase/program, automatic reset not attempted: mismatch',
+        )
+        hint=firmware.FirmwareController._si_initial_prewrite_failure_hint
+        for output in messages:
+            msg=hint(output)
+            self.assertIn('Запись не началась',msg)
+            self.assertIn('BR23 мог остаться активен',msg)
+            self.assertIn('Start 8 секунд',msg)
+            self.assertNotIn('Геймпад вернулся',msg)
+            self.assertEqual(firmware.FirmwareController._terminal_failure_hint('si',output),msg)
+            self.assertFalse(hint('Starting native Go SI update\n'+output))
+            self.assertFalse(hint('SI state uncertain\n'+output))
+            self.assertFalse(hint(output+'\nSI_PREWRITE_RETURN_VERIFIED backup_saved=true'))
+        self.assertFalse(hint('error31'))
+        self.assertFalse(hint('no flash erase/program'))
+        self.assertFalse(hint('SI changed or readback failed after confirmation; no writes; automatic reset not attempted'))
+
+    def test_initial_prewrite_terminal_keeps_selection_locked_until_regroup(self):
+        import json
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);c=firmware.FirmwareController(terminal_state_dir=root/'external')
+            c._native_files=current_files();identity=wired(rf='1.0.4.8',crc='24040e04')
+            c._native_pending_flash=('si',c._native_files['si-target'].sha256,identity)
+            c._external_output='pre-write SI storage not ready; public RAM loader not established; no flash erase/program, automatic reset not attempted: error31'
+            c._terminal_dir.mkdir();(c._terminal_dir/'active.json').write_text(json.dumps({'token':'fixture'}))
+            c._external=c._busy=True
+            completed=[];c.nativeTerminalFinished.connect(lambda chip,code:completed.append((chip,code)))
+            c._finish_external(1)
+            self.assertEqual(completed,[('si',1)])
+            self.assertFalse(c.nativePlan['canFlash']);self.assertTrue(c._native_uncertain)
+            self.assertIn('Запись не началась',c.nativePlan['siPrewriteResult'])
+            self.assertNotIn('Геймпад вернулся',c.nativePlan['siPrewriteResult'])
+            self.assertFalse(c.nativePlan['warnings'])
+            c.clearFirmwareFiles();self.assertFalse(c.nativePlan['siPrewriteResult'])
+
     def test_exact_prewrite_return_requires_marker_and_backup_evidence(self):
         import hashlib
         with tempfile.TemporaryDirectory() as d:
