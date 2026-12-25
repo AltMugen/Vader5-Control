@@ -129,7 +129,7 @@ Item {
                                 }
                             }
                             Item { Layout.fillWidth: true }
-                            Button {
+                            ActionButton {
                                 text: bridge.previewPlaying ? tr("Ⅱ Пауза") : tr("▶ Демонстрация")
                                 onClicked: bridge.togglePreview()
                                 implicitHeight: 30
@@ -299,7 +299,7 @@ Item {
                                     RowLayout {
                                         Layout.fillWidth: true
                                         spacing: 6
-                                        Button {
+                                        ActionButton {
                                             text: "+"
                                             enabled: !bridge.busy && bridge.draft.effect !== "solid"
                                                          && bridge.draft.colors.length < 8
@@ -312,7 +312,7 @@ Item {
                                                 leftPadding: 10; rightPadding: 10
                                             }
                                         }
-                                        Button {
+                                        ActionButton {
                                             text: "−"
                                             enabled: !bridge.busy && bridge.draft.effect !== "solid"
                                                          && bridge.draft.colors.length > pageRoot.paletteMinimum()
@@ -325,7 +325,7 @@ Item {
                                                 leftPadding: 10; rightPadding: 10
                                             }
                                         }
-                                        Button {
+                                        ActionButton {
                                             text: "←"
                                             enabled: !bridge.busy && bridge.draft.effect !== "solid"
                                                          && bridge.draft.colors.length > 1
@@ -338,7 +338,7 @@ Item {
                                                 leftPadding: 10; rightPadding: 10
                                             }
                                         }
-                                        Button {
+                                        ActionButton {
                                             text: "→"
                                             enabled: !bridge.busy && bridge.draft.effect !== "solid"
                                                          && bridge.draft.colors.length > 1
@@ -434,7 +434,7 @@ Item {
                                 spacing: 8
                                 Layout.topMargin: 2
 
-                                Button {
+                                ActionButton {
                                     Layout.fillWidth: true
                                     text: bridge.busy ? tr("Выполняется…") : tr("Применить пресет")
                                     enabled: bridge.canApplySelected
@@ -453,7 +453,7 @@ Item {
                                         verticalAlignment: Text.AlignVCenter
                                     }
                                 }
-                                Button {
+                                ActionButton {
                                     objectName: "lightingDetailsButton"
                                     text: tr("Подробнее")
                                     enabled: !bridge.busy
@@ -535,7 +535,7 @@ Item {
                         {"key": "local", "label": tr("Локальные")},
                         {"key": "ours", "label": tr("Расширенные")}
                     ]
-                    delegate: Button {
+                    delegate: ActionButton {
                         text: modelData.label + " · " + pageRoot.tileCount(modelData.key)
                         implicitHeight: 28
                         onClicked: pageRoot.tileFilter = modelData.key
@@ -611,7 +611,7 @@ Item {
                                 border.color: theme.border
                             }
                         }
-                        Button {
+                        ActionButton {
                             text: tr("Обзор…")
                             enabled: !bridge.busy
                             onClicked: localPresetDialog.open()
@@ -626,7 +626,7 @@ Item {
                                 rightPadding: 10
                             }
                         }
-                        Button {
+                        ActionButton {
                             text: tr("Загрузить")
                             enabled: !bridge.busy && localPathField.text.length > 0
                             onClicked: bridge.loadPresetFile(localPathField.text)

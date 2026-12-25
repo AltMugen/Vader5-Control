@@ -156,9 +156,9 @@ Rectangle {
         }
         RowLayout {
             Layout.fillWidth: true
-            Button { text: card.tr("Сбросить черновик"); enabled: card.options.pending && !bridge.busy; onClicked: bridge.resetGlobalOptions() }
+            ActionButton { text: card.tr("Сбросить черновик"); enabled: card.options.pending && !bridge.busy; onClicked: bridge.resetGlobalOptions() }
             Item { Layout.fillWidth: true }
-            Button {
+            ActionButton {
                 objectName: "applyGlobalOptionsButton"
                 text: card.tr("Применить")
                 enabled: card.options.pending && card.options.writable && !bridge.busy

@@ -211,7 +211,7 @@ def main(output=None, interactive=False):
 
         for language in ('ru', 'en'):
             bridge.setLanguage(language)
-            for page in (0, 1, 2, 4, 5, 6, 7, 8):
+            for page in (0, 1, 2, 4, 5, 6, 7, 8, 9):
                 assert QMetaObject.invokeMethod(window, 'navigate', Q_ARG('QVariant', page))
                 wait()
                 assert window.grabWindow().save(str(output / f'{language}-{page}.png'))
@@ -288,7 +288,8 @@ def main(output=None, interactive=False):
                         motion = window.findChild(QQuickItem, 'testerMotionPanel')
                         diagram = window.findChild(QQuickItem, 'testerDiagramPanel')
                         assert sticks and motion and diagram
-                        assert motion.mapToScene(QPointF()).y() >= sticks.mapToScene(QPointF(0, sticks.height())).y()
+                        assert sticks.mapToScene(QPointF()).y() >= diagram.mapToScene(QPointF(0,diagram.height())).y() - 1
+                        assert (motion.mapToScene(QPointF()).y() >= sticks.mapToScene(QPointF(0,sticks.height())).y() - 1 or right(sticks) <= motion.mapToScene(QPointF()).x()+1)
                         assert right(sticks) <= window.width() - 12 and right(motion) <= window.width() - 12
                         assert right(diagram) <= window.width() - 12
                         # Input is synthetic. No SDL open or controller I/O.
@@ -345,8 +346,9 @@ def main(output=None, interactive=False):
             motion = window.findChild(QQuickItem, 'testerMotionPanel')
             diagram = window.findChild(QQuickItem,'testerDiagramPanel')
             assert sticks.width() >= 446 and right(motion) <= window.width() - 12
-            assert right(sticks) <= diagram.mapToScene(QPointF()).x() + 1 and right(diagram) <= window.width() - 12
-            assert abs(sticks.mapToScene(QPointF()).y() - diagram.mapToScene(QPointF()).y()) < 2
+            assert right(diagram) <= window.width() - 12
+            assert sticks.mapToScene(QPointF()).y() >= diagram.mapToScene(QPointF(0,diagram.height())).y()-1
+            assert right(sticks) <= motion.mapToScene(QPointF()).x()+1
             assert diagram.mapToScene(QPointF(0,diagram.height())).y() <= window.height()-24, 'wide diagram cut off'
             assert window.grabWindow().save(str(output / f'wide-{language}-4.png'))
             assert QMetaObject.invokeMethod(window, 'navigate', Q_ARG('QVariant', 7))

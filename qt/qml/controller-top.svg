@@ -1,3 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="640" height="90" viewBox="0 0 640 90">
-<path d="M35 45 Q35 8 139 7 L501 7 Q605 8 605 45 Q605 83 501 83 L139 83 Q35 83 35 45 Z" fill="none" stroke="#c4cbd3" stroke-width="2.51" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="115" viewBox="0 0 640 115">
+<defs>
+ <linearGradient id="shell" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#5a6d83"/><stop offset=".23" stop-color="#35465b"/><stop offset=".58" stop-color="#253342"/><stop offset="1" stop-color="#141c28"/></linearGradient>
+ <linearGradient id="lip" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#2e3b4c"/><stop offset="1" stop-color="#121922"/></linearGradient>
+ <linearGradient id="trigger" x1="0" y1="0" x2=".12" y2="1"><stop stop-color="#72859c"/><stop offset=".22" stop-color="#4a6078"/><stop offset=".65" stop-color="#2e3d50"/><stop offset="1" stop-color="#1b2633"/></linearGradient>
+ <linearGradient id="bumper" x1="0" y1="0" x2=".12" y2="1"><stop stop-color="#4b6079"/><stop offset=".54" stop-color="#314155"/><stop offset="1" stop-color="#202b38"/></linearGradient>
+</defs>
+<!-- A compact shoulder profile: no extended handle wings. -->
+<path d="M37 53 Q35 29 60 18 Q79 8 117 9 L176 17 Q222 19 252 17 L388 17 Q418 19 464 17 L523 9 Q561 8 580 18 Q605 29 603 53 L603 73 Q600 96 566 103 Q539 112 493 103 L451 97 L189 97 L147 103 Q101 112 74 103 Q40 96 37 73 Z" fill="url(#shell)" stroke="#8195ad" stroke-width="2.25" stroke-linejoin="round"/>
+<!-- Gentle top-surface curvature and recessed central shell. -->
+<path d="M142 22 Q174 29 219 27 L421 27 Q466 29 498 22 L496 60 Q475 71 445 73 L195 73 Q165 71 144 60 Z" fill="#243342" stroke="#64788e" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M145 83 Q174 91 214 90 L426 90 Q466 91 495 83 L493 103 L451 97 L189 97 L147 103 Z" fill="url(#lip)" stroke="#465b72" stroke-width="1.55"/>
+<path d="M190 33 Q236 37 287 35 M353 35 Q404 37 450 33" fill="none" stroke="#a8bdd4" stroke-opacity=".33" stroke-width="1.7" stroke-linecap="round"/>
+<rect x="300" y="28" width="40" height="12" rx="6" fill="#121a25" stroke="#879aaf" stroke-width="1.65"/>
+<rect x="307" y="32" width="26" height="4" rx="2" fill="#63748a"/>
+<!-- Shoulder/trigger art matches QML's active path, no invented controls. -->
+<path d="M41 49 Q40 23 61 12 Q74 5 94 6 L140 11 L140 49 Q116 60 49 58 Z" fill="url(#trigger)" stroke="#8095af" stroke-width="1.75"/>
+<path d="M599 49 Q600 23 579 12 Q566 5 546 6 L500 11 L500 49 Q524 60 591 58 Z" fill="url(#trigger)" stroke="#8095af" stroke-width="1.75"/>
+<path d="M48 64 Q106 64 140 54 L140 88 L100 91 Q66 88 48 64 Z" fill="url(#bumper)" stroke="#8b9db6" stroke-width="1.65"/>
+<path d="M592 64 Q534 64 500 54 L500 88 L540 91 Q574 88 592 64 Z" fill="url(#bumper)" stroke="#8b9db6" stroke-width="1.65"/>
+<path d="M53 41 Q52 25 68 18 Q83 12 128 17 M587 41 Q588 25 572 18 Q557 12 512 17" fill="none" stroke="#c6d9ee" stroke-opacity=".42" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M54 90 Q77 104 123 99 M586 90 Q563 104 517 99" fill="none" stroke="#94a7ba" stroke-opacity=".48" stroke-width="1.5" stroke-linecap="round"/>
 </svg>

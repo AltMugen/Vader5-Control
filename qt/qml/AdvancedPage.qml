@@ -134,7 +134,7 @@ Item {
                             font.pixelSize: 17
                             font.bold: true
                         }
-                        Button {
+                        ActionButton {
                             text: pageRoot.tr("Файлы и восстановление") + " ⋯"
                             onClicked: { bridge.setAdvancedStep(0); pageRoot.resetScroll() }
                         }
@@ -145,7 +145,7 @@ Item {
 
                         Repeater {
                             model: bridge.steps.filter(step => step.key !== 6 || pageRoot.standardFrameEditor)
-                            delegate: Button {
+                            delegate: ActionButton {
                                 text: modelData.label
                                 implicitHeight: 30
                                 onClicked: { bridge.setAdvancedStep(modelData.key); pageRoot.resetScroll() }
@@ -204,7 +204,7 @@ Item {
                             }
                         }
 
-                        Button {
+                        ActionButton {
                             text: bridge.previewPlaying ? "Ⅱ" : "▶"
                             onClicked: bridge.togglePreview()
                             implicitWidth: 34
@@ -239,7 +239,7 @@ Item {
                             value: bridge.batteryPreview
                             onMoved: bridge.setBatteryPreview(Math.round(value))
                         }
-                        Button { text: tr("Сбросить тест"); onClicked: bridge.setBatteryPreview(-1) }
+                        ActionButton { text: tr("Сбросить тест"); onClicked: bridge.setBatteryPreview(-1) }
                     }
 
                     Rectangle {
@@ -262,7 +262,7 @@ Item {
                                 Layout.fillWidth: true
                                 spacing: 8
 
-                                Button {
+                                ActionButton {
                                     text: pageRoot.brushEnabled ? tr("Кисть включена") : tr("Кисть")
                                     onClicked: pageRoot.brushEnabled = !pageRoot.brushEnabled
                                     background: Rectangle {
@@ -467,7 +467,7 @@ Item {
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: 10
-                                Button {
+                                ActionButton {
                                     text: bridge.reading ? tr("Чтение…") : tr("Считать с устройства")
                                     enabled: !bridge.busy
                                     onClicked: bridge.readDevice()
@@ -496,7 +496,7 @@ Item {
                                     }
                                 }
                                 Item { Layout.fillWidth: true }
-                                Button {
+                                ActionButton {
                                     text: tr("Вернуть пресет 1 в черновик")
                                     enabled: !bridge.busy && bridge.snapshot.originalPreset1Saved
                                     onClicked: bridge.restoreOriginalPreset1()
@@ -587,7 +587,7 @@ Item {
                                     }
                                     RowLayout {
                                         Layout.fillWidth: true
-                                        Button {
+                                        ActionButton {
                                             text: modelData.button
                                             enabled: !bridge.busy
                                             onClicked: {
@@ -659,7 +659,7 @@ Item {
                                         border.color: theme.border
                                     }
                                 }
-                                Button {
+                                ActionButton {
                                     text: tr("Открыть…")
                                     enabled: !bridge.busy
                                     onClicked: advOpenDialog.open()
@@ -670,7 +670,7 @@ Item {
                                         leftPadding: 9; rightPadding: 9
                                     }
                                 }
-                                Button {
+                                ActionButton {
                                     text: tr("Загрузить")
                                     enabled: !bridge.busy && advPathField.text.length > 0
                                     onClicked: bridge.loadAdvancedFile(advPathField.text)
@@ -681,7 +681,7 @@ Item {
                                         leftPadding: 9; rightPadding: 9
                                     }
                                 }
-                                Button {
+                                ActionButton {
                                     text: tr("Сохранить")
                                     enabled: !bridge.busy && advPathField.text.length > 0
                                     onClicked: bridge.saveAdvancedFile(advPathField.text)
@@ -739,7 +739,7 @@ Item {
                             Layout.fillWidth: true
                             elide: Text.ElideRight
                         }
-                        Button {
+                        ActionButton {
                             text: tr("Применить")
                             enabled: bridge.canApplyLtc
                             onClicked: bridge.applyKind("ltc")
@@ -768,7 +768,7 @@ Item {
                             color: theme.textDim
                             font.pixelSize: 10
                         }
-                        Button {
+                        ActionButton {
                             text: tr("Фон 00ffff · точка 0000ff")
                             enabled: !bridge.busy
                             onClicked: bridge.applyLtcMiniPreset("cyan_blue")
@@ -906,7 +906,7 @@ Item {
                             }
                         }
                         Item { Layout.fillWidth: true }
-                        Button {
+                        ActionButton {
                             text: tr("Только поканальная статика")
                             enabled: !bridge.busy
                             onClicked: bridge.ltcStaticOnly()
@@ -917,7 +917,7 @@ Item {
                                 leftPadding: 10; rightPadding: 10
                             }
                         }
-                        Button {
+                        ActionButton {
                             text: tr("Сброс LTCF")
                             enabled: !bridge.busy
                             onClicked: bridge.resetLtc()
@@ -933,7 +933,7 @@ Item {
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 8
-                        Button {
+                        ActionButton {
                             text: pageRoot.ltcMaskExpanded
                                   ? tr("Свернуть маску каналов")
                                   : tr("Маска каналов 0–255")
@@ -1026,7 +1026,7 @@ Item {
                             Layout.fillWidth: true
                             elide: Text.ElideRight
                         }
-                        Button {
+                        ActionButton {
                             text: tr("Применить")
                             enabled: bridge.canApplyLtc
                             onClicked: bridge.applyKind("ltc")
@@ -1163,7 +1163,7 @@ Item {
                             Layout.fillWidth: true
                             elide: Text.ElideRight
                         }
-                        Button {
+                        ActionButton {
                             text: tr("Применить")
                             enabled: bridge.canApplyLtc
                             onClicked: bridge.applyKind("ltc")
@@ -1184,7 +1184,7 @@ Item {
                             color: theme.textDim
                             font.pixelSize: 10
                         }
-                        Button {
+                        ActionButton {
                             text: tr("Новый заряд · mode 4 / layout 2")
                             enabled: !bridge.busy
                             onClicked: bridge.applyLtcMiniPreset("new_charge")
@@ -1195,7 +1195,7 @@ Item {
                                 leftPadding: 9; rightPadding: 9
                             }
                         }
-                        Button {
+                        ActionButton {
                             text: tr("края→центр (-1)")
                             enabled: !bridge.busy
                             onClicked: bridge.applyLtcMiniPreset("new_charge_reverse")
@@ -1451,7 +1451,7 @@ Item {
                             Layout.fillWidth: true
                             elide: Text.ElideRight
                         }
-                        Button {
+                        ActionButton {
                             text: tr("Применить реакции")
                             enabled: bridge.canApplyLtrx
                             onClicked: bridge.applyKind("ltrx")
@@ -1485,7 +1485,7 @@ Item {
                         spacing: 6
                         Repeater {
                             model: 8
-                            delegate: Button {
+                            delegate: ActionButton {
                                 text: tr("Слот ") + (index + 1)
                                 implicitHeight: 30
                                 onClicked: bridge.previewReaction(index)
@@ -1540,7 +1540,7 @@ Item {
                                     font.pixelSize: 10
                                 }
                                 Item { Layout.fillWidth: true }
-                                Button {
+                                ActionButton {
                                     text: tr("Пример A → вспышка")
                                     enabled: !bridge.busy
                                     onClicked: bridge.reactionExample(pageRoot.reactionSlot)
@@ -1551,7 +1551,7 @@ Item {
                                         leftPadding: 8; rightPadding: 8
                                     }
                                 }
-                                Button {
+                                ActionButton {
                                     text: tr("Очистить слот")
                                     enabled: !bridge.busy
                                     onClicked: bridge.clearReactionSlot(pageRoot.reactionSlot)
@@ -1658,13 +1658,13 @@ Item {
                                         value: bridge.ltcDraft.chargeBandColors[bridge.ltcDraft.chargeBandCount - 1]
                                         onEdited: (color) => bridge.setBatteryColor(color)
                                     }
-                                    Button {
+                                    ActionButton {
                                         text: tr("Красный → зелёный")
                                         enabled: !bridge.busy
                                         onClicked: bridge.resetBatteryPalette()
                                     }
                                     Item { Layout.fillWidth: true }
-                                    Button {
+                                    ActionButton {
                                         text: tr("Сохранить LTCF")
                                         enabled: bridge.canApplyLtc
                                         onClicked: bridge.applyKind("ltc")
@@ -1718,7 +1718,7 @@ Item {
                                 rowSpacing: 6
                                 Repeater {
                                     model: pageRoot.slotButtons()
-                                    delegate: Button {
+                                    delegate: ActionButton {
                                         property bool activeBit: {
                                             var mask = bridge.ltrxDraft.slots[pageRoot.reactionSlot].buttonMask
                                             return (Math.floor(mask / Math.pow(2, modelData.bit)) % 2) === 1
@@ -1754,13 +1754,13 @@ Item {
                             color: theme.textDim
                             font.pixelSize: 11
                         }
-                        Button {
+                        ActionButton {
                             visible: !pageRoot.currentReaction.analog
                             text: pageRoot.keyboardBits ? tr("Скрыть W/A/S/D") : tr("Показать W/A/S/D")
                             onClicked: pageRoot.keyboardBits = !pageRoot.keyboardBits
                         }
                         Item { Layout.fillWidth: true }
-                        Button {
+                        ActionButton {
                             text: tr("Сброс LTRX")
                             enabled: !bridge.busy
                             onClicked: bridge.resetLtrx()
@@ -1809,7 +1809,7 @@ Item {
                             Layout.fillWidth: true
                             elide: Text.ElideRight
                         }
-                        Button {
+                        ActionButton {
                             text: tr("Применить")
                             enabled: bridge.canApplyAnimation
                             onClicked: bridge.applyKind("animation")
@@ -1892,7 +1892,7 @@ Item {
                                 RowLayout {
                                     Layout.fillWidth: true
                                     spacing: 8
-                                    Button {
+                                    ActionButton {
                                         text: tr("+ Кадр (копия)")
                                         enabled: !bridge.busy && bridge.animationDraft.frameCount < 10
                                         onClicked: bridge.addAnimationFrame()
@@ -1903,7 +1903,7 @@ Item {
                                             leftPadding: 8; rightPadding: 8
                                         }
                                     }
-                                    Button {
+                                    ActionButton {
                                         text: tr("− Кадр")
                                         enabled: !bridge.busy && bridge.animationDraft.frameCount > 1
                                         onClicked: bridge.deleteAnimationFrame()
@@ -1938,7 +1938,7 @@ Item {
                                         font.pixelSize: 10
                                         elide: Text.ElideRight
                                     }
-                                    Button {
+                                    ActionButton {
                                         text: tr("Залить кадр")
                                         enabled: !bridge.busy
                                         onClicked: bridge.fillAnimationFrame(pageRoot.brushColor)
@@ -1994,7 +1994,7 @@ Item {
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 8
-                        Button {
+                        ActionButton {
                             text: pageRoot.animationMaskExpanded
                                   ? tr("Свернуть маску каналов LANT")
                                   : tr("Маска каналов LANT 0–255")
@@ -2060,7 +2060,7 @@ Item {
                             font.pixelSize: 10
                         }
                         Item { Layout.fillWidth: true }
-                        Button {
+                        ActionButton {
                             text: tr("Сброс LANT")
                             enabled: !bridge.busy
                             onClicked: bridge.resetAnimation()

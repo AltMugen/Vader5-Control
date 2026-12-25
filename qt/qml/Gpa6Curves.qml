@@ -44,9 +44,9 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: box.sticks && box.rows && box.rows.length === 2
         ButtonGroup { id: modeGroup }
-        Button { text: box.translator("Основные"); checkable: true; checked: !box.advanced; ButtonGroup.group: modeGroup; onClicked: box.advanced = false
+        ActionButton { text: box.translator("Основные"); checkable: true; checked: !box.advanced; ButtonGroup.group: modeGroup; onClicked: box.advanced = false
             background: Rectangle { radius: 7; color: parent.checked ? "#25456d" : "#1c2433"; border.color: parent.checked ? box.theme.accent : box.theme.border } }
-        Button { text: box.translator("Расширенные (0–255)"); checkable: true; checked: box.advanced; ButtonGroup.group: modeGroup; onClicked: box.advanced = true
+        ActionButton { text: box.translator("Расширенные (0–255)"); checkable: true; checked: box.advanced; ButtonGroup.group: modeGroup; onClicked: box.advanced = true
             background: Rectangle { radius: 7; color: parent.checked ? "#25456d" : "#1c2433"; border.color: parent.checked ? box.theme.accent : box.theme.border } }
         Item { Layout.fillWidth: true }
     }
@@ -166,7 +166,7 @@ ColumnLayout {
                             }
                         }
                     }
-                    Button {
+                    ActionButton {
                         visible: box.rawMode && card.row.available
                         text: box.translator("Добавить точку")
                         enabled: box.editable && card.row.nodes.length < 4
@@ -232,9 +232,9 @@ ColumnLayout {
                         visible: box.sticks && card.row.available
                         Label { text: box.translator("Форма стика"); color: box.theme.textDim; Layout.fillWidth: true }
                         ButtonGroup { id: shapeGroup }
-                        Button { text: box.translator("Круг"); checkable: true; checked: !!card.row.clamp; enabled: box.editable; ButtonGroup.group: shapeGroup; onClicked: bridge.setGpa6AxisFlag(card.row.tag, "clamp", true)
+                        ActionButton { text: box.translator("Круг"); checkable: true; checked: !!card.row.clamp; enabled: box.editable; ButtonGroup.group: shapeGroup; onClicked: bridge.setGpa6AxisFlag(card.row.tag, "clamp", true)
                             background: Rectangle { radius: 7; color: parent.checked ? "#25456d" : "#1c2433"; border.color: parent.checked ? box.theme.accent : box.theme.border } }
-                        Button { text: box.translator("Квадрат"); checkable: true; checked: !card.row.clamp; enabled: box.editable; ButtonGroup.group: shapeGroup; onClicked: bridge.setGpa6AxisFlag(card.row.tag, "clamp", false)
+                        ActionButton { text: box.translator("Квадрат"); checkable: true; checked: !card.row.clamp; enabled: box.editable; ButtonGroup.group: shapeGroup; onClicked: bridge.setGpa6AxisFlag(card.row.tag, "clamp", false)
                             background: Rectangle { radius: 7; color: parent.checked ? "#25456d" : "#1c2433"; border.color: parent.checked ? box.theme.accent : box.theme.border } }
                     }
                     Flow {
@@ -267,8 +267,8 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         visible: box.rows && box.rows.length === 2
-        Button { text: box.translator("Сбросить черновик"); enabled: box.state.section === box.section && !bridge.busy; onClicked: bridge.resetGpa6Axes(box.section) }
+        ActionButton { text: box.translator("Сбросить черновик"); enabled: box.state.section === box.section && !bridge.busy; onClicked: bridge.resetGpa6Axes(box.section) }
         Item { Layout.fillWidth: true }
-        Button { text: box.translator("Применить и запросить сохранение"); enabled: box.editable && box.state.section === box.section && box.state.armed === box.section; onClicked: confirmApply.open() }
+        ActionButton { text: box.translator("Применить и запросить сохранение"); enabled: box.editable && box.state.section === box.section && box.state.armed === box.section; onClicked: confirmApply.open() }
     }
 }

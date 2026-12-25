@@ -93,7 +93,7 @@ ScrollView {
                         }
                     }
                     Item { Layout.fillWidth: true }
-                    Button {
+                    ActionButton {
                         text: tr("Считать параметры моторов")
                         enabled: (bridge.gpa6Input ? bridge.gpa6MotorReadAvailable : bridge.betaReadAvailable) && !bridge.busy
                         onClicked: bridge.readMotors()
@@ -307,13 +307,13 @@ ScrollView {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 10
-                    Button {
+                    ActionButton {
                         text: tr("Триггеры при нажатии + основной вибрации")
                         enabled: bridge.motorReady && !bridge.busy
                         onClicked: bridge.linkTriggerEffects()
                     }
                     Item { Layout.fillWidth: true }
-                    Button {
+                    ActionButton {
                         text: tr("Применить игровые настройки")
                         enabled: bridge.motorReady && !bridge.busy
                         onClicked: bridge.applyMotors()
@@ -412,12 +412,12 @@ ScrollView {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 10
-                    Button {
+                    ActionButton {
                         text: tr("Проверить вибрацию")
                         enabled: !bridge.busy
                         onClicked: bridge.testGripMotors()
                     }
-                    Button {
+                    ActionButton {
                         text: tr("Проверить четыре мотора")
                         enabled: !bridge.busy
                         onClicked: bridge.testAllMotors()

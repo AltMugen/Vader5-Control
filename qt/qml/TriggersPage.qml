@@ -89,7 +89,7 @@ ScrollView {
                         }
                     }
                     Item { Layout.fillWidth: true }
-                    Button {
+                    ActionButton {
                         text: tr("Считать активный профиль")
                         enabled: bridge.inputReadAvailable && !bridge.busy
                         onClicked: bridge.readTriggers()
@@ -209,7 +209,7 @@ ScrollView {
                             }
                         }
 
-                        Button {
+                        ActionButton {
                             text: tr("Линейная")
                             enabled: bridge.triggersReady && !bridge.busy
                             onClicked: bridge.setTriggerTemplate(sideIndex, page.builderCenter(sideIndex), page.builderFull(sideIndex))
@@ -271,7 +271,7 @@ ScrollView {
             visible: !bridge.gpa6Input
             Layout.fillWidth: true
             spacing: 10
-            Button {
+            ActionButton {
                 text: tr("Применить настройки")
                 enabled: bridge.triggersReady && !bridge.busy
                 onClicked: bridge.applyTriggers()
@@ -289,7 +289,7 @@ ScrollView {
                     rightPadding: 14
                 }
             }
-            Button {
+            ActionButton {
                 text: tr("Вернуть исходные")
                 enabled: bridge.triggersReady && !bridge.busy
                 onClicked: bridge.restoreTriggers()

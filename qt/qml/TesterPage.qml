@@ -105,7 +105,7 @@ ScrollView {
                         }
                     }
                     Item { Layout.fillWidth: true }
-                    Button {
+                    ActionButton {
                         text: bridge.testerRunning ? tr("Остановить тестер") : tr("Запустить тестер")
                         enabled: !bridge.busy
                         highlighted: true
@@ -127,7 +127,7 @@ ScrollView {
                             rightPadding: 16
                         }
                     }
-                    Button {
+                    ActionButton {
                         text: tr("Переподключить")
                         enabled: !bridge.busy
                         onClicked: bridge.reconnectTester()
@@ -199,22 +199,78 @@ ScrollView {
             }
         }
 
-        GridLayout {
-            Layout.fillWidth: true
-            columns: page.stackDiagram ? 1 : 2
-            columnSpacing: 14
-            rowSpacing: 14
-
-            ColumnLayout {
-                Layout.preferredWidth:page.stickPanelWidth
-                Layout.minimumWidth:page.stickPanelWidth
-                Layout.maximumWidth:page.stackDiagram?16777215:page.stickPanelWidth
-                Layout.fillWidth:page.stackDiagram
+        Rectangle {
+                objectName:"testerDiagramPanel"
+                Layout.fillWidth:true
+                Layout.preferredWidth:640
+                Layout.minimumWidth:0
                 Layout.alignment:Qt.AlignTop
-                spacing:14
+                implicitHeight:diagramColumn.implicitHeight+26
+                radius:13;color:page.theme.surface;border.color:page.theme.border
+                ColumnLayout {
+                    id:diagramColumn
+                    x:14;y:13;width:parent.width-28;spacing:7
+                    RowLayout {
+                        Layout.fillWidth:true
+                        Label {text:"Vader 5 Pro";color:page.theme.textMain;font.pixelSize:16;font.bold:true}
+                        Item{Layout.fillWidth:true}
+                        Label{text:tr("Нажато: ")+bridge.testerButtons.length;color:page.theme.textDim;font.pixelSize:11}
+                        ToolButton {
+                            objectName:"testerRawButtonsToggle"
+                            text:tr("Кнопки")+(page.showRawButtons?" ▴":" ▾")
+                            checkable:true;checked:page.showRawButtons
+                            onClicked:page.showRawButtons=checked
+                            font.pixelSize:11
+                            background:Rectangle{radius:6;color:parent.hovered||parent.checked?"#27394f":page.theme.surfaceRaised;border.color:page.theme.border}
+                        }
+                    }
+                    ControllerDiagram {
+                        objectName:"testerControllerDiagram"
+                        Layout.minimumWidth:0
+                        theme:page.theme
+                        pressedButtons:bridge.testerButtons
+                        axes:bridge.testerAxes
+                        triggers:bridge.testerTriggers
+                        stacked: width < 600
+                        maxSideWidth:Math.min(375,Math.max(230,(page.availableWidth-80)/2))
+                        Layout.fillWidth:true
+                    }
+                    Flow {
+                        objectName:"testerRawButtons"
+                        visible:page.showRawButtons
+                        Layout.fillWidth:true
+                        spacing:6
+                        Repeater {
+                            model:page.rawButtons
+                            delegate:Rectangle {
+                                required property string modelData
+                                radius:7
+                                implicitWidth:keyLabel.implicitWidth+16
+                                implicitHeight:page.compact?25:29
+                                color:page.isPressed(modelData)?"#2f6fb5":"#171d2a"
+                                border.color:page.isPressed(modelData)?"#9cc9ff":page.theme.border
+                                border.width:page.isPressed(modelData)?1.5:1
+                                Label {
+                                    id:keyLabel
+                                    anchors.centerIn:parent
+                                    text:modelData.toUpperCase()
+                                    color:page.isPressed(modelData)?"#ffffff":page.theme.textDim
+                                    font.pixelSize:11;font.bold:page.isPressed(modelData)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        GridLayout {
+            Layout.fillWidth:true
+            columns:page.availableWidth>=page.stickPanelWidth+290?2:1
+            columnSpacing:14;rowSpacing:14
                 Rectangle {
                     Layout.fillWidth: true
                     objectName: "testerStickPanel"
+                    Layout.minimumWidth:page.stickPanelWidth
+                    Layout.preferredWidth:page.stickPanelWidth
                     Layout.alignment: Qt.AlignTop
                     implicitHeight: sticksColumn.implicitHeight + 30
                     radius: 13
@@ -419,6 +475,8 @@ ScrollView {
                 Rectangle {
                     Layout.fillWidth: true
                     objectName: "testerMotionPanel"
+                    Layout.minimumWidth:220
+                    Layout.preferredWidth:300
                     Layout.alignment: Qt.AlignTop
                     implicitHeight: sensorColumn.implicitHeight + 30
                     radius: 13
@@ -466,71 +524,6 @@ ScrollView {
                         }
                     }
                 }
-            }
-
-            Rectangle {
-                objectName:"testerDiagramPanel"
-                Layout.fillWidth:true
-                Layout.preferredWidth:520
-                Layout.minimumWidth:300
-                Layout.alignment:Qt.AlignTop
-                implicitHeight:diagramColumn.implicitHeight+26
-                radius:13;color:page.theme.surface;border.color:page.theme.border
-                ColumnLayout {
-                    id:diagramColumn
-                    x:14;y:13;width:parent.width-28;spacing:7
-                    RowLayout {
-                        Layout.fillWidth:true
-                        Label {text:"Vader 5 Pro";color:page.theme.textMain;font.pixelSize:16;font.bold:true}
-                        Item{Layout.fillWidth:true}
-                        Label{text:tr("Нажато: ")+bridge.testerButtons.length;color:page.theme.textDim;font.pixelSize:11}
-                        ToolButton {
-                            objectName:"testerRawButtonsToggle"
-                            text:tr("Кнопки")+(page.showRawButtons?" ▴":" ▾")
-                            checkable:true;checked:page.showRawButtons
-                            onClicked:page.showRawButtons=checked
-                            font.pixelSize:11
-                            background:Rectangle{radius:6;color:parent.hovered||parent.checked?"#27394f":page.theme.surfaceRaised;border.color:page.theme.border}
-                        }
-                    }
-                    ControllerDiagram {
-                        objectName:"testerControllerDiagram"
-                        Layout.minimumWidth:0
-                        theme:page.theme
-                        pressedButtons:bridge.testerButtons
-                        axes:bridge.testerAxes
-                        triggers:bridge.testerTriggers
-                        stacked:true
-                        maxSideWidth:Math.min(460,Math.max(240,(page.theme.height-(page.compact?310:345))/1.46))
-                        Layout.fillWidth:true
-                    }
-                    Flow {
-                        objectName:"testerRawButtons"
-                        visible:page.showRawButtons
-                        Layout.fillWidth:true
-                        spacing:6
-                        Repeater {
-                            model:page.rawButtons
-                            delegate:Rectangle {
-                                required property string modelData
-                                radius:7
-                                implicitWidth:keyLabel.implicitWidth+16
-                                implicitHeight:page.compact?25:29
-                                color:page.isPressed(modelData)?"#2f6fb5":"#171d2a"
-                                border.color:page.isPressed(modelData)?"#9cc9ff":page.theme.border
-                                border.width:page.isPressed(modelData)?1.5:1
-                                Label {
-                                    id:keyLabel
-                                    anchors.centerIn:parent
-                                    text:modelData.toUpperCase()
-                                    color:page.isPressed(modelData)?"#ffffff":page.theme.textDim
-                                    font.pixelSize:11;font.bold:page.isPressed(modelData)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
         }
 
         Item { Layout.preferredHeight: 16 }

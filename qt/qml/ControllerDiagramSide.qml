@@ -15,7 +15,7 @@ Item {
     property var triggers: []
     signal sourceSelected(int source)
 
-    readonly property real naturalHeight: section==="top"?90:420
+    readonly property real naturalHeight: section==="top"?115:420
     implicitWidth: 640
     implicitHeight: width * naturalHeight / 640
     readonly property var frontControls: [
@@ -52,16 +52,16 @@ Item {
         {key:"turbo",label:"TURBO",id:-1,x:360,y:312,w:68,h:19,r:9.5,font:12}
     ]
     readonly property var topControls: [
-        {key:"lt",label:"LT",id:22,x:96,y:31,w:98,h:39,r:6,trigger:0,
-            path:"M41 39 Q46 16 84 12 L140 12 L140 39 Q107 49 46 49 Z"},
-        {key:"rt",label:"RT",id:23,x:544,y:31,w:98,h:39,r:6,trigger:1,
-            path:"M599 39 Q594 16 556 12 L500 12 L500 39 Q533 49 594 49 Z"},
-        {key:"lb",label:"LB",id:4,x:96,y:61,w:94,h:29,r:8,
-            path:"M48 54 Q107 54 140 44 L140 74 L95 76 Q64 72 48 54 Z"},
-        {key:"rb",label:"RB",id:5,x:544,y:61,w:94,h:29,r:8,
-            path:"M592 54 Q533 54 500 44 L500 74 L545 76 Q576 72 592 54 Z"},
-        {key:"lm",label:interactive?"M5":"LM",id:20,x:172,y:54,w:48,h:35,r:9},
-        {key:"rm",label:interactive?"M6":"RM",id:21,x:468,y:54,w:48,h:35,r:9}
+        {key:"lt",label:"LT",id:22,x:96,y:31,w:98,h:54,r:6,trigger:0,
+            path:"M41 49 Q40 23 61 12 Q74 5 94 6 L140 11 L140 49 Q116 60 49 58 Z"},
+        {key:"rt",label:"RT",id:23,x:544,y:31,w:98,h:54,r:6,trigger:1,
+            path:"M599 49 Q600 23 579 12 Q566 5 546 6 L500 11 L500 49 Q524 60 591 58 Z"},
+        {key:"lb",label:"LB",id:4,x:96,y:77,w:94,h:29,r:8,
+            path:"M48 64 Q106 64 140 54 L140 88 L100 91 Q66 88 48 64 Z"},
+        {key:"rb",label:"RB",id:5,x:544,y:77,w:94,h:29,r:8,
+            path:"M592 64 Q534 64 500 54 L500 88 L540 91 Q574 88 592 64 Z"},
+        {key:"lm",label:interactive?"M5":"LM",id:20,x:172,y:68,w:48,h:35,r:9},
+        {key:"rm",label:interactive?"M6":"RM",id:21,x:468,y:68,w:48,h:35,r:9}
     ]
     function axis(index) { return Number(axes[index] || 0) }
     function trigger(index) { return Math.max(0, Math.min(1, Number(triggers[index] || 0) / 100)) }
@@ -102,7 +102,7 @@ Item {
                 readonly property bool analogMoved:modelData.axis!==undefined&&Math.hypot(view.axis(modelData.axis),view.axis(modelData.axis+1))>.02
                 readonly property bool emphasis:active||hovered||activeFocus||assigned||analogMoved||travel>.01
                 readonly property color ink:active?"#c5e0ff":assigned||travel>.01||analogMoved?view.theme.cyan:hovered||activeFocus?view.theme.accent:"#c4cbd3"
-                readonly property color wash:active?"#315a8a":hovered?"#233c55":assigned?"#18323b":"transparent"
+                readonly property color wash:active?"#315a8a":hovered?"#233c55":assigned?"#1e3355":"transparent"
                 onClicked:view.sourceSelected(modelData.id)
                 background:Item {
                     Loader {

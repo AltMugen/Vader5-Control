@@ -17,7 +17,7 @@ Item {
     readonly property real sideWidth: Math.max(0, Math.min(maxSideWidth, stacked ? width : (width-12)/2))
     readonly property real viewHeight: sideWidth*420/640
     readonly property real topWidth: Math.min(width, stacked ? sideWidth : sideWidth*1.25)
-    readonly property real topHeight: topWidth*90/640
+    readonly property real topHeight: topWidth*115/640
     readonly property real frontX: stacked?(width-sideWidth)/2:(width-sideWidth*2-12)/2
     readonly property real rearX: stacked?frontX:frontX+sideWidth+12
     implicitWidth: 520

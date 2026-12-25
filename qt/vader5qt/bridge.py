@@ -44,6 +44,7 @@ class Bridge(QObject):
     testerChanged = Signal()
     experimentalChanged = Signal()
     languageChanged = Signal()
+    reducedMotionChanged = Signal()
 
     _readResult = Signal(object)
     _applyResult = Signal(object)
@@ -79,6 +80,7 @@ class Bridge(QObject):
             self._prefs = {}
         self._experimental = self._prefs.get('experimental') is True
         self._language = 'en' if self._prefs.get('lang') == 'en' else 'ru'
+        self._reduced_motion = self._prefs.get('reduced_motion') is True
         self._page = 0
         self._pending_job = None
 
@@ -1016,6 +1018,20 @@ class Bridge(QObject):
     @Property(str, notify=languageChanged)
     def language(self):
         return self._language
+
+    @Property(bool, notify=reducedMotionChanged)
+    def reducedMotion(self):
+        return self._reduced_motion
+
+    @Slot(bool)
+    def setReducedMotion(self, enabled):
+        value = enabled is True
+        if value == self._reduced_motion and self._prefs.get('reduced_motion') is value:
+            return
+        self._reduced_motion = value
+        self._prefs['reduced_motion'] = value
+        self._save_prefs()
+        self.reducedMotionChanged.emit()
 
     def _save_prefs(self):
         try:

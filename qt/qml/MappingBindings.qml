@@ -20,7 +20,7 @@ ColumnLayout {
             RowLayout {
                 Layout.fillWidth:true
                 Label{text:host.tr("Выберите кнопку контроллера");font.bold:true;color:panel.theme.textMain;Layout.fillWidth:true}
-                Button {
+                ActionButton {
                     objectName:"mappingListenButton"
                     text:host.mappingStatus.listening?host.tr("Остановить прослушивание"):host.tr("Прослушать кнопку")
                     enabled:host.mappingStatus.listening||host.writable&&host.mappingStatus.listenAvailable
@@ -56,7 +56,7 @@ ColumnLayout {
                 Layout.fillWidth:true
                 Label{text:panel.sourceName(host.sourceIndex);font.pixelSize:18;font.bold:true;color:panel.theme.textMain;Layout.fillWidth:true}
                 Label{text:panel.count(host.sourceIndex)+" / 5";color:panel.theme.textDim}
-                Button {
+                ActionButton {
                     objectName:"addMappingBindingButton"
                     text:host.tr("Добавить назначение")
                     enabled:host.writable&&(panel.sourceRows.length===0?host.currentLayer.activators.length<32:panel.sourceRows[0].data.bindings.length<5)&&(!panel.basic||panel.count(host.sourceIndex)===0)
@@ -80,7 +80,7 @@ ColumnLayout {
                             Layout.fillWidth:true
                             Label{text:(host.catalog.events||[])[modelData.when]?.label||String(modelData.when);color:panel.theme.textDim;Layout.preferredWidth:155;wrapMode:Text.WordWrap}
                             Label{text:modelData.label;Layout.fillWidth:true;color:panel.theme.textMain;wrapMode:Text.WordWrap}
-                            Button{text:host.tr("Изменить");enabled:host.writable&&(!panel.basic||panel.count(host.sourceIndex)===1&&binding.modelData.when===0);onClicked:{let a=activator.modelData.index,b=binding.index,l=host.layerIndex;host.editAction("binding",binding.modelData.action,binding.modelData.when,0,0,0,65535,panel.basic,(action,when)=>host.op({op:"set_binding",layer:l,activator:a,binding:b,when:when,action:action}))}}
+                            ActionButton {text:host.tr("Изменить");enabled:host.writable&&(!panel.basic||panel.count(host.sourceIndex)===1&&binding.modelData.when===0);onClicked:{let a=activator.modelData.index,b=binding.index,l=host.layerIndex;host.editAction("binding",binding.modelData.action,binding.modelData.when,0,0,0,65535,panel.basic,(action,when)=>host.op({op:"set_binding",layer:l,activator:a,binding:b,when:when,action:action}))}}
                             ToolButton{text:"×";ToolTip.visible:hovered;ToolTip.text:host.tr("Восстановить штатное назначение / удалить событие");enabled:host.writable&&(!panel.basic||panel.count(host.sourceIndex)===1&&binding.modelData.when===0);onClicked:host.op(activator.modelData.data.bindings.length===1?{op:"remove_activator",layer:host.layerIndex,activator:activator.modelData.index}:{op:"remove_binding",layer:host.layerIndex,activator:activator.modelData.index,binding:binding.index})}
                         }
                     }

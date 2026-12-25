@@ -109,7 +109,7 @@ Item {
             RowLayout {
                 Repeater {
                     model: [tr("Отмена"), saveDialog.overwrite ? tr("Заменить") : tr("Сохранить")]
-                    delegate: Button {
+                    delegate: ActionButton {
                         Layout.fillWidth: true
                         implicitHeight: 36
                         enabled: index === 0 || (presetName.text.trim().length > 0 && !bridge.busy)
@@ -153,7 +153,7 @@ Item {
                         anchors.centerIn: parent
                         spacing: 4
 
-                        Button {
+                        ActionButton {
                             objectName: "lightingPresetsTab"
                             text: tr("Пресеты")
                             onClicked: lightingRoot.subPage = 0
@@ -174,7 +174,7 @@ Item {
                                 rightPadding: 16
                             }
                         }
-                        Button {
+                        ActionButton {
                             text: tr("Продвинутые")
                             onClicked: lightingRoot.openDetails()
                             implicitHeight: 32
@@ -216,7 +216,7 @@ Item {
 
                 Item { Layout.fillWidth: true }
 
-                Button {
+                ActionButton {
                     objectName: "saveLighting"
                     enabled: !bridge.busy
                     text: tr("Сохранить пресет")
@@ -228,7 +228,7 @@ Item {
                     contentItem: Label { text: parent.text; color: "#b9dcff"; font.pixelSize: 12; font.bold: true; verticalAlignment: Text.AlignVCenter }
                 }
 
-                Button {
+                ActionButton {
                     text: bridge.reading ? tr("Чтение…") : tr("Считать с устройства")
                     enabled: !bridge.busy
                     onClicked: bridge.readDevice()
@@ -263,7 +263,7 @@ Item {
                 color: theme.warnColor
                 text: tr("Есть черновик другого профиля:") + " " + bridge.copySourceProfile
             }
-            Button {
+            ActionButton {
                 enabled: !bridge.busy
                 text: tr("Копировать в активный профиль…")
                 onClicked: copyDialog.open()

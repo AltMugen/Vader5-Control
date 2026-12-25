@@ -47,7 +47,7 @@ ScrollView {
                 RowLayout {
                     Layout.fillWidth:true
                     Label{text:page.tr("Маппинги и макросы");font.bold:true;font.pixelSize:20;color:page.theme.textMain;Layout.fillWidth:true;wrapMode:Text.WordWrap}
-                    Button {
+                    ActionButton {
                         objectName: "mappingReadButton"
                         text: page.mappingStatus.supported ? page.tr("Считать активный профиль") : page.tr("Считать с устройства")
                         enabled: !bridge.busy
@@ -76,7 +76,7 @@ ScrollView {
             Label{text:page.tr("Слой");color:page.theme.textDim}
             Repeater {
                 model:page.layers
-                delegate:Button {
+                delegate:ActionButton {
                     required property var modelData;required property int index
                     text:index===0?page.tr("Основной"):"Shift "+modelData.id
                     checkable:true;checked:page.layerIndex===index
@@ -106,9 +106,9 @@ ScrollView {
         }
         RowLayout {
             visible:page.mappingStatus.ready;Layout.fillWidth:true
-            Button{text:page.tr("Сбросить черновик");enabled:page.mappingStatus.pending&&!bridge.busy;onClicked:bridge.resetMappingDraft()}
+            ActionButton {text:page.tr("Сбросить черновик");enabled:page.mappingStatus.pending&&!bridge.busy;onClicked:bridge.resetMappingDraft()}
             Item{Layout.fillWidth:true}
-            Button{objectName:"applyMappingButton";text:page.tr("Применить и запросить сохранение");enabled:page.writable&&page.mappingStatus.pending&&page.mappingStatus.armed;onClicked:applyDialog.open()}
+            ActionButton {objectName:"applyMappingButton";text:page.tr("Применить и запросить сохранение");enabled:page.writable&&page.mappingStatus.pending&&page.mappingStatus.armed;onClicked:applyDialog.open()}
         }
     }
 }

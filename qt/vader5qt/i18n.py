@@ -646,6 +646,17 @@ AltMugen  ·  Linux и Windows|||AltMugen  ·  Linux and Windows
 Прошивальщик|||Flasher
 Прошивка|||Firmware
 Язык интерфейса|||Interface language
+Настройки|||Settings
+Настройки приложения|||App settings
+Внешний вид|||Appearance
+Меньше анимаций|||Reduce motion
+Отключает переходы и декоративную анимацию, не влияет на ввод.|||Disables decorative motion and transitions; input values remain immediate.
+Дополнительные возможности|||Advanced features
+УСТРОЙСТВО|||DEVICE
+НАСТРОЙКА|||CUSTOMIZE
+СИСТЕМА|||SYSTEM
+Состояние устройства|||Device status
+Фронт · задняя часть · верх|||Front · rear · top
 Русский|||Russian
 Бета|||Beta
 LGHT v2 / стандартный черновик|||LGHT v2 / standard draft

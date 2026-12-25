@@ -10,7 +10,6 @@ ScrollView {
         return text
     }
     required property var theme
-    signal experimentalToggled(bool checked)
     clip: true
     contentWidth: availableWidth
     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
@@ -45,51 +44,6 @@ ScrollView {
                 Label {
                     text: tr("AltMugen  ·  Linux и Windows")
                     color: page.theme.textDim
-                }
-            }
-        }
-
-        Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: experimentalBox.implicitHeight + 28
-            radius: 12
-            color: page.theme.surface
-            border.color: bridge.experimental ? page.theme.accent : page.theme.border
-
-            ColumnLayout {
-                id: experimentalBox
-                x: 16
-                y: 14
-                width: parent.width - 32
-                spacing: 6
-
-                Label {
-                    text: tr("Экспериментальные настройки")
-                    color: page.theme.textMain
-                    font.pixelSize: 16
-                    font.bold: true
-                }
-                CheckBox {
-                    id: experimentalCheck
-                    Layout.fillWidth: true
-                    text: tr("Включить экспериментальные настройки")
-                    checked: bridge.experimental
-                    onToggled: page.experimentalToggled(checked)
-                    contentItem: Label {
-                        text: experimentalCheck.text
-                        color: page.theme.textMain
-                        font.pixelSize: 12
-                        wrapMode: Text.WordWrap
-                        leftPadding: experimentalCheck.indicator.width + 6
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                }
-                Label {
-                    Layout.fillWidth: true
-                    text: tr("Стики, триггеры, вибрация, маппинги и макросы. Включайте только если понимаете, что меняете параметры в памяти геймпада.")
-                    color: page.theme.textDim
-                    font.pixelSize: 11
-                    wrapMode: Text.WordWrap
                 }
             }
         }

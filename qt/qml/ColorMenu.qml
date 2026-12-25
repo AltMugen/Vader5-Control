@@ -180,7 +180,7 @@ Popup {
         RowLayout {
             Repeater {
                 model: [theme.tr("Отмена"), "OK"]
-                Button {
+                ActionButton {
                     Layout.fillWidth: true
                     implicitHeight: 36
                     text: modelData

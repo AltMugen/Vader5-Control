@@ -30,7 +30,7 @@ ColumnLayout {
                 Label{text:host.tr("Аналоговые зоны");font.bold:true;color:panel.theme.textMain;Layout.fillWidth:true}
                 Repeater {
                     model:["LT","RT","LS","RS"]
-                    delegate:Button{required property string modelData;required property int index;text:modelData;checkable:true;checked:panel.selectedSection===index;onClicked:panel.selectedSection=index;background:Rectangle{radius:7;color:parent.checked?"#25456d":panel.theme.surfaceRaised;border.color:parent.checked?panel.theme.accent:panel.theme.border}}
+                    delegate:ActionButton {required property string modelData;required property int index;text:modelData;checkable:true;checked:panel.selectedSection===index;onClicked:panel.selectedSection=index;background:Rectangle{radius:7;color:parent.checked?"#25456d":panel.theme.surfaceRaised;border.color:parent.checked?panel.theme.accent:panel.theme.border}}
                 }
             }
             RowLayout {
@@ -38,7 +38,7 @@ ColumnLayout {
                 Label{text:panel.section.zones.length+" / "+(panel.stick?8:4);color:panel.theme.textDim}
                 ComboBox{visible:panel.stick;model:host.catalog.zoneModes||[];textRole:"label";valueRole:"id";currentIndex:panel.section.mode||0;enabled:host.writable&&panel.section.enabled;onActivated:panel.setZones(panel.rawZones(),currentValue)}
                 Item{Layout.fillWidth:true}
-                Button{text:host.tr("Добавить зону");enabled:host.writable&&panel.section.zones.length<(panel.stick?8:4);onClicked:panel.addZone()}
+                ActionButton {text:host.tr("Добавить зону");enabled:host.writable&&panel.section.zones.length<(panel.stick?8:4);onClicked:panel.addZone()}
             }
             Label{visible:!panel.section.enabled;text:host.tr("Зоны не заданы — родной вывод сохраняется, если не подавлен маской.");color:panel.theme.textDim;Layout.fillWidth:true;wrapMode:Text.WordWrap}
             Repeater {
@@ -48,7 +48,7 @@ ColumnLayout {
                     RowLayout {
                         Layout.fillWidth:true
                         Label{text:"#"+(zone.index+1)+" · "+zone.modelData.label;color:panel.theme.textMain;Layout.fillWidth:true;wrapMode:Text.WordWrap}
-                        Button{text:host.tr("Цель");enabled:host.writable;onClicked:panel.target(zone.index)}
+                        ActionButton {text:host.tr("Цель");enabled:host.writable;onClicked:panel.target(zone.index)}
                         ToolButton{text:"×";enabled:host.writable;onClicked:{let z=panel.rawZones();z.splice(zone.index,1);panel.setZones(z)}}
                     }
                     RowLayout {

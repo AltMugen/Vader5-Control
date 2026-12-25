@@ -139,9 +139,9 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         visible: bridge.gpa6MotorRows.length === 4
-        Button { text: box.tr("Сбросить черновик"); enabled: bridge.gpa6MotorPending && !bridge.busy; onClicked: bridge.resetGpa6MotorDraft() }
+        ActionButton { text: box.tr("Сбросить черновик"); enabled: bridge.gpa6MotorPending && !bridge.busy; onClicked: bridge.resetGpa6MotorDraft() }
         Item { Layout.fillWidth: true }
-        Button { text: box.tr("Применить и запросить сохранение"); enabled: bridge.gpa6MotorPending && bridge.gpa6MotorWriteEnabled && !bridge.busy; onClicked: confirmApply.open() }
+        ActionButton { text: box.tr("Применить и запросить сохранение"); enabled: bridge.gpa6MotorPending && bridge.gpa6MotorWriteEnabled && !bridge.busy; onClicked: confirmApply.open() }
     }
     Rectangle {
         Layout.fillWidth: true
@@ -181,7 +181,7 @@ ColumnLayout {
                     Label { text: bridge.rumbleLevels[index] + "%"; color: box.theme.textMain; Layout.preferredWidth: 42 }
                 }
             }
-            Button {
+            ActionButton {
                 text: box.tr("Тест игрового отклика L/R")
                 enabled: bridge.gpa6TestAvailable && !bridge.busy
                 onClicked: bridge.testGpa6Vibration()

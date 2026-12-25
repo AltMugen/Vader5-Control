@@ -80,7 +80,7 @@ ScrollView {
                         }
                     }
                     Item { Layout.fillWidth: true }
-                    Button {
+                    ActionButton {
                         text: tr("Считать активный профиль")
                         enabled: bridge.inputReadAvailable && !bridge.busy
                         onClicked: bridge.readSticks()
@@ -324,17 +324,17 @@ ScrollView {
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 6
-                            Button {
+                            ActionButton {
                                 text: tr("Линейная")
                                 enabled: bridge.sticksReady && bridge.sticksEditable && !bridge.busy
                                 onClicked: bridge.setStickTemplate(sideIndex, page.builderCenter(sideIndex), page.builderFull(sideIndex), 1.0)
                             }
-                            Button {
+                            ActionButton {
                                 text: tr("Точнее у центра")
                                 enabled: bridge.sticksReady && bridge.sticksEditable && !bridge.busy
                                 onClicked: bridge.setStickTemplate(sideIndex, page.builderCenter(sideIndex), page.builderFull(sideIndex), 2.0)
                             }
-                            Button {
+                            ActionButton {
                                 text: tr("Быстрый отклик")
                                 enabled: bridge.sticksReady && bridge.sticksEditable && !bridge.busy
                                 onClicked: bridge.setStickTemplate(sideIndex, page.builderCenter(sideIndex), page.builderFull(sideIndex), 0.5)
@@ -349,7 +349,7 @@ ScrollView {
             visible: !bridge.gpa6Input
             Layout.fillWidth: true
             spacing: 10
-            Button {
+            ActionButton {
                 text: tr("Применить настройки")
                 enabled: bridge.sticksReady && bridge.sticksEditable && !bridge.busy
                 onClicked: bridge.applySticks()
@@ -367,7 +367,7 @@ ScrollView {
                     rightPadding: 14
                 }
             }
-            Button {
+            ActionButton {
                 text: tr("Вернуть исходные")
                 enabled: bridge.sticksReady && bridge.sticksEditable && !bridge.busy
                 onClicked: bridge.restoreSticks()
@@ -414,7 +414,7 @@ ScrollView {
                         font.bold: true
                     }
                     Item { Layout.fillWidth: true }
-                    Button {
+                    ActionButton {
                         text: tr("Считать аппаратные настройки")
                         enabled: bridge.betaReadAvailable && !bridge.busy
                         onClicked: bridge.readHardware()
@@ -481,7 +481,7 @@ ScrollView {
                     font.pixelSize: 11
                     wrapMode: Text.WordWrap
                 }
-                Button {
+                ActionButton {
                     text: tr("Применить")
                     enabled: bridge.hardwareAvailable && !bridge.busy
                     onClicked: bridge.applyHardware()

@@ -49,7 +49,7 @@ Rectangle {
                 font.pixelSize: 17
                 font.bold: true
             }
-            Button {
+            ActionButton {
                 text: root.tr("Применить")
                 enabled: root.cfg.selectedKind === "standard" ? bridge.canApplySelected : bridge.canApplyStandard
                 onClicked: bridge.applyKind(root.cfg.selectedKind === "standard" ? "selected" : "standard")
@@ -68,7 +68,7 @@ Rectangle {
             spacing: 6
             Repeater {
                 model: root.cfg.frames.length
-                Button {
+                ActionButton {
                     text: (index + 1).toString()
                     checkable: true
                     checked: root.cfg.frameIndex === index
@@ -76,10 +76,10 @@ Rectangle {
                     onClicked: bridge.setFrameIndex(index)
                 }
             }
-            Button { text: "+"; enabled: !bridge.busy && root.cfg.frames.length < 10; onClicked: bridge.addFrameCopy() }
-            Button { text: "−"; enabled: !bridge.busy && root.cfg.frames.length > 1; onClicked: bridge.deleteFrame() }
-            Button { text: "←"; enabled: !bridge.busy && root.cfg.frameIndex > 0; onClicked: bridge.moveFrame(-1) }
-            Button { text: "→"; enabled: !bridge.busy && root.cfg.frameIndex < root.cfg.frames.length - 1; onClicked: bridge.moveFrame(1) }
+            ActionButton { text: "+"; enabled: !bridge.busy && root.cfg.frames.length < 10; onClicked: bridge.addFrameCopy() }
+            ActionButton { text: "−"; enabled: !bridge.busy && root.cfg.frames.length > 1; onClicked: bridge.deleteFrame() }
+            ActionButton { text: "←"; enabled: !bridge.busy && root.cfg.frameIndex > 0; onClicked: bridge.moveFrame(-1) }
+            ActionButton { text: "→"; enabled: !bridge.busy && root.cfg.frameIndex < root.cfg.frames.length - 1; onClicked: bridge.moveFrame(1) }
         }
         Flow {
             Layout.fillWidth: true
@@ -109,7 +109,7 @@ Rectangle {
             enabled: !bridge.busy
             onActivated: function(index) { bridge.setTransition(bridge.transitions[index].key) }
         }
-        Button {
+        ActionButton {
             Layout.fillWidth: true
             visible: root.frameEffect && root.cfg.selectedKind === "standard"
             enabled: !bridge.busy

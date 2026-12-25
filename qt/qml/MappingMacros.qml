@@ -67,14 +67,14 @@ ColumnLayout {
             RowLayout {
                 Layout.fillWidth:true
                 Label{text:host.tr("Макросы слоя")+" · "+panel.macros.length+"/16";font.bold:true;color:panel.theme.textMain;Layout.fillWidth:true}
-                Button{text:host.tr("Создать");enabled:host.writable&&panel.macros.length<16;onClicked:{let next=host.nextId();host.op({op:"add_macro",layer:host.layerIndex,id:next});panel.macroIndex=Math.max(0,panel.macros.length-1)}}
+                ActionButton {text:host.tr("Создать");enabled:host.writable&&panel.macros.length<16;onClicked:{let next=host.nextId();host.op({op:"add_macro",layer:host.layerIndex,id:next});panel.macroIndex=Math.max(0,panel.macros.length-1)}}
             }
             Label{visible:!panel.macros.length;text:host.tr("В этом слое пока нет макросов.");color:panel.theme.textDim;Layout.fillWidth:true;wrapMode:Text.WordWrap}
             Flow {
                 Layout.fillWidth:true;Layout.preferredHeight:childrenRect.height;spacing:6
                 Repeater {
                     model:panel.macros
-                    delegate:Button {
+                    delegate:ActionButton {
                         required property var modelData;required property int index
                         text:"#"+modelData.id+(modelData.name?" · "+modelData.name:"")+" · "+modelData.steps.length+" "+host.tr("шагов")
                         checkable:true;checked:panel.macroIndex===index
@@ -92,8 +92,8 @@ ColumnLayout {
             RowLayout {
                 Layout.fillWidth:true
                 Label{text:host.tr("Макрос")+" #"+panel.macro.id+(panel.macro.name?" · "+panel.macro.name:"");font.bold:true;font.pixelSize:17;color:panel.theme.textMain;Layout.fillWidth:true}
-                Button{text:host.tr("Дублировать");enabled:host.writable&&panel.macros.length<16;onClicked:{bridge.duplicateMappingMacro(host.layerIndex,panel.macroIndex,host.layerIndex);panel.macroIndex=Math.max(0,panel.macros.length-1)}}
-                Button{text:host.tr("Удалить");enabled:host.writable;onClicked:removeConfirm.open()}
+                ActionButton {text:host.tr("Дублировать");enabled:host.writable&&panel.macros.length<16;onClicked:{bridge.duplicateMappingMacro(host.layerIndex,panel.macroIndex,host.layerIndex);panel.macroIndex=Math.max(0,panel.macros.length-1)}}
+                ActionButton {text:host.tr("Удалить");enabled:host.writable;onClicked:removeConfirm.open()}
             }
             RowLayout {
                 visible:host.document.metadataEditable===true;Layout.fillWidth:true
@@ -117,7 +117,7 @@ ColumnLayout {
                 visible:host.layers.length>1
                 Label{text:host.tr("Копировать в слой");color:panel.theme.textDim;Layout.fillWidth:true}
                 ComboBox{id:dest;model:host.layers.map(l=>l.id===0?host.tr("Основной"):"Shift "+l.id);currentIndex:host.layerIndex}
-                Button{text:host.tr("Копировать");enabled:host.writable&&!!host.layers[dest.currentIndex]&&host.layers[dest.currentIndex].macros.length<16;onClicked:bridge.duplicateMappingMacro(host.layerIndex,panel.macroIndex,dest.currentIndex)}
+                ActionButton {text:host.tr("Копировать");enabled:host.writable&&!!host.layers[dest.currentIndex]&&host.layers[dest.currentIndex].macros.length<16;onClicked:bridge.duplicateMappingMacro(host.layerIndex,panel.macroIndex,dest.currentIndex)}
             }
             Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;font.pixelSize:11;text:host.tr("ID используется ссылками в текущем слое. Изменение ID обновляет ссылки, удаление связанного макроса блокируется.")}
         }
@@ -130,11 +130,11 @@ ColumnLayout {
             RowLayout {
                 Layout.fillWidth:true
                 Label{text:host.tr("Последовательность")+" · "+panel.macro.steps.length+"/32";font.bold:true;color:panel.theme.textMain;Layout.fillWidth:true}
-                Button{text:host.tr("Добавить шаг");enabled:host.writable&&panel.macro.steps.length<32;onClicked:panel.selectStep(panel.macro.steps.length,true)}
+                ActionButton {text:host.tr("Добавить шаг");enabled:host.writable&&panel.macro.steps.length<32;onClicked:panel.selectStep(panel.macro.steps.length,true)}
             }
             RowLayout {
                 Layout.fillWidth:true
-                Button{text:host.mappingStatus.recording?host.tr("Остановить запись"):host.tr("Записать с геймпада");enabled:host.mappingStatus.recording||host.writable&&host.mappingStatus.recordAvailable&&panel.macro.steps.length<32;onClicked:host.mappingStatus.recording?bridge.stopMacroRecording():bridge.startMacroRecording(host.layerIndex,panel.macroIndex)}
+                ActionButton {text:host.mappingStatus.recording?host.tr("Остановить запись"):host.tr("Записать с геймпада");enabled:host.mappingStatus.recording||host.writable&&host.mappingStatus.recordAvailable&&panel.macro.steps.length<32;onClicked:host.mappingStatus.recording?bridge.stopMacroRecording():bridge.startMacroRecording(host.layerIndex,panel.macroIndex)}
                 Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;font.pixelSize:11;text:host.tr("Запись до 20 секунд. В удержании сохраняются уникальные нажатия, в других режимах — полные пары. Закройте другие программы управления. Время приблизительное, возможны пропуски; LT/RT — полный ход, C/Z/M не являются выходами. Только черновик.")}
             }
             Label{visible:!!panel.macro.timelineWarning;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.warnColor;text:host.tr("В таймлайне есть непарные или повторные события нажатия. Проверьте отпускания перед записью.")}
@@ -150,7 +150,7 @@ ColumnLayout {
                         Label{text:stepCard.modelData.time+" ms";Layout.preferredWidth:75;color:panel.theme.textDim}
                         Label{text:stepCard.modelData.event===0?host.tr("Нажать"):host.tr("Отпустить");Layout.preferredWidth:85;color:stepCard.modelData.event===0?panel.theme.okColor:panel.theme.warnColor}
                         Label{text:stepCard.modelData.label;color:panel.theme.textMain;Layout.fillWidth:true;wrapMode:Text.WordWrap}
-                        Button{text:host.tr("Изменить");enabled:host.writable;onClicked:panel.selectStep(stepCard.index,false)}
+                        ActionButton {text:host.tr("Изменить");enabled:host.writable;onClicked:panel.selectStep(stepCard.index,false)}
                         ToolButton{text:"+";ToolTip.visible:hovered;ToolTip.text:host.tr("Вставить перед");enabled:host.writable&&panel.macro.steps.length<32;onClicked:panel.selectStep(stepCard.index,true)}
                         ToolButton{text:"×";enabled:host.writable;onClicked:host.op({op:"remove_step",layer:host.layerIndex,macro:panel.macroIndex,step:stepCard.index})}
                     }
@@ -158,7 +158,7 @@ ColumnLayout {
             }
             RowLayout {
                 Layout.fillWidth:true
-                Button{text:panel.playing?host.tr("Стоп"):host.tr("Предпросмотр");enabled:panel.macro.steps.length>0&&!bridge.busy;onClicked:{if(panel.playing){panel.playing=false}else{panel.previewTime=0;panel.playing=true}}}
+                ActionButton {text:panel.playing?host.tr("Стоп"):host.tr("Предпросмотр");enabled:panel.macro.steps.length>0&&!bridge.busy;onClicked:{if(panel.playing){panel.playing=false}else{panel.previewTime=0;panel.playing=true}}}
                 ProgressBar{Layout.fillWidth:true;from:0;to:Math.max(1,panel.duration);value:panel.previewTime}
                 Label{text:panel.previewTime+" / "+panel.duration+" ms";color:panel.theme.textDim}
             }

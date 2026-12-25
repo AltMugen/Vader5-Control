@@ -315,6 +315,8 @@ class NewQmlContractTests(unittest.TestCase):
             'LightingPage { theme: root; onOpenOverview: stack.currentIndex = 0 }',
             'FirmwarePage { firmware: firmwareController; theme: root }',
             'AboutPage {',
+            'SettingsPage {',
+            '"page": 9',
             'onExperimentalToggled',
             'TesterPage { theme: root }',
             'SticksPage { theme: root }',

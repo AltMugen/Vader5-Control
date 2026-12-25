@@ -35,70 +35,66 @@ ScrollView {
         y: 20
         spacing: 16
 
-        // ------------------------------------------------------------
         Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: intro.implicitHeight + 44
-            radius: 14
-            color: theme.surface
-            border.color: theme.border
-            RowLayout {
-                id: intro
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.margins: 22
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 20
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-                    Label { text: "Flydigi Vader 5 Pro"; font.pixelSize: 23; font.bold: true; color: theme.textMain }
-                    Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        color: theme.textDim
-                        font.pixelSize: 13
-                        lineHeight: 1.14
-                        text: bridge.hasSnapshot ? tr("Профиль ") + bridge.snapshot.profile + "   ·   " + (bridge.snapshotFresh ? tr("Обновлено в") : tr("Последний снимок")) + " " + bridge.snapshot.readTime
-                              : tr("Подключите геймпад и считайте настройки. Пресеты можно посмотреть без подключения.")
+            Layout.fillWidth:true
+            implicitHeight: hero.implicitHeight+40
+            radius:16; color:theme.surface; border.color:theme.border
+            GridLayout {
+                id:hero
+                x:20; y:20; width:parent.width-40
+                columns:width>=610?2:1; columnSpacing:24; rowSpacing:16
+                Rectangle {
+                    Layout.fillWidth:true
+                    Layout.preferredWidth:420
+                    Layout.minimumWidth:240
+                    Layout.preferredHeight:Math.max(240,Math.min(295,width*0.68))
+                    radius:12; border.color:"#3a4b67"
+                    gradient:Gradient { GradientStop{position:0;color:"#202d43"} GradientStop{position:1;color:"#151b26"} }
+                    Column {
+                        x:16; y:12; spacing:2
+                        Label{text:"FLYDIGI";font.pixelSize:10;font.letterSpacing:2;color:theme.accent}
+                        Label{text:"VADER 5 PRO";font.pixelSize:17;font.bold:true;color:theme.textMain}
+                    }
+                    ControllerDiagramSide {
+                        theme:overview.theme; section:"front"
+                        width:Math.min(parent.width-24,(parent.height-62)*640/420)
+                        anchors.horizontalCenter:parent.horizontalCenter
+                        anchors.bottom:parent.bottom; anchors.bottomMargin:12
                     }
                 }
-                Button {
-                    implicitHeight: 40
-                    leftPadding: 18
-                    rightPadding: 18
-                    text: bridge.reading ? tr("Чтение…") : bridge.hasSnapshot ? tr("Обновить данные") : tr("Считать с устройства")
-                    enabled: !bridge.busy
-                    onClicked: bridge.readDevice()
-                    background: Rectangle { radius: 9; color: !parent.enabled ? "#7086a5" : parent.hovered ? "#9ccaff" : theme.accent }
-                    contentItem: Label { text: parent.text; verticalAlignment: Text.AlignVCenter; horizontalAlignment: Text.AlignHCenter; color: "#091629"; font.pixelSize: 14; font.bold: true }
-                }
-            }
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 12
-            Repeater {
-                model: [
-                    [tr("Подключение"), bridge.snapshot.connection],
-                    [tr("Заряд"), bridge.snapshot.battery],
-                    [tr("Прошивка"), bridge.snapshot.firmware],
-                    [tr("Приёмник"), bridge.snapshot.receiverFirmware]
-                ]
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 1
-                    implicitHeight: 84
-                    radius: 13
-                    color: theme.surface
-                    border.color: theme.border
-                    Column {
-                        anchors.verticalCenter: parent.verticalCenter
-                        x: 17
-                        width: parent.width - 34
-                        spacing: 7
-                        Label { text: modelData[0]; font.pixelSize: 13; color: theme.textDim }
-                        Label { width: parent.width; text: bridge.hasSnapshot ? modelData[1] || "—" : "—"; elide: Text.ElideRight; color: theme.textMain; font.pixelSize: 17; font.bold: true }
+                ColumnLayout {
+                    Layout.fillWidth:true;Layout.preferredWidth:320;Layout.minimumWidth:255
+                    Layout.alignment:Qt.AlignTop; spacing:10
+                    RowLayout {
+                        Layout.fillWidth:true
+                        Label{text:tr("Состояние устройства");font.pixelSize:19;font.bold:true;color:theme.textMain;Layout.fillWidth:true;wrapMode:Text.WordWrap}
+                        Label{text:"F5";color:theme.accent;font.pixelSize:12}
+                    }
+                    Rectangle{Layout.fillWidth:true;Layout.preferredHeight:1;color:theme.border}
+                    Repeater {
+                        model: [
+                            [tr("Подключение"),bridge.snapshot.connection],
+                            [tr("Заряд"),bridge.snapshot.battery],
+                            [tr("Прошивка"),bridge.snapshot.firmware],
+                            [tr("Приёмник"),bridge.snapshot.receiverFirmware]
+                        ]
+                        delegate:RowLayout{
+                            Layout.fillWidth:true; spacing:10
+                            Label{text:modelData[0];font.pixelSize:12;color:theme.textDim;Layout.fillWidth:true}
+                            Label{text:bridge.hasSnapshot?modelData[1]||"—":"—";font.pixelSize:14;color:theme.textMain;Layout.maximumWidth:165;elide:Text.ElideRight}
+                        }
+                    }
+                    Rectangle{Layout.fillWidth:true;Layout.preferredHeight:1;color:theme.border}
+                    Label{
+                        Layout.fillWidth:true;wrapMode:Text.WordWrap;color:theme.textDim;font.pixelSize:12
+                        text:bridge.hasSnapshot ? tr("Профиль ") + bridge.snapshot.profile + " · " + (bridge.snapshotFresh ? tr("Обновлено в") : tr("Последний снимок")) + " " + bridge.snapshot.readTime : tr("Подключите геймпад и считайте настройки. Пресеты можно посмотреть без подключения.")
+                    }
+                    ActionButton{
+                        objectName:"readDeviceButton";Layout.fillWidth:true;implicitHeight:40
+                        text:bridge.reading?tr("Чтение…"):bridge.hasSnapshot?tr("Обновить данные"):tr("Считать с устройства")
+                        enabled:!bridge.busy;onClicked:bridge.readDevice()
+                        background:Rectangle{radius:9;color:!parent.enabled?"#7086a5":parent.hovered?"#a9c5ff":theme.accent;Behavior on color{ColorAnimation{duration:theme.reducedMotion?0:150}}}
+                        contentItem:Label{text:parent.text;verticalAlignment:Text.AlignVCenter;horizontalAlignment:Text.AlignHCenter;color:"#111b30";font.pixelSize:14;font.bold:true}
                     }
                 }
             }
@@ -109,7 +105,7 @@ ScrollView {
             spacing: 12
             Repeater {
                 model: [[1,tr("Подсветка"),tr("Цвета и анимация")],[4,tr("Тестер"),tr("Кнопки и датчики")],[2,tr("Прошивки"),tr("Проверка и обновление")]]
-                Button {
+                ActionButton {
                     id: shortcut
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
@@ -192,7 +188,7 @@ ScrollView {
                         font.pixelSize: 11
                     }
                     Item { Layout.fillWidth: true }
-                    Button {
+                    ActionButton {
                         objectName: "applyThirdPartyButton"
                         text: tr("Применить")
                         enabled: bridge.thirdParty.writable && !bridge.busy
@@ -248,7 +244,7 @@ ScrollView {
                 }
                 Repeater {
                     model: [["", tr("Проверить")], ["native", "Steam Native"], ["padctl", "Padctl"]]
-                    Button {
+                    ActionButton {
                         enabled: !bridge.busy && (index === 0 || bridge.linuxMode !== modelData[0])
                         text: modelData[1]
                         implicitHeight: 34
@@ -265,7 +261,7 @@ ScrollView {
                 }
             }
         }
-        Button {
+        ActionButton {
             id: details
             checkable: true
             Layout.fillWidth: true

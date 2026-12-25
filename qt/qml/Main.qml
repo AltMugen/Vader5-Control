@@ -10,12 +10,12 @@ ApplicationWindow {
         return text
     }
     visible: true
-    width: 1240
+    width: 1280
     height: 840
     minimumWidth: 1000
     minimumHeight: 660
     title: "Vader5 Control"
-    color: "#0d1018"
+    color: bg
     palette.window: surface
     palette.windowText: textMain
     palette.button: surfaceRaised
@@ -35,7 +35,7 @@ ApplicationWindow {
     Connections {
         target: bridge
         function onMappingChanged() { if (stack.currentIndex === 8 && !bridge.mappingState.visible) root.navigate(0) }
-        function onExperimentalChanged() { if (!bridge.experimental && stack.currentIndex >= 5) root.navigate(0) }
+        function onExperimentalChanged() { if (!bridge.experimental && stack.currentIndex >= 5 && stack.currentIndex <= 8) root.navigate(0) }
     }
     ColorMenu { id: colorMenu; theme: root }
     function chooseColor(field) { colorMenu.showFor(field) }
@@ -44,21 +44,25 @@ ApplicationWindow {
         stack.currentIndex = page
         appear.restart()
     }
-    NumberAnimation {
+    readonly property bool reducedMotion: bridge.reducedMotion
+    property real pageOffset: 0
+    ParallelAnimation {
         id: appear
-        target: stack
-        property: "opacity"
-        from: 0.78
-        to: 1
-        duration: 130
-        easing.type: Easing.OutCubic
+        NumberAnimation {
+            target: stack; property: "opacity"; from: 0.30; to: 1
+            duration: root.reducedMotion ? 0 : 240; easing.type: Easing.OutCubic
+        }
+        NumberAnimation {
+            target: root; property: "pageOffset"; from: 12; to: 0
+            duration: root.reducedMotion ? 0 : 240; easing.type: Easing.OutCubic
+        }
     }
 
     function pageTitle(index) {
         return [
             tr("Обзор устройства"), tr("Подсветка"), tr("Прошивки"), tr("О программе"),
             tr("Тестер ввода"), root.width < 1100 ? tr("Стики и настройки") : tr("Стики и аппаратные настройки"),
-            tr("Триггеры"), tr("Вибрация"), tr("Маппинги и макросы")
+            tr("Триггеры"), tr("Вибрация"), tr("Маппинги и макросы"), tr("Настройки приложения")
         ][index] || ""
     }
 
@@ -66,15 +70,15 @@ ApplicationWindow {
         return [false, false, true, false, false, true, true, true, true][index] === true
     }
 
-    property color bg: "#0d1018"
-    property color surface: "#181e2b"
-    property color surfaceRaised: "#202635"
-    property color border: "#293348"
-    property color textMain: "#eef2fb"
-    property color textDim: "#a8b5cc"
-    property color accent: "#6caaff"
-    property color accentSoft: "#1a2c4a"
-    property color cyan: "#54d6e8"
+    property color bg: "#10131a"
+    property color surface: "#191f29"
+    property color surfaceRaised: "#232c3a"
+    property color border: "#2e3948"
+    property color textMain: "#f0f3f9"
+    property color textDim: "#a0afc3"
+    property color accent: "#7da7ff"
+    property color accentSoft: "#223654"
+    property color cyan: "#7da7ff"
     property color okColor: "#55d39d"
     property color warnColor: "#e8b964"
     property color badColor: "#f18b96"
@@ -82,9 +86,9 @@ ApplicationWindow {
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {
-            GradientStop { position: 0.0; color: "#111522" }
-            GradientStop { position: 0.55; color: "#0d1018" }
-            GradientStop { position: 1.0; color: "#0a0c13" }
+            GradientStop { position: 0.0; color: "#161b25" }
+            GradientStop { position: 0.55; color: "#10131a" }
+            GradientStop { position: 1.0; color: "#10131a" }
         }
     }
 
@@ -95,14 +99,14 @@ ApplicationWindow {
         Rectangle {
             Layout.preferredWidth: 224
             Layout.fillHeight: true
-            color: "#111621"
+            color: "#11151d"
             border.color: "#1e2330"
             border.width: 1
 
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 18
-                spacing: 8
+                spacing: root.height < 720 ? 4 : 6
 
                 RowLayout {
                     Layout.fillWidth: true
@@ -129,7 +133,7 @@ ApplicationWindow {
                         }
                         Label {
                             text: "CONTROL"
-                            color: "#e2b54a"
+                            color: "#7da7ff"
                             font.pixelSize: 10
                             font.bold: true
                             font.letterSpacing: 1.4
@@ -146,54 +150,72 @@ ApplicationWindow {
 
                 Repeater {
                     model: [
-                        {"title": tr("Обзор"), "page": 0},
+                        {"section": tr("УСТРОЙСТВО"), "title": tr("Обзор"), "page": 0},
                         {"title": tr("Подсветка"), "page": 1},
-                        {"title": tr("Тестер"), "page": 4},
-                        {"title": tr("Стики"), "page": 5},
+                        {"title": tr("Тестер ввода"), "page": 4},
+                        {"section": tr("НАСТРОЙКА"), "title": tr("Стики"), "page": 5},
                         {"title": tr("Триггеры"), "page": 6},
                         {"title": tr("Вибрация"), "page": 7},
-                        {"title": tr("Маппинги и макросы"), "page": 8},
-                        {"title": tr("Прошивки"), "page": 2},
+                        {"title": tr("Маппинги"), "page": 8},
+                        {"section": tr("СИСТЕМА"), "title": tr("Прошивки"), "page": 2},
+                        {"title": tr("Настройки"), "page": 9},
                         {"title": tr("О программе"), "page": 3}
                     ]
-                    delegate: Button {
-                        id: nav
-                        property bool active: stack.currentIndex === modelData.page
-                        objectName: modelData.page === 8 ? "mappingNavButton" : ""
-                        visible: (modelData.page < 5 || bridge.experimental) && (modelData.page !== 8 || bridge.mappingState.visible)
+                    delegate: ColumnLayout {
+                        id: navGroup
+                        required property var modelData
                         Layout.fillWidth: true
-                        Layout.preferredHeight: root.height < 720 && bridge.experimental && bridge.mappingState.visible ? 39 : 43
-                        Layout.topMargin: modelData.page === 2 ? 14 : 0
-                        Accessible.name: modelData.title
-                        onClicked: root.navigate(modelData.page)
-                        background: Rectangle {
-                            radius: 10
-                            color: nav.active ? "#213858" : nav.hovered ? root.surfaceRaised : "transparent"
-                            border.color: nav.visualFocus ? root.accent : "transparent"
-                            Behavior on color { ColorAnimation { duration: 120 } }
+                        spacing: 4
+                        visible: (modelData.page < 5 || modelData.page > 8 || bridge.experimental)
+                              && (modelData.page !== 8 || bridge.mappingState.visible)
+                        Label {
+                            visible: !!navGroup.modelData.section
+                            text: navGroup.modelData.section || ""
+                            color: "#75849b"
+                            font.pixelSize: 10
+                            font.letterSpacing: 1.4
+                            Layout.topMargin: root.height < 720 ? 0 : 5
+                            Layout.fillWidth: true
                         }
-                        contentItem: RowLayout {
-                            spacing: 10
-                            Image { Layout.leftMargin: 6; source: "nav" + modelData.page + ".svg"; Layout.preferredWidth: 19; Layout.preferredHeight: 19; opacity: nav.active ? 1 : 0.8 }
-                            Label { Layout.fillWidth: true; text: modelData.title; color: nav.active ? "#ffffff" : "#c0ccdf"; font.pixelSize: modelData.page === 8 ? 12 : 14; font.bold: nav.active; wrapMode: modelData.page === 8 ? Text.WordWrap : Text.NoWrap }
-                            Label { Layout.rightMargin: 6; visible: root.pageBeta(modelData.page); text: "BETA"; color: "#90baf0"; font.pixelSize: 9; font.letterSpacing: 0.6 }
+                        Button {
+                            id: nav
+                            readonly property bool active: stack.currentIndex === navGroup.modelData.page
+                            objectName: navGroup.modelData.page === 8 ? "mappingNavButton" : "navButton" + navGroup.modelData.page
+                            hoverEnabled: true
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: root.height < 720 ? 31 : 40
+                            Accessible.name: navGroup.modelData.title
+                            onClicked: root.navigate(navGroup.modelData.page)
+                            background: Rectangle {
+                                radius: 8
+                                color: nav.hovered && !nav.active ? root.surfaceRaised : "transparent"
+                                border.color: nav.visualFocus ? root.accent : "transparent"
+                                Behavior on color { ColorAnimation { duration: root.reducedMotion ? 0 : 150 } }
+                                Rectangle {
+                                    anchors.fill: parent; radius: 8
+                                    opacity: nav.active ? 1 : 0
+                                    gradient: Gradient { GradientStop { position: 0; color: "#263b5c" } GradientStop { position: 1; color: "#20314b" } }
+                                    border.color: "#354e74"
+                                    Behavior on opacity { NumberAnimation { duration: root.reducedMotion ? 0 : 225; easing.type: Easing.InOutCubic } }
+                                    Rectangle { width: 3; height: parent.height*.56; radius: 2; anchors.verticalCenter: parent.verticalCenter; color: root.accent }
+                                }
+                            }
+                            contentItem: RowLayout {
+                                spacing: 8
+                                Image { Layout.leftMargin: 5; source: "nav" + navGroup.modelData.page + ".svg"; Layout.preferredWidth: 18; Layout.preferredHeight: 18; opacity: nav.active ? 1 : 0.72 }
+                                Label { Layout.fillWidth: true; text: navGroup.modelData.title; color: nav.active ? root.accent : root.textDim; font.pixelSize: navGroup.modelData.page === 8 ? 12 : 13; elide: Text.ElideRight }
+                                Label { Layout.rightMargin: 5; visible: root.pageBeta(navGroup.modelData.page); text: "β"; color: root.textDim; font.pixelSize: 11 }
+                            }
                         }
                     }
                 }
                 Item { Layout.fillHeight: true }
+                Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: root.border }
                 RowLayout {
-                    Layout.fillWidth: true
-                    Label { text: tr("Язык"); color: root.textDim; font.pixelSize: 13; Layout.fillWidth: true }
-                    Repeater {
-                        model: ["ru", "en"]
-                        delegate: Button {
-                            Layout.preferredWidth: 40
-                            Layout.preferredHeight: 30
-                            onClicked: bridge.setLanguage(modelData)
-                            background: Rectangle { radius: 7; color: bridge.language === modelData ? root.accentSoft : parent.hovered ? root.surfaceRaised : "transparent" }
-                            contentItem: Label { text: modelData.toUpperCase(); color: bridge.language === modelData ? root.accent : root.textDim; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; font.pixelSize: 12 }
-                        }
-                    }
+                    Layout.fillWidth:true
+                    Rectangle { width:7; height:7; radius:4; color:bridge.snapshotFresh ? root.okColor : root.textDim }
+                    Label { text:"Vader 5 Pro"; font.pixelSize:12; color:root.textMain; Layout.fillWidth:true }
+                    Label { text:bridge.hasSnapshot ? bridge.snapshot.connection : "—"; color:root.textDim; font.pixelSize:10; elide:Text.ElideRight; Layout.maximumWidth:65 }
                 }
             }
         }
@@ -205,8 +227,8 @@ ApplicationWindow {
 
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 72
-                color: "#111621"
+                Layout.preferredHeight: 64
+                color: "#11151d"
                 border.color: "#1e2330"
                 border.width: 1
 
@@ -230,7 +252,7 @@ ApplicationWindow {
                             elide: Text.ElideRight
                             text: root.pageTitle(stack.currentIndex)
                             color: root.textMain
-                            font.pixelSize: 21
+                            font.pixelSize: 25
                             font.bold: true
                         }
                         Rectangle {
@@ -295,8 +317,9 @@ ApplicationWindow {
                             font.pixelSize: 11
                         }
                     }
-                    Button {
-                        visible: stack.currentIndex !== 0 && stack.currentIndex !== 1
+                    ActionButton {
+                        implicitWidth: 118
+                        visible: stack.currentIndex !== 0 && stack.currentIndex !== 1 && stack.currentIndex !== 3 && stack.currentIndex !== 9
                         text: tr("Обновить")
                         enabled: !bridge.busy
                         onClicked: bridge.readDevice()
@@ -308,6 +331,8 @@ ApplicationWindow {
 
             StackLayout {
                 id: stack
+                clip: true
+                transform: Translate { x: root.pageOffset }
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 currentIndex: 0
@@ -316,19 +341,16 @@ ApplicationWindow {
                 OverviewPage { theme: root }
                 LightingPage { theme: root; onOpenOverview: stack.currentIndex = 0 }
                 FirmwarePage { firmware: firmwareController; theme: root }
-                AboutPage {
-                    theme: root
-                    onExperimentalToggled: {
-                        bridge.setExperimental(checked)
-                        if (!checked && stack.currentIndex >= 5)
-                            stack.currentIndex = 0
-                    }
-                }
+                AboutPage { theme: root }
                 TesterPage { theme: root }
                 SticksPage { theme: root }
                 TriggersPage { theme: root }
                 VibrationPage { theme: root }
                 MappingPage { theme: root }
+                SettingsPage {
+                    theme: root
+                    onExperimentalToggled: bridge.setExperimental(checked)
+                }
             }
 
             Rectangle {
