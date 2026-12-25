@@ -88,6 +88,16 @@ def main(output):
         failure="pre-write SI storage not ready; public RAM loader not established; no flash erase/program, automatic reset not attempted: error31"
         message=fw._si_initial_prewrite_failure_hint(failure)
         fw._native_retry_identity=wired(rf='1.0.4.8',crc='24040e04');fw._native_identity=None;fw._native_dry=None
+        isolation=fw._si_initial_prewrite_failure_hint('Verified original wired F5 and source versions. Switching to BR23 for backup and review; no flash write yet.\nSI entry requires an isolated USB bus: disconnect unrelated devices or use a separate hub/controller')
+        fw._native_uncertain=True;fw._si_prewrite_result=isolation;fw._native_message=isolation;fw._set_status(isolation,isolation);fw.nativePlanChanged.emit();pause()
+        for lang in ('ru','en'):
+            bridge.setLanguage(lang);pause()
+            label=find('siPrewriteResult');assert label.isVisible()
+            assert ('другой USB-порт' in label.property('text') if lang=='ru' else 'another USB port' in label.property('text'))
+            assert 'Start 8' not in label.property('text')
+            assert find('catalogAutoCheck').property('text')==('Повторить шаг' if lang=='ru' else 'Retry step')
+            assert not find('firmwareJournalError').isVisible()
+            assert win.grabWindow().save(str(out/f'isolation-refusal-{lang}.png'))
         fw._native_uncertain=True;fw._si_prewrite_result=message;fw._native_message=message;fw._set_status(message,message);fw.nativePlanChanged.emit();pause()
         for lang in ('ru','en'):
             bridge.setLanguage(lang);pause()

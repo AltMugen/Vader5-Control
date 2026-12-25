@@ -380,6 +380,7 @@ class FirmwareController(QObject):
         self._native_pending_backup = None
         self._si_prewrite_result = ''
         self._native_retry_identity = None
+        self._native_retry_new_port = False
         self._native_retry_check = False
         self._si_postwrite_result = ''
         self._native_postflight = None
@@ -584,6 +585,7 @@ class FirmwareController(QObject):
 
     def _native_reset(self, *, files=False):
         self._native_retry_identity=None
+        self._native_retry_new_port=False
         self._native_retry_check=False
         self._si_prewrite_result=''
         self._si_postwrite_result=''
@@ -969,10 +971,22 @@ class FirmwareController(QObject):
         if self._native_retry_check:
             self._native_retry_check=False
             expected=self._native_retry_identity
-            if expected is None or identity.key()!=expected.key():
+            same_port=bool(expected and identity.key()==expected.key())
+            # The isolation refusal precedes entry. Moving to a different
+            # port is a new attachment, not proof of the same physical unit.
+            # Only unchanged wired versions/CRC may reuse the selected kit;
+            # discard prior per-port completion receipts and replan.
+            moved=bool(expected and self._native_retry_new_port and
+                       identity.kind==expected.kind=='rf' and
+                       identity.location!=expected.location and
+                       identity.key()[2:]==expected.key()[2:])
+            if not (same_port or moved):
                 self._native_fail('Устройство изменилось после отменённого шага. Проверьте подключение и версии, затем повторите проверку.',uncertain=True)
                 return
+            if moved:
+                self._native_completed.clear()
             self._native_retry_identity=None
+            self._native_retry_new_port=False
             self._native_uncertain=False
             self._si_prewrite_result=''
         if getattr(self,'_si_backup_reinspect',False):
@@ -1119,6 +1133,7 @@ class FirmwareController(QObject):
         self._native_pending_backup=str(backup) if backup else None
         self._native_dry=None
         self._native_retry_identity=None
+        self._native_retry_new_port=False
         self._native_retry_check=False
         self._native_stage=None
         try:
@@ -1222,10 +1237,21 @@ class FirmwareController(QObject):
         self._finish_external(None)
 
     @staticmethod
+    def _si_isolation_preentry_failure(output):
+        low=output.lower()
+        if any(marker in low for marker in ('starting native go si update','state uncertain',
+                                            'si_prewrite_return_', 'si_noop_return_',
+                                            'program finished', 'automatic reset not attempted')):
+            return False
+        return 'si entry requires an isolated usb bus: disconnect unrelated devices or use a separate hub/controller' in low
+
+    @staticmethod
     def _si_initial_prewrite_failure_hint(output):
         """Only explicit native pre-loader/read failures before erase/program.
         BR23 may remain active; a successful automatic reset is not inferred.
         """
+        if FirmwareController._si_isolation_preentry_failure(output):
+            return 'USB-шина занята другими устройствами. Запись SI не началась, режим загрузчика не включался. Попробуйте другой USB-порт или отдельный контроллер, затем нажмите «Повторить шаг».'
         low=output.lower()
         if ('starting native go si update' in low or 'state uncertain' in low or
                 'si_prewrite_return_' in low or 'si_noop_return_' in low):
@@ -1362,6 +1388,7 @@ class FirmwareController(QObject):
                     if (self._si_initial_prewrite_failure_hint(self._last_output) or
                         (exact.startswith('Запись SI отменена') and self._si_saved_backup_matches(self._last_output,flash_backup))):
                         self._native_retry_identity=pending_identity
+                        self._native_retry_new_port=self._si_isolation_preentry_failure(self._last_output)
             elif postwrite:=self._si_postwrite_failure_hint(self._last_output):
                 self._si_postwrite_result=postwrite
                 message=postwrite

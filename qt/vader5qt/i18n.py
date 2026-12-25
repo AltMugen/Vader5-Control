@@ -105,6 +105,7 @@ SI требует прав администратора Windows. Устройс�
 Скачать и подготовить комплект|||Download and prepare kit
 Подготовить следующий этап|||Prepare next stage
 Повторить шаг|||Retry step
+USB-шина занята другими устройствами. Запись SI не началась, режим загрузчика не включался. Попробуйте другой USB-порт или отдельный контроллер, затем нажмите «Повторить шаг».|||The USB bus is shared with other devices. SI programming did not begin and bootloader mode was not entered. Try another USB port or a separate controller, then select Retry step.
 Считать версии без записи|||Read versions without writing
 Устройство изменилось после отменённого шага. Проверьте подключение и версии, затем повторите проверку.|||Controller changed after the cancelled stage. Check the connection and versions, then retry the check.
 Подготовленный комплект|||Prepared kit

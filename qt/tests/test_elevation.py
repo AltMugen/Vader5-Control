@@ -85,6 +85,41 @@ class ControllerRestartTests(FirmwareTestBase):
         self.assertFalse(hint('no flash erase/program'))
         self.assertFalse(hint('SI changed or readback failed after confirmation; no writes; automatic reset not attempted'))
 
+    def test_isolation_refusal_preserves_kit_on_fresh_alternate_port(self):
+        import json
+        from dataclasses import replace
+        output='Verified original wired F5 and source versions. Switching to BR23 for backup and review; no flash write yet.\nSI entry requires an isolated USB bus: disconnect unrelated devices or use a separate hub/controller'
+        hint=firmware.FirmwareController._si_initial_prewrite_failure_hint
+        self.assertIn('режим загрузчика не включался',hint(output))
+        self.assertIn('другой USB-порт',hint(output))
+        self.assertNotIn('Start 8',hint(output))
+        self.assertFalse(hint('Starting native Go SI update\n'+output))
+        self.assertFalse(hint(output+'\nprogram finished'))
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);c=firmware.FirmwareController(terminal_state_dir=root/'external')
+            c._native_files=current_files();identity=wired(rf='1.0.4.8',crc='24040e04')
+            c._native_completed={'fixture':('digest',identity.location,'done')}
+            c._native_pending_flash=('si',c._native_files['si-target'].sha256,identity)
+            files=dict(c._native_files)
+            c._external_output=output
+            c._terminal_dir.mkdir();(c._terminal_dir/'active.json').write_text(json.dumps({'token':'fixture'}))
+            c._external=c._busy=True;c._native_dry='obsolete'
+            c._finish_external(1)
+            self.assertTrue(c.nativePlan['retryStep']);self.assertFalse(c.nativePlan['canFlash'])
+            self.assertEqual(c._native_files,files);self.assertIsNone(c._native_dry)
+            with patch.object(firmware.FirmwareController,'nativePlan',new_callable=PropertyMock,return_value={'canInspect':True}),patch.object(c,'_native_process') as process:
+                c.retryFirmwareStep();process.assert_called_once_with('native-inspect',['inspect'])
+            c._native_verified_identity(replace(identity,location='other-port',crc='00000000'))
+            self.assertTrue(c._native_uncertain);self.assertTrue(c.nativePlan['retryStep'])
+            self.assertIsNone(c._native_identity);self.assertFalse(c.nativePlan['canFlash'])
+            with patch.object(firmware.FirmwareController,'nativePlan',new_callable=PropertyMock,return_value={'canInspect':True}),patch.object(c,'_native_process') as process:
+                c.retryFirmwareStep();process.assert_called_once_with('native-inspect',['inspect'])
+            c._native_verified_identity(replace(identity,location='other-port'))
+            self.assertFalse(c._native_uncertain);self.assertFalse(c.nativePlan['retryStep'])
+            self.assertNotIn('fixture',c._native_completed)
+            self.assertFalse(c.nativePlan['canFlash']);self.assertIsNone(c._native_dry)
+            self.assertEqual(c._native_files,files)
+
     def test_initial_prewrite_terminal_requires_explicit_same_identity_retry(self):
         import json
         with tempfile.TemporaryDirectory() as d:
