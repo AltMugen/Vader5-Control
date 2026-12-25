@@ -719,6 +719,22 @@ AltMugen  ·  Linux и Windows|||AltMugen  ·  Linux and Windows
 Развернуть|||Expand
 Настройки|||Settings
 Настройки приложения|||App settings
+Доступна новая версия|||A new version is available
+Откройте релиз, чтобы посмотреть изменения и скачать обновление. Автоматической установки нет.|||Open the release to see what changed and download the update. Nothing is installed automatically.
+Открыть релиз|||Open release
+Позже|||Later
+Пропустить эту версию|||Skip this version
+Проверка обновлений…|||Checking for updates…
+Новых стабильных версий не найдено.|||No newer stable version found.
+Не удалось проверить обновления. Попробуйте позже.|||Could not check for updates. Please try again later.
+Версия этой сборки неизвестна.|||This build’s version is unknown.
+Обновления проверяются через GitHub Releases.|||Updates are checked via GitHub Releases.
+Версия приложения|||App version
+Обновления приложения|||App updates
+Проверить обновления|||Check for updates
+Уведомление пропущено|||Notification skipped
+Проверять обновления при запуске|||Check for updates at startup
+Запрос к GitHub Releases в фоне. Файлы обновления не скачиваются и не устанавливаются автоматически.|||Checks GitHub Releases in the background. Update packages are not downloaded or installed automatically.
 Внешний вид|||Appearance
 Меньше анимаций|||Reduce motion
 Отключает переходы и декоративную анимацию, не влияет на ввод.|||Disables decorative motion and transitions; input values remain immediate.

@@ -28,10 +28,12 @@ def main():
     from vader5qt.bridge import Bridge
     from vader5qt.firmware import FirmwareController
     from vader5qt.i18n import I18n
+    from vader5qt.app_updates_qt import UpdateController
 
     app = QGuiApplication(sys.argv)
     app.setApplicationName('Vader5 Control')
     app.setOrganizationName('AltMugen')
+    self_test = '--self-test' in sys.argv
     icon_path = Path(__file__).resolve().parent / 'assets' / 'vader5-icon.png'
     if icon_path.is_file():
         app.setWindowIcon(QIcon(str(icon_path)))
@@ -63,6 +65,9 @@ def main():
         except ImportError:
             pass  # Old releases may omit the optional module entirely.
     engine.rootContext().setContextProperty('firmwareCatalogController', catalog)
+    updater = UpdateController(app,prefs_path=lock_dir / 'update-preferences.json')
+    app.setApplicationVersion(updater.currentVersion)
+    engine.rootContext().setContextProperty('applicationUpdater', updater)
     bridge = Bridge()
     firmware.bind_bridge(bridge)
     config = (os.environ.get('APPDATA') if sys.platform == 'win32'
@@ -77,7 +82,7 @@ def main():
     if not engine.rootObjects():
         print('Не удалось загрузить интерфейс QML: %s' % qml, file=sys.stderr)
         return 1
-    if '--self-test' in sys.argv:
+    if self_test:
         import ctypes
         from PySide6.QtCore import QTimer
         library = 'SDL3.dll' if os.name == 'nt' else 'libSDL3.so.0'
@@ -85,6 +90,9 @@ def main():
         if sdl.SDL_GetVersion() // 1000000 != 3:
             return 3
         QTimer.singleShot(200, app.quit)
+    else:
+        from PySide6.QtCore import QTimer
+        QTimer.singleShot(800, updater.checkAtStartup)
     return app.exec()
 
 

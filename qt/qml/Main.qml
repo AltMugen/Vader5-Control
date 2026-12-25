@@ -37,6 +37,67 @@ ApplicationWindow {
         function onMappingChanged() { if (stack.currentIndex === 8 && !bridge.mappingState.visible) root.navigate(0) }
         function onExperimentalChanged() { if (!bridge.experimental && stack.currentIndex >= 5 && stack.currentIndex <= 8) root.navigate(0) }
     }
+    readonly property var appUpdater: typeof applicationUpdater !== "undefined" ? applicationUpdater : null
+    Connections {
+        target:root.appUpdater
+        ignoreUnknownSignals:true
+        function onNotificationRequested(){
+            if(!bridge.busy && !firmwareController.externalPending) updateNotice.open()
+        }
+    }
+    Popup {
+        id:updateNotice
+        objectName:"applicationUpdateNotice"
+        parent:Overlay.overlay
+        x:Math.max(14,parent.width-width-18)
+        y:74
+        width:370
+        padding:16
+        modal:false
+        focus:false
+        closePolicy:Popup.CloseOnEscape|Popup.CloseOnPressOutside
+        enter:Transition{NumberAnimation{property:"opacity";from:0;to:1;duration:root.reducedMotion?0:180}}
+        exit:Transition{NumberAnimation{property:"opacity";from:1;to:0;duration:root.reducedMotion?0:130}}
+        background:Rectangle{radius:12;color:root.surface;border.color:root.accent}
+        contentItem:ColumnLayout{
+            spacing:10
+            RowLayout{
+                Layout.fillWidth:true
+                Rectangle{
+                    Layout.preferredWidth:36;Layout.preferredHeight:36;radius:9;color:root.accentSoft
+                    Label{anchors.centerIn:parent;text:"↑";font.pixelSize:21;font.bold:true;color:root.accent}
+                }
+                ColumnLayout{
+                    Layout.fillWidth:true;spacing:3
+                    Label{text:root.tr("Доступна новая версия");font.pixelSize:16;font.bold:true;color:root.textMain}
+                    Label{objectName:"applicationUpdateVersion";text:"Vader5 Control "+(root.appUpdater?root.appUpdater.latestVersion:"");color:root.accent;font.pixelSize:12}
+                }
+                ToolButton{text:"×";Accessible.name:root.tr("Закрыть");onClicked:updateNotice.close()}
+            }
+            Label{Layout.fillWidth:true;wrapMode:Text.WordWrap;color:root.textDim;font.pixelSize:12;text:root.tr("Откройте релиз, чтобы посмотреть изменения и скачать обновление. Автоматической установки нет.")}
+            RowLayout{
+                Layout.fillWidth:true;spacing:7
+                ActionButton{
+                    text:root.tr("Открыть релиз")
+                    objectName:"applicationUpdateOpen"
+                    enabled:!!root.appUpdater&&root.appUpdater.hasUpdate
+                    onClicked:if(root.appUpdater.openRelease())updateNotice.close()
+                    background:Rectangle{radius:8;color:parent.enabled?root.accent:root.surfaceRaised}
+                    contentItem:Label{text:parent.text;color:"#111b30";font.bold:true;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter;leftPadding:7;rightPadding:7}
+                }
+                ActionButton{text:root.tr("Позже");objectName:"applicationUpdateLater";onClicked:updateNotice.close()}
+                Item{Layout.fillWidth:true}
+            }
+            ActionButton {
+                text:root.tr("Пропустить эту версию")
+                objectName:"applicationUpdateIgnore"
+                enabled:!!root.appUpdater&&root.appUpdater.hasUpdate
+                onClicked:{root.appUpdater.ignoreCurrent();updateNotice.close()}
+                background:Rectangle{radius:6;color:parent.hovered?root.surfaceRaised:"transparent"}
+                contentItem:Label{text:parent.text;color:root.textDim;font.pixelSize:11;horizontalAlignment:Text.AlignLeft;verticalAlignment:Text.AlignVCenter}
+            }
+        }
+    }
     ColorMenu { id: colorMenu; theme: root }
     function chooseColor(field) { colorMenu.showFor(field) }
     function navigate(page) {

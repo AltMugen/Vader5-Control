@@ -7,7 +7,7 @@ platform=$1
 mkdir -p "$2" "$3"
 stage=$(realpath "$2")
 out=$(realpath "$3")
-version=${VERSION:-2.2.0}
+version=${VERSION:-$(cat qt/APP-VERSION)}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 name=Vader5-Control-$version
 dest=$stage/$name
@@ -22,6 +22,7 @@ mkdir "$dest/qt/native-flasher"
 cp "$native"/{flydigi-vader-5-pro-flasher-3f534d9,flydigi-vader-5-pro-flasher-3f534d9.exe,NOTICE.txt,SHA256SUMS.txt} "$dest/qt/native-flasher/"
 cp -a "$native/licenses" "$dest/qt/native-flasher/"
 git rev-parse HEAD > "$dest/BUILD-COMMIT"
+printf '%s\n' "$version" > "$dest/qt/APP-VERSION"
 cp /usr/share/licenses/qt6-qtbase/{LGPL,GPL}-3.0-only.txt "$dest/licenses/"
 
 cp "$SDL_SOURCE_DIR/LICENSE.txt" "$dest/licenses/SDL.txt"

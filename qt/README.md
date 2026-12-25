@@ -164,3 +164,16 @@ release details, enabled/disabled catalog mode and RU/EN screenshots. It never
 runs a physical command. Actual official catalog lacks a verified direct SI
 source; a partial group can only proceed if the existing planner confirms the
 installed SI is compatible.
+
+### Application update notifications
+
+Vader5 Control checks the public stable GitHub Releases endpoint in the
+background once at startup (unless disabled in **About → App updates**).
+The same page allows manual checks and opening the release page. Only the
+numeric stable release version is compared with the installed version.
+Pre-releases, drafts, network errors and ignored versions do not show a
+startup notification. This feature never downloads update packages,
+runs executables, writes firmware or reads a controller.
+
+The current version is recorded in `qt/APP-VERSION` and stamped with
+`VERSION` by `packaging/bundle.sh` on both supported platforms.
