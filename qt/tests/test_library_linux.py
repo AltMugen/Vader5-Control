@@ -3,6 +3,8 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+import json
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from vader5qt import advanced_store, compat, model
@@ -94,7 +96,7 @@ class WholePresetTests(unittest.TestCase):
     def test_isolated_layers_single_save(self):
         from vader5qt import service
         for mode in ('ours_tilt_neon', 'ours_static_warm', 'ours_triggers_scale'):
-            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory, mock.patch.object(compat.lighting.time,'time_ns',return_value=12345):
                 state, transport, factory = self.make()
                 state.select_mode('ours_charge_strip')
                 state.select_mode(mode)
@@ -103,6 +105,8 @@ class WholePresetTests(unittest.TestCase):
                 targets = state.paired_targets()
                 service.apply_preset(state.snapshot, targets, directory, factory)
                 self.assertEqual(len(transport.saves), 1)
+                saved=list(Path(directory).rglob("rgb-*.json"));self.assertEqual(len(saved),2)
+                self.assertEqual({json.loads(x.read_text())["format"] for x in saved},{"ltcf","ltrx"})
                 self.assertEqual(transport.blocks[8], targets[0].raw)
                 self.assertEqual(targets[0].config.mask, (102,) * 10)
                 self.assertEqual(transport.blocks[9], targets[1].raw)
@@ -117,7 +121,7 @@ class WholePresetTests(unittest.TestCase):
         state, transport, factory = self.make()
         state.select_mode('ours_tilt_neon')
         transport.blocks[9] = model.codec.default_reactions().encode()
-        with tempfile.TemporaryDirectory() as directory:
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(compat.lighting.time,'time_ns',return_value=12345):
             with self.assertRaises(compat.lighting.LightingError):
                 service.apply_preset(state.snapshot, state.paired_targets(), directory, factory)
         self.assertEqual(transport.writes, [])

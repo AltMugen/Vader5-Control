@@ -2,6 +2,7 @@
 
 Only A3/A4/A5 are used; no profile switching, calibration or flash commit.
 """
+from backup_files import open_backup
 from dataclasses import dataclass
 from pathlib import Path
 import json
@@ -120,7 +121,8 @@ def read():
 def backup(profile,directory):
     directory=Path(directory);directory.mkdir(parents=True,exist_ok=True)
     path=directory/('input-%d-bank%d.json'%(time.time_ns(),profile.profile))
-    with path.open('x', encoding='utf-8') as f:
+    path, f = open_backup(path)
+    with f:
         json.dump({'device':profile.device,'profile':profile.profile,'raw':profile.raw.hex()},f,indent=2)
     return path
 

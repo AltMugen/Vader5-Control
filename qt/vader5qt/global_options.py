@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import time
 from . import access_service, compat, model, service
+from backup_files import open_backup
 
 protocol = compat.protocol
 SLEEP_CHOICES = (0, 1, 5, 15, 60, 180, 255)
@@ -118,8 +119,8 @@ def _backup(snapshot, raw, directory):
     root = service._scoped_backup_directory(snapshot, directory)
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = root / f'global-before-options-{time.time_ns()}-profile{snapshot.config.profile+1}.bin'
-    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    with os.fdopen(fd, 'wb') as stream:
+    path, stream = open_backup(path, binary=True)
+    with stream:
         stream.write(raw)
         stream.flush()
         os.fsync(stream.fileno())

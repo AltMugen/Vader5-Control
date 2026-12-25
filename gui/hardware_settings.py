@@ -2,6 +2,7 @@
 
 Rate/precision and unsupported SDK toggles are deliberately not writable here.
 """
+from backup_files import open_backup
 from dataclasses import dataclass
 from pathlib import Path
 import json
@@ -46,7 +47,8 @@ def apply(before,flags,sleep,directory):
         if read_session(session)!=before:raise DeviceError('rgb_stale')
         if any(not before.supported(name) for name in flags):raise DeviceError('input_format')
         directory=Path(directory);directory.mkdir(parents=True,exist_ok=True)
-        with (directory/('hardware-%d.json'%time.time_ns())).open('x', encoding='utf-8') as f:
+        _, f = open_backup(directory/('hardware-%d.json'%time.time_ns()))
+        with f:
             json.dump({'device':before.device,'status':before.raw.hex(),
                        'flags':{k:before.enabled(k) for k in FLAGS},'sleep_minutes':before.sleep},f,indent=2)
         for name,value in flags.items():

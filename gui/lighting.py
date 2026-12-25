@@ -9,6 +9,7 @@ the same A3/A4/A7 framing: kind 8 LTCF v2 (including per-channel static
 background), kind 9 LTRX v1 reactions and proposed kind 10 Animation frames.
 Each operation opens and closes its HID handle; no background service.
 """
+from backup_files import open_backup
 from dataclasses import dataclass, replace
 import binascii
 import json
@@ -693,7 +694,8 @@ class Receiver(Session):
                 raise LightingError('rgb_profile')
             path = directory / ('mapping-before-rgb-%d-profile%d.json' %
                                 (time.time_ns(), before.profile + 1))
-            with path.open('x', encoding='utf-8') as stream:
+            path, stream = open_backup(path)
+            with stream:
                 json.dump({'device': self.device, 'profile': before.profile,
                            'format': 'gpa6', 'raw': mapping.hex()}, stream, indent=2)
         if self.gpa6_state() != state:
@@ -807,7 +809,8 @@ class Receiver(Session):
             directory = Path(backup_dir)
             directory.mkdir(parents=True, exist_ok=True)
             path = directory / ('mapping-before-rgb-%d-profile%d.json' % (time.time_ns(), before.profile + 1))
-            with path.open('x', encoding='utf-8') as stream:
+            path, stream = open_backup(path)
+            with stream:
                 json.dump({'device': self.device, 'profile': before.profile, 'raw': mapping.hex()}, stream, indent=2)
         if self.current_profile() != before.profile:
             raise LightingError('rgb_profile')
@@ -856,7 +859,8 @@ class Receiver(Session):
                 raise LightingError('rgb_profile')
             path = directory / ('mapping-before-rgb-%d-profile%d.json' %
                                 (time.time_ns(), before.profile + 1))
-            with path.open('x', encoding='utf-8') as stream:
+            path, stream = open_backup(path)
+            with stream:
                 json.dump({'device': self.device, 'profile': before.profile,
                            'format': 'gpa6', 'raw': mapping.hex()}, stream, indent=2)
         if self.gpa6_state() != state:
@@ -898,8 +902,9 @@ def backup(config, directory):
         record['format'] = 'ltrx'
     elif isinstance(config, CustomAnimationRecord):
         record['format'] = 'animation'
-    with path.open('x', encoding='utf-8') as f:
-        json.dump(record, f, indent=2)
+    path, stream = open_backup(path)
+    with stream:
+        json.dump(record, stream, indent=2)
     return path
 
 

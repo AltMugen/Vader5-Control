@@ -5,6 +5,7 @@ from pathlib import Path
 import time
 from dataclasses import replace
 from . import compat, model, service
+from backup_files import open_backup
 
 protocol = compat.protocol
 # CURRENT_SETTINGS is mode, slot, 80-byte GlobalConfig. Offset from layout.h.
@@ -49,8 +50,8 @@ def _backup(raw, directory):
     directory = Path(directory)
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = directory / f'global-before-access-{time.time_ns()}.bin'
-    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    with os.fdopen(fd, 'wb') as stream:
+    path, stream = open_backup(path, binary=True)
+    with stream:
         stream.write(raw)
         stream.flush()
         os.fsync(stream.fileno())

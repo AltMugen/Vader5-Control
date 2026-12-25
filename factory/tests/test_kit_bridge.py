@@ -11,7 +11,10 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from vader5_factory_updater import constants, kit
-from vader5_factory_updater.linux_bridge import server as bridge_server
+if sys.platform.startswith("linux"):
+    from vader5_factory_updater.linux_bridge import server as bridge_server
+else:
+    bridge_server=None
 
 
 def sha(data):
@@ -83,13 +86,23 @@ class KitTests(unittest.TestCase):
                             {'linux': (url, fake_sha)}):
                 tool = kit.get_innoextract(tmp, 'linux', downloader=downloader)
             self.assertEqual(calls, [(url, fake_sha)])
-            self.assertTrue(tool.stat().st_mode & stat.S_IXUSR)
+            if os.name=="posix":self.assertTrue(tool.stat().st_mode & stat.S_IXUSR)
             def bad_downloader(u, d, s, timeout=120):
                 Path(d).write_bytes(b'bad')
                 return Path(d)
             with self.assertRaisesRegex(kit.KitError, 'mismatch'):
                 kit.get_innoextract(str(Path(tmp) / 'other'), 'linux',
                                     downloader=bad_downloader)
+
+    def test_windows_innoextract_asset_pin_and_exe_suffix(self):
+        url,pinned=constants.INNOEXTRACT_ASSETS['windows']
+        self.assertIn('v1.13.0',url);self.assertEqual(pinned,'5700fb1e82e6812bb341b964470537161e07a127d29eecfe176f5198cf215a59')
+        data=b'MZ synthetic windows extractor';digest=sha(data);calls=[]
+        def downloader(u,dest,expected_sha,timeout=120):
+            calls.append((u,expected_sha));Path(dest).write_bytes(data);return Path(dest)
+        with tempfile.TemporaryDirectory() as tmp,patch.dict(constants.INNOEXTRACT_ASSETS,{'windows':(url,digest)}):
+            path=kit.get_innoextract(tmp,'windows',downloader=downloader)
+            self.assertTrue(path.name.endswith('innoextract.exe'));self.assertEqual(path.read_bytes(),data);self.assertEqual(calls,[(url,digest)])
 
     def test_assemble_kit_copies_verified_files_and_manifest(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -148,6 +161,7 @@ class KitTests(unittest.TestCase):
                                  platform='linux', runner=fake_runner)
 
 
+@unittest.skipUnless(sys.platform.startswith("linux"),"Linux sysfs/SCSI bridge")
 class BridgeGuardTests(unittest.TestCase):
     def make_target(self, root, *, sg_vendor='BR23', sg_model='UBOOT1.00',
                     add_other=False):

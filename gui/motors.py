@@ -3,6 +3,7 @@
 Write changed 20-byte blocks only. Do not use these offsets for refactored V5
 profiles. Flash commit is deliberately separate and not exposed here.
 """
+from backup_files import open_backup
 from dataclasses import dataclass
 from pathlib import Path
 import json,time
@@ -74,7 +75,8 @@ def read():
 def backup(settings,directory):
     directory=Path(directory);directory.mkdir(parents=True,exist_ok=True)
     path=directory/('motors-%d-profile%d.json'%(time.time_ns(),settings.profile+1))
-    with path.open('x', encoding='utf-8') as f:json.dump({'device':settings.device,'profile':settings.profile,'raw':settings.raw.hex()},f,indent=2)
+    path, f = open_backup(path)
+    with f:json.dump({'device':settings.device,'profile':settings.profile,'raw':settings.raw.hex()},f,indent=2)
     return path
 
 

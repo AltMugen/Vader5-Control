@@ -13,6 +13,7 @@ import struct
 import time
 import zlib
 from . import compat, input_service, model, service
+from backup_files import open_backup
 from .gpa6_input import MappingCurves, parse_xmul, edit_feedback, edit_axes
 
 protocol = compat.protocol
@@ -114,8 +115,8 @@ def _verified_backup(snapshot, before, backup_dir, section="vibration"):
                         (section, time.time_ns(), snapshot.config.profile + 1))
     expected = {'device': snapshot.config.device, 'profile': snapshot.config.profile,
                 'format': 'gpa6-xmul-v10', 'raw': before.raw.hex()}
-    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    with os.fdopen(fd, 'w', encoding='utf-8') as stream:
+    path, stream = open_backup(path)
+    with stream:
         json.dump(expected, stream, indent=2)
         stream.flush()
         os.fsync(stream.fileno())
@@ -279,8 +280,8 @@ def _hcfg_backup(snapshot, before, backup_dir):
     path = directory / ('hcfg-before-%d-profile%d.json' % (time.time_ns(), before.slot + 1))
     record = {'device': snapshot.config.device, 'profile': before.slot,
               'format': 'gpa6-hcfg-v1', 'raw': before.raw.hex(), 'crc32': before.fingerprint[2]}
-    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    with os.fdopen(fd, 'w', encoding='utf-8') as stream:
+    path, stream = open_backup(path)
+    with stream:
         json.dump(record, stream, indent=2)
         stream.flush(); os.fsync(stream.fileno())
     if json.loads(path.read_text(encoding='utf-8')) != record:

@@ -13,6 +13,7 @@ from vader5_factory_updater import constants, console, linux_storage, planner, p
 from vader5_factory_updater.kit import KitError
 
 
+@unittest.skipUnless(sys.platform.startswith("linux"),"Linux sysfs USB storage repair")
 class LinuxStorageTests(unittest.TestCase):
     def build_tree(self, root):
         usb = root / 'sys/bus/usb/devices'
@@ -100,6 +101,18 @@ class ConsoleTests(unittest.TestCase):
             self.assertEqual(args[6:8], ['--url', '/tmp/image.bin'])
             self.assertEqual(args[8:], ['--vendor_id', '37d7', '--product_id', '2401'])
 
+    def test_native_console_uses_resolved_local_path_without_wine(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);exe=root/'FirmwareConsole.exe';exe.write_bytes(b'fake');asset=root/'F5 Main image.bin';asset.write_bytes(b'fake')
+            kit=SimpleNamespace(firmware_console=exe);seen={}
+            def runner(cmd,cwd=None,env=None,timeout=None):
+                seen.update(cmd=cmd,cwd=cwd,env=env,timeout=timeout)
+                return SimpleNamespace(returncode=0,stdout='Upgrade Completed Successfully!',stderr='')
+            result=console.run_native_console(kit,constants.PHASES[0],asset,runner=runner)
+            self.assertTrue(result.success)
+            self.assertEqual(seen['cmd'],[str(exe),*console.console_arguments(constants.PHASES[0],str(asset.resolve()))])
+            self.assertEqual(seen['cwd'],str(exe.parent));self.assertNotIn('wine',seen['cmd'])
+
     def test_console_output_and_flags_fail_closed(self):
         ok = console.check_console_output(0, 'Progress: 50%\nProgress: 100%\nUpgrade Completed Successfully!\n', '')
         self.assertTrue(ok.success)
@@ -124,6 +137,7 @@ class ConsoleTests(unittest.TestCase):
         with self.assertRaisesRegex(console.ConsoleError, 'timed out'):
             console.run_console_command(['x'], timeout=3, runner=timeout_runner)
 
+    @unittest.skipUnless(sys.platform.startswith("linux"),"Linux Wine Z: mapping")
     def test_wine_command_env_proxy_and_paths(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)

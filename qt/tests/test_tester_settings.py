@@ -163,6 +163,20 @@ class TesterSettingsTests(unittest.TestCase):
         data = json.loads(self.prefs.read_text(encoding='utf-8'))
         self.assertEqual(data['lang'], 'ru')
 
+    @mock.patch.object(input_service.backend,'WINDOWS',True)
+    def test_windows_legacy_stick_edit_applies_only_stick_offsets(self):
+        profile=stick_profile()
+        with mock.patch.object(input_service,'read_input',return_value=profile):
+            self.bridge.readInput('sticks');self.assertTrue(self.wait_idle())
+        self.assertTrue(self.bridge.sticksEditable)
+        self.assertTrue(self.bridge.setStickTemplate(0,25,75,1.0))
+        with mock.patch.object(input_service,'apply_input',side_effect=lambda before,after,directory,allowed:after) as apply:
+            self.bridge.applySticks();self.assertTrue(self.wait_idle())
+        apply.assert_called_once();before,after,_,allowed=apply.call_args.args
+        self.assertEqual(allowed,input_settings.STICK_OFFSETS)
+        self.assertTrue(all(a==b or i in allowed for i,(a,b) in enumerate(zip(before.raw,after.raw))))
+
+    @mock.patch.object(input_service.backend,'WINDOWS',False)
     def test_sticks_are_read_only_on_linux_and_triggers_apply_and_restore(self):
         profile = stick_profile()
         with mock.patch.object(input_service, 'read_input', return_value=profile):

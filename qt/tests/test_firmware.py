@@ -61,7 +61,7 @@ if args[:3] == ["flash", "--dry-run", "main"]:
 
 def _make_fake_files(directory, image_name="F5-RF.bin", binary_name=None):
     directory = Path(directory)
-    binary_name = binary_name or "flydigi-vader-5-pro-flasher"
+    binary_name = binary_name or ("flydigi-vader-5-pro-flasher.exe" if os.name=="nt" else "flydigi-vader-5-pro-flasher")
     binary = directory / binary_name
     binary.write_text(FAKE_SCRIPT.format(python=sys.executable), encoding="utf-8")
     binary.chmod(0o755)
@@ -103,6 +103,22 @@ class FirmwareTestBase(unittest.TestCase):
         if QCoreApplication is None:
             raise unittest.SkipTest("no Qt binding available")
         cls.app = QCoreApplication.instance() or QCoreApplication([])
+
+    def setUp(self):
+        super().setUp()
+        if os.name=='nt':
+            # Native Windows cannot execute POSIX shebang scripts. Retain the
+            # *real* asynchronous QProcess, process output/exit/cancel and argv
+            # checks, but dispatch only our synthetic script through the real
+            # embedded Python executable. Never invoke a production flasher.
+            original=firmware.QProcess.start
+            def start(process,program,args,*rest):
+                path=Path(program)
+                if path.name.startswith('flydigi-vader-5-pro-flasher') and path.is_file():
+                    with path.open('rb') as f:header=f.read(2)
+                    if header==b'#!':return original(process,sys.executable,[str(path),*args],*rest)
+                raise AssertionError('Unexpected executable in offline firmware fixture')
+            dispatch=mock.patch.object(firmware.QProcess,'start',new=start);dispatch.start();self.addCleanup(dispatch.stop)
 
     def wait_until(self, predicate, timeout=5.0):
         deadline = time.monotonic() + timeout
@@ -255,8 +271,11 @@ class ValidationTests(FirmwareTestBase):
     def test_binary_validation_accepts_official_name_and_rejects_unsafe_files(self):
         with tempfile.TemporaryDirectory() as directory:
             directory = Path(directory)
-            binary, image = _make_fake_files(directory)
-            selected = firmware.validate_binary(str(binary), "linux")
+            binary, image = _make_fake_files(directory,binary_name="flydigi-vader-5-pro-flasher")
+            # POSIX executable permissions exist only on POSIX. Windows tests
+            # still exercise filename, size, URL and EXE validation.
+            selected = firmware.validate_binary(str(binary), "linux") if os.name=="posix" else firmware.validate_binary(str(_make_fake_files(directory,binary_name="flydigi-vader-5-pro-flasher.exe")[0]), "win32")
+            if os.name=="nt":binary=directory/"flydigi-vader-5-pro-flasher.exe"
             self.assertEqual(selected["path"], str(binary.resolve()))
             self.assertEqual(selected["name"], binary.name)
             self.assertEqual(
@@ -272,8 +291,9 @@ class ValidationTests(FirmwareTestBase):
             not_exec = directory / "flydigi-vader-5-pro-flasher-noexec"
             not_exec.write_text("data", encoding="utf-8")
             not_exec.chmod(0o644)
-            with self.assertRaises(firmware.FirmwareError):
-                firmware.validate_binary(str(not_exec), "linux")
+            if os.name=="posix":
+                with self.assertRaises(firmware.FirmwareError):
+                    firmware.validate_binary(str(not_exec), "linux")
 
             empty = directory / "flydigi-vader-5-pro-flasher-empty"
             empty.write_bytes(b"")
@@ -289,7 +309,7 @@ class ValidationTests(FirmwareTestBase):
             selected_win = firmware.validate_binary(str(windows_bin), "win32")
             self.assertEqual(selected_win["name"], windows_bin.name)
             with self.assertRaises(firmware.FirmwareError):
-                firmware.validate_binary(str(binary), "win32")
+                firmware.validate_binary(str(not_exec), "win32")
 
             selected_image = firmware.validate_image(str(image))
             self.assertEqual(selected_image["size"], image.stat().st_size)

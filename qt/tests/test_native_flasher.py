@@ -208,7 +208,7 @@ class PlannerTests(unittest.TestCase):
             c._native_verified_identity(wired(rf="1.0.4.8",crc="24040e04"))
             self.assertFalse(c.nativePlan["missing"])
             self.assertEqual(c.nativePlan["nextChip"],"si")
-            c.removeFirmwareFile(str(image))
+            c.removeFirmwareFile(image.as_uri())
             self.assertEqual(c._native_files,{})
             self.assertTrue(Path(f.path).exists())
             Path(f.path).write_bytes(b"tampered")
@@ -263,9 +263,18 @@ else:raise SystemExit(99)
 
 
 class ControllerTests(FirmwareTestBase):
+    def test_remove_firmware_canonical_alias_and_deleted_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);absolute=root/'nested';absolute.mkdir();image=absolute/'rf.bin';image.write_bytes(b'RF fixture');digest=hashlib.sha256(image.read_bytes()).hexdigest()
+            with patch.dict(native.KNOWN,{digest:('rf','1.0.4.8',image.stat().st_size,'24040e04','current')}):
+                c=firmware.FirmwareController(terminal_state_dir=root/'active')
+                c.addFirmwareFiles([str(image)]);self.assertIn('rf',c._native_files)
+                c.removeFirmwareFile((root/'nested'/'..'/'nested'/'rf.bin').as_uri());self.assertNotIn('rf',c._native_files)
+                c.addFirmwareFiles([str(image)]);image.unlink();c.removeFirmwareFile(str(image));self.assertNotIn('rf',c._native_files)
+
     def test_grouped_native_explicit_stage_and_fresh_inspect(self):
         with tempfile.TemporaryDirectory() as d:
-            root=Path(d);binary=root/"flydigi-vader-5-pro-flasher-4af3901"
+            root=Path(d);binary=root/("flydigi-vader-5-pro-flasher-4af3901.exe" if os.name=="nt" else "flydigi-vader-5-pro-flasher-4af3901")
             import sys
             binary.write_text(FAKE_NATIVE.format(python=sys.executable));binary.chmod(0o755)
             rf=root/"image.bin";rf.write_bytes(b"synthetic RF")
@@ -273,7 +282,7 @@ class ControllerTests(FirmwareTestBase):
             identity=root/"identity.txt";identity.write_text("Vader 5 Pro F5 at usb-A\nMain 7.1.5.4, SI 3.5.1.8, rf 1.0.2.4, active CRC 29fee9d3\n")
             log=root/"calls";pin=hashlib.sha256(binary.read_bytes()).hexdigest()
             with patch.object(native,"KNOWN",{digest:("rf","1.0.4.8",rf.stat().st_size,"24040e04","current")}), \
-                 patch.object(native,"PINNED_BINARY",{"linux":pin}), \
+                 patch.object(native,"PINNED_BINARY",{"linux":pin,"win32":pin}), \
                  patch.dict(os.environ,{"NATIVE_FAKE_LOG":str(log),"NATIVE_FAKE_INSPECT":str(identity),"XDG_RUNTIME_DIR":str(root)}):
                 c=firmware.FirmwareController(terminal_state_dir=root/"active")
                 c.setBinary(str(binary));c.addFirmwareFiles([str(rf)])
@@ -290,21 +299,22 @@ class ControllerTests(FirmwareTestBase):
                     argv,console,start=launch.call_args.args
                     self.assertEqual(argv[-3:-1],["flash","rf"])
                     self.assertEqual(Path(argv[-1]).read_bytes(),rf.read_bytes())
-                    self.assertNotEqual(argv[-1],str(rf))
-                    self.assertEqual(start,2)
+                    self.assertNotEqual(Path(argv[-1]).resolve(),rf.resolve())
+                    self.assertEqual(start,0 if os.name=="nt" else 2)
+                    self.assertEqual(console,os.name=="nt")
                 rows=[json.loads(line) for line in log.read_text().splitlines()]
-                self.assertEqual(rows,[["inspect"],["verify","rf",str(rf)],["flash","--dry-run","rf",str(rf)],["inspect"]])
+                self.assertEqual(rows,[["inspect"],["verify","rf",str(rf.resolve())],["flash","--dry-run","rf",str(rf.resolve())],["inspect"]])
                 self.assertFalse(c.nativePlan["canFlash"])
 
     def test_fresh_inspect_change_invalidates_dry_run(self):
         with tempfile.TemporaryDirectory() as d:
-            root=Path(d);binary=root/"flydigi-vader-5-pro-flasher-4af3901"
+            root=Path(d);binary=root/("flydigi-vader-5-pro-flasher-4af3901.exe" if os.name=="nt" else "flydigi-vader-5-pro-flasher-4af3901")
             import sys
             binary.write_text(FAKE_NATIVE.format(python=sys.executable));binary.chmod(0o755)
             rf=root/"image.bin";rf.write_bytes(b"synthetic RF");digest=hashlib.sha256(rf.read_bytes()).hexdigest()
             identity=root/"identity.txt";identity.write_text("Vader 5 Pro F5 at usb-A\nMain 7.1.5.4, SI 3.5.1.8, rf 1.0.2.4, active CRC 29fee9d3\n")
             log=root/"calls";pin=hashlib.sha256(binary.read_bytes()).hexdigest()
-            with patch.object(native,"KNOWN",{digest:("rf","1.0.4.8",rf.stat().st_size,"24040e04","current")}),patch.object(native,"PINNED_BINARY",{"linux":pin}),patch.dict(os.environ,{"NATIVE_FAKE_LOG":str(log),"NATIVE_FAKE_INSPECT":str(identity),"XDG_RUNTIME_DIR":str(root)}):
+            with patch.object(native,"KNOWN",{digest:("rf","1.0.4.8",rf.stat().st_size,"24040e04","current")}),patch.object(native,"PINNED_BINARY",{"linux":pin,"win32":pin}),patch.dict(os.environ,{"NATIVE_FAKE_LOG":str(log),"NATIVE_FAKE_INSPECT":str(identity),"XDG_RUNTIME_DIR":str(root)}):
                 c=firmware.FirmwareController(terminal_state_dir=root/"active")
                 c.setBinary(str(binary));c.addFirmwareFiles([str(rf)])
                 c.inspectFirmwarePlan();self.wait_idle(c)
@@ -340,11 +350,11 @@ class ControllerTests(FirmwareTestBase):
 
     def test_auto_select_exact_bundled_cli_without_process(self):
         with tempfile.TemporaryDirectory() as d:
-            root=Path(d);binary=root/"flydigi-vader-5-pro-flasher-4af3901"
+            root=Path(d);binary=root/("flydigi-vader-5-pro-flasher-4af3901.exe" if os.name=="nt" else "flydigi-vader-5-pro-flasher-4af3901")
             binary.write_bytes(b"synthetic executable");binary.chmod(0o755)
             pin=hashlib.sha256(binary.read_bytes()).hexdigest()
             with patch.object(native,"bundled_binary_path",return_value=binary), \
-                 patch.object(native,"PINNED_BINARY",{"linux":pin}), \
+                 patch.object(native,"PINNED_BINARY",{"linux":pin,"win32":pin}), \
                  patch.object(firmware.QProcess,"start") as start:
                 c=firmware.FirmwareController(terminal_state_dir=root/"active")
                 self.assertTrue(c.nativePlan["binaryPinned"])
@@ -367,12 +377,12 @@ class ControllerTests(FirmwareTestBase):
     def test_native_inspect_refuses_busy_and_holds_lock_during_cli(self):
         from vader5qt import device_lock
         with tempfile.TemporaryDirectory() as d:
-            root=Path(d);binary=root/"flydigi-vader-5-pro-flasher-4af3901"
+            root=Path(d);binary=root/("flydigi-vader-5-pro-flasher-4af3901.exe" if os.name=="nt" else "flydigi-vader-5-pro-flasher-4af3901")
             import sys
             binary.write_text(FAKE_NATIVE.format(python=sys.executable));binary.chmod(0o755)
             identity=root/"identity.txt";identity.write_text("Vader 5 Pro F5 at usb-A\nMain 7.1.5.4, SI 3.5.1.8, rf 1.0.2.4, active CRC 29fee9d3\n")
             log=root/"calls";pin=hashlib.sha256(binary.read_bytes()).hexdigest()
-            with patch.object(native,"PINNED_BINARY",{"linux":pin}),patch.dict(os.environ,
+            with patch.object(native,"PINNED_BINARY",{"linux":pin,"win32":pin}),patch.dict(os.environ,
                     {"NATIVE_FAKE_LOG":str(log),"NATIVE_FAKE_INSPECT":str(identity),
                      "XDG_RUNTIME_DIR":str(root),"NATIVE_FAKE_REQUIRE_LOCK":"1"}):
                 c=firmware.FirmwareController(terminal_state_dir=root/"active")

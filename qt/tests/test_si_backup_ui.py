@@ -47,7 +47,7 @@ class SIBackupTests(TestCase):
             self.fw.startSIBackup('yes.bin',False);self.fw.startSIBackup('../bad.bin',True)
             launch.assert_not_called()
     def test_mock_terminal_success_and_failure(self):
-        with mock.patch.object(firmware,'_which',return_value='/usr/bin/sudo'),mock.patch.object(firmware,'find_linux_terminal',return_value=['terminal']),mock.patch.object(firmware,'_spawn_detached') as spawn,mock.patch.object(self.fw,'_native_check_artifacts'):
+        with mock.patch.object(firmware,'_platform_name',return_value='linux'),mock.patch.object(firmware,'_which',return_value='/usr/bin/sudo'),mock.patch.object(firmware,'find_linux_terminal',return_value=['terminal']),mock.patch.object(firmware,'_spawn_detached') as spawn,mock.patch.object(self.fw,'_native_check_artifacts'):
             self.fw.startSIBackup('good.bin',False)
             self.assertTrue(self.fw.externalPending);argv=spawn.call_args.args[0];self.assertIn('backup-si',argv);self.assertNotIn('flash',argv);self.assertNotIn('--current-main',argv)
             marker=self.fw._active_marker();output=Path(marker['si_backup']);output.write_bytes(b'a'*524288)
@@ -58,6 +58,6 @@ class SIBackupTests(TestCase):
             (self.root/'active'/'output.log').write_text('Access denied')
             (self.root/'active'/'done.json').write_text(json.dumps({'token':marker['token'],'exit_code':1}));self.fw._poll_external();self.assertFalse(self.fw.siBackup['ready']);self.assertIn('не подтверждено',self.fw.siBackup['status']);self.assertFalse(Path(marker['si_backup']).exists())
     def test_launch_error_no_retry(self):
-        with mock.patch.object(firmware,'_which',return_value='/usr/bin/sudo'),mock.patch.object(firmware,'find_linux_terminal',return_value=['terminal']),mock.patch.object(firmware,'_spawn_detached',side_effect=OSError('cancelled')) as spawn,mock.patch.object(self.fw,'_native_check_artifacts'):
+        with mock.patch.object(firmware,'_platform_name',return_value='linux'),mock.patch.object(firmware,'_which',return_value='/usr/bin/sudo'),mock.patch.object(firmware,'find_linux_terminal',return_value=['terminal']),mock.patch.object(firmware,'_spawn_detached',side_effect=OSError('cancelled')) as spawn,mock.patch.object(self.fw,'_native_check_artifacts'):
             self.fw.startSIBackup('cancel.bin',False)
             spawn.assert_called_once();self.assertFalse(self.fw.externalPending);self.assertFalse((self.root/'active').exists());self.assertEqual(self.fw.siBackup['status'],'cancelled')

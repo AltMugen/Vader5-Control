@@ -148,8 +148,9 @@ def _resolve_local(path):
         text = local
     expanded = os.path.abspath(os.path.expanduser(text))
     try:
+        expanded = str(Path(expanded).resolve(strict=True))
         info = os.stat(expanded)
-    except OSError as error:
+    except (OSError,ValueError,RuntimeError) as error:
         raise FirmwareError(f'Файл недоступен: {error}') from error
     if not stat.S_ISREG(info.st_mode):
         raise FirmwareError('Нужен обычный локальный файл, а не каталог или устройство.')
@@ -530,7 +531,19 @@ class FirmwareController(QObject):
     def removeFirmwareFile(self,path):
         if self._busy or self._pad_busy() or self._loader_preparing or self._native_postflight:
             return
-        roles=[r for r,f in self._native_files.items() if f.path==path]
+        try:
+            local=Path(self.localPath(path))
+            if not local.is_absolute():return
+            target=os.path.normcase(str(local.resolve(strict=False)))
+        except (OSError,ValueError,RuntimeError,TypeError,FirmwareError):
+            return
+        roles=[]
+        for r,f in self._native_files.items():
+            try:
+                if os.path.normcase(str(Path(f.path).resolve(strict=False)))==target:roles.append(r)
+            except (OSError,ValueError,RuntimeError):
+                pass
+        if not roles:return
         for role in roles:
             del self._native_files[role]
         if "si-target" not in self._native_files:

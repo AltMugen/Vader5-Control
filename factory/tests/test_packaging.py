@@ -13,7 +13,10 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'scripts'))
 import package
 from vader5_factory_updater import constants
-from vader5_factory_updater.linux_bridge import server as bridge_server
+if sys.platform.startswith("linux"):
+    from vader5_factory_updater.linux_bridge import server as bridge_server
+else:
+    bridge_server=None
 
 
 class PackagingTests(unittest.TestCase):
@@ -43,6 +46,7 @@ class PackagingTests(unittest.TestCase):
             self.assertFalse(any(n.endswith(('.ufw', '.bin')) or n.endswith('/FirmwareConsole.exe') for n in names))
 
 
+@unittest.skipUnless(sys.platform.startswith("linux"),"Linux sysfs/SCSI bridge")
 class BridgeSocketTests(unittest.TestCase):
     def test_socket_token_guard_and_bounds(self):
         with tempfile.TemporaryDirectory() as tmp:
