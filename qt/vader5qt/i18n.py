@@ -255,8 +255,12 @@ SI · вспомогательный контроллер|||SI · auxiliary cont
 Текущая прошивка не подтвердила поддержку маппингов и макросов GPA6.|||The current firmware has not confirmed GPA6 mapping and macro support.
 Маппинги и макросы GPA6 недоступны на текущей прошивке.|||GPA6 mappings and macros are unavailable on the current firmware.
 Встроенный|||Bundled
-Windows SI: чтение проверено на одном кастомном геймпаде; запись не проверена. Запуск от администратора.|||Windows SI: read-only backup verified on one custom controller; flashing not tested. Run as administrator.
-Linux SI/Main: sudo в видимом терминале; SI требует изолированную USB-шину.|||Linux SI/Main: sudo in a visible terminal; SI requires an isolated USB bus.
+SI: нужны права администратора. Запись SI на Windows пока не проверена.|||SI: administrator privileges required. Windows SI writing has not been tested.
+SI: требуется sudo и изолированная USB-шина.|||SI: sudo and an isolated USB bus required.
+Запись SI на Windows пока не проверена. Запустите приложение от имени администратора.|||Windows SI writing has not been tested. Run the application as administrator.
+Для SI требуется sudo и изолированная USB-шина.|||SI requires sudo and an isolated USB bus.
+Перед записью SI проверяется полная резервная копия.|||A full SI backup is verified before writing.
+Следующий компонент проверен.|||The next component has been verified.
 Встроенный native Go CLI доступен только для Linux/Windows x86-64.|||The bundled native Go CLI supports Linux/Windows x86-64 only.
 Предыдущая операция завершилась неоднозначно. Не повторяйте запись вслепую; inspect и новая осознанная группировка обязательны.|||The previous operation ended ambiguously. Do not retry blindly; inspect and explicitly regroup files first.
 После терминала требуется повторный inspect до следующего этапа.|||Inspect again after the terminal before the next stage.
@@ -299,7 +303,6 @@ SI 3.5.1.8 и RF 1.0.3.2 несовместимы с Main 7.2.2.8.|||SI 3.5.1.8 
 Выбрать…|||Choose…
 Проверьте локальный бинарник PR. Автоматического скачивания и обращения к серверу прошивок нет.|||Select the verified local PR binary. No automatic download or firmware-server requests.
 На этой платформе нативный план или запись не подтверждены. Используйте ручной режим только при подтверждённой совместимости.|||Native planning or writing is not confirmed on this platform. Use manual mode only with verified compatibility.
-Windows: экспериментальная поддержка; права администратора и подтверждения вводятся вручную. Физическая проверка Windows не проводилась.|||Windows support is experimental; administrator access and confirmations are manual. Windows hardware testing has not been performed.
 Перетащите файлы прошивки сюда|||Drop firmware files here
 Main / RF / SI / загрузчик / приёмник · несколько файлов .bin и .ufw. Выбор файлов не запускает запись.|||Main / RF / SI / loader / receiver · multiple .bin and .ufw files. Selecting files does not start writing.
 Выбрать файлы…|||Choose files…

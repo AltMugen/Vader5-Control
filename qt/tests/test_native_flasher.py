@@ -263,6 +263,25 @@ else:raise SystemExit(99)
 
 
 class ControllerTests(FirmwareTestBase):
+    def test_contextual_platform_notices(self):
+        with tempfile.TemporaryDirectory() as d:
+            c=firmware.FirmwareController(terminal_state_dir=Path(d)/'active')
+            for platform in ('win32','linux'):
+                with patch.object(firmware,'_platform_name',return_value=platform), patch.object(native,'platform_supported',return_value=True):
+                    c._native_files={};c._native_identity=None
+                    self.assertFalse(c.nativePlan['platformWarning']);self.assertFalse(c.nativePlan['siNotice'])
+                    c._native_files={'main':artifact('main','7.2.2.8')}
+                    c._native_identity=wired('7.2.2.8','3.6.0.5','1.0.4.8','24040e04');c._native_inspected_at=time.monotonic()
+                    self.assertEqual(c.nativePlan['nextChip'],'main');self.assertFalse(c.nativePlan['siNotice']);self.assertFalse(c.nativePlan['platformWarning'])
+                    c._native_files=current_files()
+                    c._native_identity=wired(rf='1.0.4.8',crc='24040e04')
+                    self.assertEqual(c.nativePlan['nextChip'],'si');self.assertTrue(c.nativePlan['siNotice']);self.assertFalse(c.nativePlan['platformWarning'])
+                    self.assertIn('Windows' if platform=='win32' else 'sudo',c.nativePlan['siConfirmationNotice'])
+                    c._native_identity=wired()
+                    self.assertEqual(c.nativePlan['nextChip'],'rf');self.assertFalse(c.nativePlan['siNotice'])
+            with patch.object(native,'platform_supported',return_value=False):
+                self.assertTrue(c.nativePlan['platformWarning']);self.assertFalse(c.nativePlan['siNotice']);self.assertFalse(c.nativePlan['canInspect'])
+
     def test_remove_firmware_canonical_alias_and_deleted_file(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);absolute=root/'nested';absolute.mkdir();image=absolute/'rf.bin';image.write_bytes(b'RF fixture');digest=hashlib.sha256(image.read_bytes()).hexdigest()

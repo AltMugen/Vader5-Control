@@ -1,0 +1,72 @@
+"""Actual QML + real native plan, synthetic identity and no device/CLI."""
+import sys,tempfile,time
+from pathlib import Path
+from unittest.mock import patch
+from PySide6.QtCore import QMetaObject,Q_ARG,QUrl,QObject
+from PySide6.QtQuick import QQuickItem
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQml import QQmlApplicationEngine
+from vader5qt import native_flasher as native, firmware
+from vader5qt.firmware_catalog_qt import CatalogController
+from ux_smoke import Bridge,I18n,OfflineReader,OfflineFirmware
+from test_native_flasher import artifact,wired,current_files
+
+def main(output):
+    out=Path(output);out.mkdir(parents=True,exist_ok=True)
+    app=QGuiApplication([])
+    with tempfile.TemporaryDirectory() as d,patch.object(firmware,'_platform_name',return_value='win32'),patch.object(native,'binary_pinned',return_value=True),patch.object(native,'platform_supported',return_value=True):
+        root=Path(d);bridge=Bridge(prefs_path=root/'prefs.json',reader=OfflineReader())
+        fw=OfflineFirmware(terminal_state_dir=root/'external');fw.bind_bridge(bridge)
+        fw._binary={'path':'fixture','sha256':'a'*64,'size':1,'name':'fixture'}
+        ctl=CatalogController(app,read=lambda *_: (_ for _ in ()).throw(AssertionError('unexpected network')),cache=root)
+        engine=QQmlApplicationEngine()
+        for key,value in [('bridge',bridge),('firmwareController',fw),('i18n',I18n(app)),('firmwareCatalogController',ctl)]:engine.rootContext().setContextProperty(key,value)
+        engine.load(QUrl.fromLocalFile(str(Path(__file__).resolve().parents[1]/'qml'/'Main.qml')))
+        win=engine.rootObjects()[0];win.resize(1280,920);win.show()
+        def pause(seconds=.4):
+            end=time.monotonic()+seconds
+            while time.monotonic()<end:app.processEvents();time.sleep(.02)
+        def find(name):
+            item=win.findChild(QQuickItem,name)
+            if item is None:
+                dialog=win.findChild(QObject,'nativeFlashDialog')
+                if dialog:item=dialog.findChild(QQuickItem,name)
+            assert item is not None,name
+            return item
+        def set_plan(files,identity=None,dry=False):
+            fw._native_files=files;fw._native_identity=identity;fw._native_inspected_at=time.monotonic();fw._native_completed.clear();fw._native_dry=None
+            if dry:
+                stages,_,_=native.make_plan(files,identity)
+                fw._native_dry=fw._native_key(identity,native.next_stage(stages))
+            fw.nativePlanChanged.emit();pause()
+        QMetaObject.invokeMethod(win,'navigate',Q_ARG('QVariant',2));pause()
+        assert find('firmwareTabs').property('currentIndex')==0
+        for tab in (0,1):
+            find('firmwareTabs').setProperty('currentIndex',tab);pause()
+            for lang in ('ru','en'):
+                bridge.setLanguage(lang);pause()
+                for state,files,identity,visible in (
+                    ('empty',{},None,False),
+                    ('main',{'main':artifact('main','7.2.2.8')},wired('7.2.2.8','3.6.0.5','1.0.4.8','24040e04'),False),
+                    ('rf',current_files(),wired(),False),
+                    ('si',current_files(),wired(rf='1.0.4.8',crc='24040e04'),True),
+                ):
+                    set_plan(files,identity,dry=state=='si')
+                    label=find('siContextNotice');assert label.isVisible()==visible,(tab,lang,state,label.property('text'))
+                    assert not find('firmwarePlatformBlocker').isVisible()
+                    if visible:
+                        assert ('Windows' in label.property('text') and ('администратор' in label.property('text') if lang=='ru' else 'administrator' in label.property('text')))
+                    if tab==0 and state in ('empty','main','si'):
+                        assert win.grabWindow().save(str(out/f'{state}-{lang}.png'))
+                    if state=='si':
+                        item=find('nativeFlashButton');assert item.property('enabled')
+                        assert QMetaObject.invokeMethod(item,'clicked');pause()
+                        notice=find('siConfirmationNotice');assert notice.isVisible()
+                        assert 'Windows' in notice.property('text') and ('администратор' in notice.property('text') if lang=='ru' else 'administrator' in notice.property('text'))
+                        assert not find('confirmNativeFlashButton').property('enabled')
+                        dialog=win.findChild(QObject,'nativeFlashDialog');assert QMetaObject.invokeMethod(dialog,'close');pause()
+        win.close();bridge.shutdown();pause()
+        import shiboken6
+        shiboken6.delete(engine)
+    print('PASS: auto/manual, RU/EN, empty/Main/RF no platform banner, SI contextual notice and explicit confirmation modal, no hardware.')
+if __name__=='__main__':main(sys.argv[1])

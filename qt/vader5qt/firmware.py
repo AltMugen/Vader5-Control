@@ -459,11 +459,16 @@ class FirmwareController(QObject):
         ready = bool(stage and not missing and not any(s["status"]=="blocked" for s in stages)
                      and not self._native_uncertain and not self._native_postflight)
         dry = bool(ready and self._native_dry == self._native_key(identity,stage))
-        warning = ('Windows SI: чтение проверено на одном кастомном геймпаде; запись не проверена. Запуск от администратора.'
-                   if _platform_name().startswith('win') else
-                   'Linux SI/Main: sudo в видимом терминале; SI требует изолированную USB-шину.')
-        if not supported:
-            warning = 'Встроенный native Go CLI доступен только для Linux/Windows x86-64.'
+        warning = '' if supported else 'Встроенный native Go CLI доступен только для Linux/Windows x86-64.'
+        first_unfinished = next((s for s in stages if s['status'] not in ('matched','done')), None)
+        si_context = bool(supported and 'si-target' in self._native_files and first_unfinished
+                          and first_unfinished['chip']=='si' and first_unfinished['status']!='blocked')
+        si_notice = ('SI: нужны права администратора. Запись SI на Windows пока не проверена.'
+                     if _platform_name().startswith('win') else
+                     'SI: требуется sudo и изолированная USB-шина.')
+        si_confirmation = ('Запись SI на Windows пока не проверена. Запустите приложение от имени администратора.'
+                           if _platform_name().startswith('win') else
+                           'Для SI требуется sudo и изолированная USB-шина.')
         if self._native_uncertain:
             warnings.append('Предыдущая операция завершилась неоднозначно. Не повторяйте запись вслепую; inspect и новая осознанная группировка обязательны.')
         if self._native_postflight:
@@ -473,6 +478,7 @@ class FirmwareController(QObject):
                 'stages':stages,'missing':missing,'warnings':warnings,
                 'ready':ready,'inspected':identity is not None,'binaryPinned':pinned,
                 'platformSupported':supported,'platformWarning':warning,
+                'siNotice':si_notice if si_context else '', 'siConfirmationNotice':si_confirmation,
                 'nextChip':stage['chip'] if stage else '',
                 'dryRunReady':dry,'canInspect':can_inspect,
                 'canDryRun':bool(can_inspect and ready),'canFlash':bool(can_inspect and dry),

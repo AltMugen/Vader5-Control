@@ -213,7 +213,7 @@ ColumnLayout {
                         }
                     }
                     Label {Layout.fillWidth:true;visible:!nativeFlashDialog.requestedFiles.length&&!!nativeFlashDialog.requestedStage.path;text:String(nativeFlashDialog.requestedStage.path||"");color:planView.theme.textDim;wrapMode:Text.WrapAnywhere;font.pixelSize:11}
-                    Label {Layout.fillWidth:true;visible:String(nativeFlashDialog.requestedChip).toLowerCase()==="si";text:planView.tr("SI будет считана и сверена с эталоном; полная резервная копия проверяется перед записью. Подтверждения и возможные права администратора — только в терминале.");color:planView.theme.warnColor;wrapMode:Text.WordWrap;font.pixelSize:11}
+                    Label {objectName:"siConfirmationNotice";Layout.fillWidth:true;visible:String(nativeFlashDialog.requestedChip).toLowerCase()==="si";text:planView.tr("Перед записью SI проверяется полная резервная копия.")+(planView.plan.siConfirmationNotice?" "+planView.tr(planView.plan.siConfirmationNotice):"");color:planView.theme.warnColor;wrapMode:Text.WordWrap;font.pixelSize:11}
                 }
             }
             CheckBox {id:ack;objectName:"nativeFlashAcknowledgement";text:planView.tr("Я понимаю риск и хочу открыть терминал");Layout.fillWidth:true}
@@ -233,7 +233,7 @@ ColumnLayout {
     }
 
     Rectangle {
-        visible:!planView.automatic || (!!planView.device.kind || !planView.plan.binaryPinned || !!planView.plan.platformWarning)
+        visible:!planView.automatic || (!!planView.device.kind || !planView.plan.binaryPinned || !planView.plan.platformSupported || !!planView.plan.platformWarning)
         Layout.fillWidth:true;implicitHeight:backendBody.implicitHeight+26;radius:13;color:planView.theme.surface;border.color:planView.theme.border
         ColumnLayout {
             id:backendBody;anchors.left:parent.left;anchors.right:parent.right;anchors.margins:14;y:13;spacing:7
@@ -266,8 +266,7 @@ ColumnLayout {
                 Label{text:planView.tr("Инструмент обновления недоступен. Восстановите встроенный инструмент.");color:planView.theme.warnColor;font.pixelSize:11;Layout.fillWidth:true;wrapMode:Text.WordWrap}
                 Button{text:planView.tr("Встроенный");enabled:!planView.selectionLocked;onClicked:planView.firmware.usePinnedNativeBinary()}
             }
-            Label{visible:!!planView.plan.platformWarning||!planView.plan.platformSupported;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.warnColor;font.pixelSize:11;text:planView.planText(String(planView.plan.platformWarning||planView.tr("На этой платформе запись не подтверждена. Используйте ручной режим только при подтверждённой совместимости.")))}
-            Label{visible:Qt.platform.os==="windows"&&!planView.plan.platformWarning;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.warnColor;font.pixelSize:11;text:planView.tr("Windows: экспериментальная поддержка; права администратора и подтверждения вводятся вручную. Физическая проверка Windows не проводилась.")}
+            Label{objectName:"firmwarePlatformBlocker";visible:!!planView.plan.platformWarning||!planView.plan.platformSupported;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.warnColor;font.pixelSize:11;text:planView.planText(String(planView.plan.platformWarning||planView.tr("На этой платформе запись не подтверждена. Используйте ручной режим только при подтверждённой совместимости.")))}
         }
     }
     Rectangle {
@@ -285,8 +284,14 @@ ColumnLayout {
                     }
                 }}
             }
-            Label {visible:!planView.planComplete;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.textDim;text:planView.plan.canFlash?planView.tr("Следующий компонент проверен. Нажмите кнопку записи и отдельно подтвердите действие в терминале."):planView.planText(String(planView.firstUnfinished.reason||""))}
+            Label {visible:!planView.planComplete;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.textDim;text:planView.plan.canFlash?planView.tr("Следующий компонент проверен."):planView.planText(String(planView.firstUnfinished.reason||""))}
         }
+    }
+    Label {
+        objectName:"siContextNotice"
+        visible:!!planView.plan.siNotice
+        Layout.fillWidth:true;wrapMode:Text.WordWrap;color:planView.theme.textDim;font.pixelSize:12
+        text:planView.tr(String(planView.plan.siNotice||""))
     }
     Flow {
         Layout.fillWidth:true;spacing:8
