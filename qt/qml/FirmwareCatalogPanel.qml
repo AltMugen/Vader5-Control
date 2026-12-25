@@ -32,7 +32,7 @@ Rectangle {
         keys=copy
     }
     function prepareChecks() {
-        if (operationBusy || !haveFiles || phase!=="") return
+        if (!visible || operationBusy || !haveFiles || phase!=="") return
         if (!plan.binaryPinned) firmware.usePinnedNativeBinary()
         if (!firmware.nativePlan.canInspect) { workflowMessage=tr("Встроенный инструмент недоступен. Проверьте подключение и перейдите в ручную установку при необходимости."); return }
         workflowMessage=tr("Считывание версий устройства…")

@@ -22,7 +22,18 @@ class QmlStaticTests(unittest.TestCase):
         passive_catalog_loader = 'Component.onCompleted: if (active) setSource("FirmwareCatalogPanel.qml", {catalog: firmwareCatalogController, firmware: firmwarePage.firmware, theme: firmwarePage.theme, translator: firmwarePage.tr})'
         self.assertLessEqual(text.count(passive_catalog_loader), 1)
         self.assertNotIn('Component.onCompleted', text.replace(passive_catalog_loader, ''))
-        self.assertNotIn('Timer {', text)
+        # Automatic firmware preparation is a user-started, read-only state machine.
+        # It never starts on page creation, stops when hidden, and cannot flash.
+        catalog = (QT_DIR / 'qml' / 'FirmwareCatalogPanel.qml').read_text(encoding='utf-8')
+        prep_timer = 'Timer { running: panel.visible && panel.phase!==""; repeat:true; interval:150; onTriggered:panel.advance() }'
+        self.assertEqual(catalog.count(prep_timer), 1)
+        self.assertNotIn('Timer {', text.replace(prep_timer, ''))
+        self.assertIn('property string phase: ""', catalog)
+        self.assertIn('if (!visible || operationBusy || !haveFiles || phase!=="") return', catalog)
+        self.assertIn('if (!visible && !pendingKit) phase=""', catalog)
+        self.assertIn('onClicked:{panel.pendingKit=true;', catalog)
+        for forbidden in ('flashFirmwareComponent(', 'startFlash(', 'applyKind('):
+            self.assertNotIn(forbidden, catalog)
         for needle in (
                 'bridge.readDevice()', 'Считать с устройства',
                 'kind 4 / 5 / 8 / 9 / 10 / 11', 'Пресеты', 'Продвинутые',
