@@ -285,9 +285,9 @@ SI · вспомогательный контроллер|||SI · auxiliary cont
 Маппинги и макросы GPA6 недоступны на текущей прошивке.|||GPA6 mappings and macros are unavailable on the current firmware.
 Встроенный|||Bundled
 Переход 3.5.1.8 → 3.6.0.5 на Windows пока не проверен.|||The 3.5.1.8 → 3.6.0.5 transition has not been tested on Windows.
-SI: требуется sudo и изолированная USB-шина.|||SI: sudo and an isolated USB bus required.
+Если контроллер не переходит в режим прошивки, попробуйте другой USB-порт.|||If the controller does not enter firmware update mode, try another USB port.
 Запись SI на Windows пока не проверена. Запустите приложение от имени администратора.|||Windows SI writing has not been tested. Run the application as administrator.
-Для SI требуется sudo и изолированная USB-шина.|||SI requires sudo and an isolated USB bus.
+Для SI требуется sudo и свободная USB-шина. Если контроллер не переходит в режим прошивки, попробуйте другой USB-порт.|||SI requires sudo and an isolated USB bus. If the controller does not enter firmware update mode, try another USB port.
 Перед записью SI проверяется полная резервная копия.|||A full SI backup is verified before writing.
 Следующий компонент проверен.|||The next component has been verified.
 Встроенный native Go CLI доступен только для Linux/Windows x86-64.|||The bundled native Go CLI supports Linux/Windows x86-64 only.

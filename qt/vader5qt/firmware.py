@@ -541,10 +541,10 @@ class FirmwareController(QObject):
                           and first_unfinished['chip']=='si' and first_unfinished['status']!='blocked')
         si_notice = ('Переход 3.5.1.8 → 3.6.0.5 на Windows пока не проверен.'
                      if _platform_name().startswith('win') else
-                     'SI: требуется sudo и изолированная USB-шина.')
+                     'Если контроллер не переходит в режим прошивки, попробуйте другой USB-порт.')
         si_confirmation = ('Переход 3.5.1.8 → 3.6.0.5 на Windows пока не проверен.'
                            if _platform_name().startswith('win') else
-                           'Для SI требуется sudo и изолированная USB-шина.')
+                           'Для SI требуется sudo и свободная USB-шина. Если контроллер не переходит в режим прошивки, попробуйте другой USB-порт.')
         admin_needed=bool(_platform_name().startswith('win') and not self._windows_si_admin() and
                           (si_context or self._native_message==self._si_admin_message()))
         if self._native_uncertain and not (self._si_prewrite_result or self._si_postwrite_result):

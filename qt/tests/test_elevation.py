@@ -63,6 +63,16 @@ class TicketTests(unittest.TestCase):
 
 
 class ControllerRestartTests(FirmwareTestBase):
+    def test_linux_si_notice_is_contextual_and_not_usb2_requirement(self):
+        with tempfile.TemporaryDirectory() as d,patch.object(firmware,'_platform_name',return_value='linux'),patch.object(native,'platform_supported',return_value=True):
+            c=firmware.FirmwareController(terminal_state_dir=Path(d)/'state')
+            self.assertFalse(c.nativePlan['siNotice'])
+            c._native_files=current_files();c._native_identity=wired(rf='1.0.4.8',crc='24040e04');c._native_inspected_at=time.monotonic()
+            self.assertIn('другой USB-порт',c.nativePlan['siNotice'])
+            self.assertNotIn('2.0',c.nativePlan['siNotice'])
+            self.assertIn('sudo',c.nativePlan['siConfirmationNotice'])
+            self.assertIn('свободная USB-шина',c.nativePlan['siConfirmationNotice'])
+
     def test_native_initial_prewrite_failures_remain_distinct(self):
         messages=(
             'pre-write SI storage not ready; public RAM loader not established; no flash erase/program, automatic reset not attempted: error31',
