@@ -19,9 +19,45 @@ else:
     from .device_lock import acquire_rgb_lock, release_rgb_lock, SharedDeviceLockError
 
 
+def _present_usb_ids():
+    """Enumerate present USB devnodes including parents without HID drivers."""
+    import ctypes as c
+    from ctypes import wintypes as w
+    cm=c.WinDLL('cfgmgr32.dll',winmode=0x800)  # LOAD_LIBRARY_SEARCH_SYSTEM32
+    size=cm.CM_Get_Device_ID_List_SizeW
+    size.argtypes=[c.POINTER(w.ULONG),w.LPCWSTR,w.ULONG]
+    ids=cm.CM_Get_Device_ID_ListW
+    ids.argtypes=[w.LPCWSTR,w.LPWSTR,w.ULONG,w.ULONG]
+    flags=0x001 | 0x100  # CM_GETIDLIST_FILTER_ENUMERATOR | CM_GETIDLIST_FILTER_PRESENT
+    length=w.ULONG()
+    if size(c.byref(length),'USB',flags) or not 1<=length.value<=2**20:
+        raise OSError('Cannot determine present USB device list size')
+    buf=c.create_unicode_buffer(length.value)
+    if ids('USB',buf,length,flags):
+        raise OSError('Cannot enumerate present USB devices')
+    return buf[:].split('\0')
+
+
+def _single_f5_parent(ids):
+    # MI_nn nodes are children of a composite device, not additional F5s.
+    return sum(value.upper().startswith('USB\\VID_37D7&PID_2401\\') for value in ids)==1
+
+
 def run_visible(argv, directory):
     """Output-only tee. Stdin remains the real terminal; never read or forward it."""
     # Keep a bounded, atomic diagnostic tail, even when the emulator closes.
+    if sys.platform=='win32' and len(argv)>1 and argv[1] in ('flash','backup-si'):
+        # v0.4.0 groups visible HID collections. Preserve the older USB parent
+        # count at launch even if a second F5 has no visible HID collection.
+        try:
+            single=_single_f5_parent(_present_usb_ids())
+        except (OSError,AttributeError):
+            single=False
+        if not single:
+            refusal='F5_USB_PREFLIGHT_REFUSED: expected exactly one present F5 USB device; CLI not started'
+            print(refusal,file=sys.stderr)
+            (directory/'output.log').write_text(refusal,encoding='ascii')
+            return 75
     tail=b''
     proc=subprocess.Popen(argv,shell=False,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
     with proc.stdout:

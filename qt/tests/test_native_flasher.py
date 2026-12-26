@@ -255,9 +255,11 @@ elif args[0]=="verify" or args[:2]==["flash","--dry-run"]:
  role,path=args[-2:]
  import hashlib
  f=Path(path);crc="24040e04"
- print(f"Image: {{role}}, {{f.stat().st_size}} bytes, CRC {{crc}}")
+ print(f"Image: {{role}}, {{f.stat().st_size}} bytes, CRC {{crc}}, 1 HID reports")
  print("SHA-256: "+hashlib.sha256(f.read_bytes()).hexdigest())
- if args[0]=="flash":print(Path(os.environ["NATIVE_FAKE_INSPECT"]).read_text())
+ if args[0]=="flash":
+  print(Path(os.environ["NATIVE_FAKE_INSPECT"]).read_text())
+  print("Dry run: would update rf, CRC 29fee9d3 -> 24040e04. No update requested.")
 else:raise SystemExit(99)
 '''
 

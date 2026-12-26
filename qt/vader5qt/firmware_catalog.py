@@ -10,6 +10,7 @@ from urllib.parse import quote, urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 
 from . import native_flasher as native
+from .upstream_images import UPSTREAM_RELEASES, UPSTREAM_PIN, upstream_version as _upstream_version
 from .network_retry import _transient_network, RETRY_DELAYS
 
 REPOS = {'fork': 'AltMugen/flydigi-vader-5-pro-fw', 'upstream': 'savely-krasovsky/flydigi-vader-5-pro-fw'}
@@ -20,17 +21,6 @@ MAX_JSON = 1024 * 1024
 SHA = re.compile(r'[a-f0-9]{64}\Z')
 TAG = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,100}\Z')
 FILE = re.compile(r'(F5-(?:Main|RF|Dongle)\.bin|SI-[0-9]\.[0-9]\.[0-9]\.[0-9]\.ufw)\Z')
-# Reviewed public v0.1.0 release: its notes state that the factory version numbers
-# are retained, and tagged docs/flashing.md gives the versions. Tag commit:
-# https://api.github.com/repos/savely-krasovsky/flydigi-vader-5-pro-fw/commits/v0.1.0
-# Exact assets/digests from the published release. A local planner declaration
-# is intentionally NOT equivalent to upstream signing or Go verification.
-UPSTREAM_PIN = {
-    'F5-Main.bin': ('92ca30450cd7f777b1acbb9e53549c73be3ca00d262a7735b346b8a1304ae8d0',139356,'main','7.2.2.8'),
-    'F5-RF.bin': ('d5e28a3afd1e81b44e1e14db4b5ba3b317c640202b7da3c414bb1b6b022a294d',26884,'rf','1.0.4.8'),
-    'F5-Dongle.bin': ('4125da812481f35e69272c31c93f265ab161b8fd77ba2c106f6f263371ae7411',26340,'dongle','0.4.8.5'),
-}
-UPSTREAM_COMMIT = 'f49e6ff6bd8111784b9c7a26f873e3da695cfd9f'
 # Audited release artifacts, not the fork's default branch. Compared with
 # upstream master 504e6c50 on 2026-12-25. Feature descriptions are only assigned
 # to an exact tag + digest + role match, never a similarly named future asset.
@@ -104,6 +94,8 @@ class Asset:
 
     def view(self):
         reviewed,commit=fork_review(self.source,self.release,self.role,self.sha256)
+        if _upstream_version(self.source,self.release,self.name,self.sha256,self.size,self.role):
+            commit = UPSTREAM_RELEASES[self.release][0]
         return {'key': self.url, 'source': self.source, 'release': self.release,
                 'role': self.role, 'version': self.version, 'name': self.name,
                 'size': self.size, 'digest': self.sha256, 'releaseUrl': self.release_url,
@@ -243,13 +235,6 @@ def _asset_fields(asset, base, name, cap):
     return url, n, _digest(asset.get('digest'))
 
 
-def _upstream_version(source,tag,name,sha,size,role):
-    pin=UPSTREAM_PIN.get(name) if source=='upstream' and tag=='v0.1.0' else None
-    if pin and pin[:3]==(sha,size,role):
-        return pin[3]
-    return ''
-
-
 def github_assets(source, read=fetch):
     repo = REPOS[source]
     data = read('https://api.github.com/repos/'+repo+'/releases?per_page=10', MAX_JSON, 'github-api')
@@ -257,16 +242,27 @@ def github_assets(source, read=fetch):
     if not isinstance(releases, list):
         raise CatalogError('Malformed release metadata')
     entries = []
+    seen = set()
     for r in releases[:10]:
         if not isinstance(r, dict) or r.get('draft') or not isinstance(r.get('tag_name'), str) or not TAG.fullmatch(r['tag_name']):
             continue
         tag = r['tag_name']
+        if tag in seen:
+            raise CatalogError('Duplicate release tag')
+        seen.add(tag)
         release = 'https://github.com/'+repo+'/releases/tag/'+tag
         base = 'https://github.com/'+repo+'/releases/download/'+tag+'/'
         raw = r.get('assets')
         if not isinstance(raw, list):
             continue
-        assets = {x.get('name'): x for x in raw[:100] if isinstance(x, dict) and isinstance(x.get('name'), str)}
+        assets = {}
+        for item in raw:
+            if not isinstance(item, dict) or not isinstance(item.get('name'), str):
+                continue
+            name = item['name']
+            if name in assets:
+                raise CatalogError('Duplicate release asset')
+            assets[name] = item
         for name, a in assets.items():
             if not FILE.fullmatch(name):
                 continue
@@ -277,9 +273,14 @@ def github_assets(source, read=fetch):
             role = {'F5-Main.bin':'main','F5-RF.bin':'rf','F5-Dongle.bin':'dongle'}.get(name,'si-target')
             known = native.KNOWN.get(sha)
             reviewed,_=fork_review(source,tag,role,sha)
-            version = known[1] if known and known[0] == role else (FORK_COMPONENT_VERSIONS[role] if reviewed>0 else _upstream_version(source,tag,name,sha,n,role))
+            version = _upstream_version(source,tag,name,sha,n,role)
+            if source == 'fork':
+                if reviewed > 0:
+                    version = FORK_COMPONENT_VERSIONS[role]
+                elif reviewed == -1 and known and n == known[2]:
+                    version = known[1]
             side = _asset_fields(assets.get(name+'.json'),base,name+'.json',16384)
-            if not side or not side[2]:
+            if source != 'fork' or not side or not side[2]:
                 side = ('',0,'')
             entries.append(Asset(source,tag,role,version,name,url,release,n,sha,bool(r.get('prerelease')),*side))
     return entries
@@ -317,19 +318,19 @@ def download(asset, cache, read=fetch):
     data = read(asset.url, MAX_IMAGE, mode, asset.size)
     _check(data,asset.size,asset.sha256)
     side = b''
-    if asset.sidecar_url and asset.sha256 and asset.sha256 not in native.KNOWN:
+    if asset.source == 'fork' and asset.sidecar_url and asset.sha256 and asset.sha256 not in native.KNOWN:
         side = read(asset.sidecar_url, 16384, mode, asset.sidecar_size)
         _check(side, asset.sidecar_size,asset.sidecar_sha)
         if not SHA.fullmatch(asset.sidecar_sha):
             raise CatalogError('Unverified sidecar rejected')
-    # For exact reviewed v0.1.0 release assets only, provide a local declaration
+    # For exact reviewed upstream release assets only, provide a local declaration
     # using the release's documented version/tag provenance. The native planner
     # still treats this as custom-local and requires normal Go verify/dry-run.
     upstream_version=_upstream_version(asset.source,asset.release,asset.name,asset.sha256,asset.size,asset.role)
     if upstream_version and not side:
         side=json.dumps({'schema':'vader5-native-image-v1','model':'Flydigi Vader 5 Pro',
                          'target':asset.role,'version':upstream_version,'sha256':asset.sha256,
-                         'size':asset.size,'source_commit':UPSTREAM_COMMIT}).encode()
+                         'size':asset.size,'source_commit':UPSTREAM_RELEASES[asset.release][0]}).encode()
     root = Path(cache).expanduser()
     root.mkdir(parents=True,exist_ok=True)
     directory = Path(tempfile.mkdtemp(prefix='release-',dir=root))
@@ -338,7 +339,7 @@ def download(asset, cache, read=fetch):
         _atomic_write(directory,asset.name+'.json',side)
     ready = False
     version = asset.version
-    if asset.sha256:
+    if asset.sha256 and _allowed_origin(asset):
         try:
             checked = native.classify_file(str(p))
             ready = checked.role == asset.role and (not version or checked.version == version)
@@ -349,6 +350,23 @@ def download(asset, cache, read=fetch):
             pass
     return {'path':str(p),'ready':ready,'version':version,'verified':bool(asset.sha256),
             'digest':hashlib.sha256(data).hexdigest(),'asset':asset.view()}
+
+
+def _allowed_origin(asset):
+    if asset.source == 'upstream':
+        return bool(_upstream_version(asset.source, asset.release, asset.name,
+                                      asset.sha256, asset.size, asset.role))
+    if asset.source == 'fork':
+        if asset.role == 'si-target':
+            return asset.sha256 == FACTORY_SI_HASH and asset.size == FACTORY_SI_MIRROR_SIZE
+        if asset.sha256 in {pins['F5-Main.bin'][0] for _,pins in UPSTREAM_RELEASES.values()}:
+            return False
+        known = native.KNOWN.get(asset.sha256)
+        if known and known[-1] != 'custom':
+            return False
+        return bool(asset.sidecar_sha or fork_review(
+            asset.source, asset.release, asset.role, asset.sha256)[0] > 0)
+    return asset.source == 'stock'
 
 
 def kit_groups(assets):
@@ -367,9 +385,11 @@ def kit_groups(assets):
                 expected=expected_versions(source,release)
                 # New release sidecars may establish the component version only
                 # after download. The existing native classifier must accept it then.
-                if a.sha256 and (a.version==expected[role] or (not a.version and role!='si-target' and a.sidecar_sha)):
+                if a.sha256 and _allowed_origin(a) and (a.version==expected[role] or (not a.version and role!='si-target' and a.sidecar_sha)):
                     eligible.append(a)
         review=next((a.view() for a in eligible if a.view()['reviewedPreview']>0),{})
+        audited = (source == 'upstream' and release in UPSTREAM_RELEASES
+                   and {a.name for a in eligible} == set(UPSTREAM_RELEASES[release][1]))
         rollback=source=='stock' and release==ROLLBACK_RELEASE
         reference=[a.view() for a in eligible if rollback and a.role in ('rf','dongle')]
         eligible=[a for a in eligible if not rollback or a.role in ('main','si-target')]
@@ -377,9 +397,9 @@ def kit_groups(assets):
                        'components':[a.view() for a in eligible],
                        'missing':[role for role in roles if role not in {a.role for a in eligible} and not (rollback and role in ('rf','dongle'))],
                        'rollback':rollback,'referenceComponents':reference,
-                       'auditedUpstreamRelease':source=='upstream' and release=='v0.1.0' and all(a.sha256==UPSTREAM_PIN[a.name][0] and a.size==UPSTREAM_PIN[a.name][1] for a in eligible if a.name in UPSTREAM_PIN) and sum(a.name in UPSTREAM_PIN for a in eligible)==3,
+                       'auditedUpstreamRelease':audited,
                        'factoryMirrorAvailable':not rollback and source in ('stock','upstream') and 'si-target' not in {a.role for a in eligible},
-                       'reviewedPreview':review.get('reviewedPreview',0),'sourceCommit':review.get('sourceCommit','')})
+                       'reviewedPreview':review.get('reviewedPreview',0),'sourceCommit':UPSTREAM_RELEASES[release][0] if audited else review.get('sourceCommit','')})
     return result
 
 

@@ -201,12 +201,15 @@ class TerminalSafetyTests(unittest.TestCase):
         from vader5qt import native_flasher as native
         event=[];self.controller.nativeTerminalFinished.connect(lambda chip,code:event.append((chip,code)))
         identity=native.Identity('port','rf','7.2.2.8','3.6.0.5','1.0.4.8','crc')
+        self.controller._native_files['main']=native.FirmwareFile('main','file','file','digest',20,identity.main,'12345678','current')
         self.controller._native_pending_flash=('main','digest',identity)
+
         with mock.patch.object(firmware,'_spawn_detached'):
             self.controller._launch_external(('not-executed',), True, 0)
         self.controller._poll_external();self.assertEqual(event,[])
         marker=self.controller._active_marker();done=self.path/'active'/'done.json'
         done.write_text(json.dumps({'token':'wrong','exit_code':0}));self.controller._poll_external();self.assertEqual(event,[])
+        (done.parent/'output.log').write_text('Main image written and verified in the spare slot. Waiting for the restart...\nController returned with Main 7.2.2.8 (was 7.2.2.8).')
         done.write_text(json.dumps({'token':marker['token'],'exit_code':0}));self.controller._poll_external()
         self.assertEqual(event,[('main',0)]);self.assertEqual(self.controller._native_postflight,('main','digest',identity))
         self.assertFalse(self.controller.nativePlan['canFlash'])

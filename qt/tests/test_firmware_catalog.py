@@ -208,7 +208,7 @@ class FactorySIMirrorTest(unittest.TestCase):
             if url in (stock.url,upstream.url):return main
             raise AssertionError('unexpected URL '+url)
         known={digest:('si-target','3.6.0.5',len(data),'fake','current'),mainsha:('main','7.2.2.8',len(main),'fake','current')}
-        with tempfile.TemporaryDirectory() as d,patch.object(cat,'FACTORY_SI_HASH',digest),patch.dict(cat.native.KNOWN,known),patch.object(cat,'stock_assets',lambda:[stock]):
+        with tempfile.TemporaryDirectory() as d,patch.object(cat,'FACTORY_SI_HASH',digest),patch.dict(cat.UPSTREAM_RELEASES,{'v1':('a'*40,{'F5-Main.bin':(mainsha,len(main),'main','7.2.2.8')})}),patch.dict(cat.native.KNOWN,known),patch.object(cat,'stock_assets',lambda:[stock]):
             for a in (stock,upstream):
                 calls.clear();res=cat.download_kit([a],a.source,a.release,[a.url],d,read)
                 self.assertEqual(calls,[a.url]);self.assertIn('si-target',res['missing']);self.assertFalse(res['factoryMirror'])

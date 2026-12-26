@@ -915,7 +915,9 @@ class FirmwareController(QObject):
         self._native_stage=None
         self._native_identity=None
         self._native_message=str(error)
-        if 'expected one FFA0 interface' in self._native_message:
+        if 'no F5 (37D7:2401) HID device found' in self._native_message:
+            self._native_message='Геймпад F5 не найден. Проверьте подключение и повторите считывание версий.'
+        if _platform_name().startswith('linux') and 'expected one FFA0 interface' in self._native_message:
             self._native_message='Linux не видит все HID-интерфейсы геймпада. Если терминал завершён, переподключите USB, затем считайте версии. Не прошивайте при неполном подключении.'
         if uncertain:
             self._native_uncertain=True
@@ -1047,8 +1049,8 @@ class FirmwareController(QObject):
             elif action=='native-dry':
                 chip,key=self._native_stage
                 role='si-target' if chip=='si' else chip
-                native.parse_verify(output,self._native_files[role])
-                identity=native.parse_inspect(output)
+                identity=native.parse_dry_run(output,self._native_files[role],
+                                              compatible=chip=='si' and self._compatible_requested)
                 if identity.key()!=self._native_identity.key():
                     raise native.PlanError('Устройство изменилось во время dry run; выполните inspect снова.')
                 if 'Warning: SI ' in output:
@@ -1237,26 +1239,49 @@ class FirmwareController(QObject):
         self._finish_external(None)
 
     @staticmethod
+    def _write_evidence(output):
+        low=output.lower()
+        return any(marker in low for marker in ('starting native go si update','state uncertain',
+                   'state is uncertain','program finished','written and verified','starting ota.'))
+
+    @staticmethod
     def _si_isolation_preentry_failure(output):
         low=output.lower()
-        if any(marker in low for marker in ('starting native go si update','state uncertain',
+        if FirmwareController._write_evidence(output) or any(marker in low for marker in (
                                             'si_prewrite_return_', 'si_noop_return_',
                                             'program finished', 'automatic reset not attempted')):
             return False
-        return 'si entry requires an isolated usb bus: disconnect unrelated devices or use a separate hub/controller' in low
+        # Only the topology check before requestEntry permits a different port.
+        return any(reason in low for reason in (
+            'si entry requires an isolated usb bus: disconnect unrelated devices or use a separate hub/controller',
+            'si entry requires a usb bus with only the controller and its upstream hubs: disconnect the other devices of this bus or use a port of another usb host controller (an extra hub does not help)',
+        ))
+
+    @staticmethod
+    def _si_admin_refusal(output):
+        return ('SI requires an elevated Administrator process on Windows. The controller has NOT been switched to BR23 by this operation.' in output
+                and 'No flash write attempted' in output and 'Switching to BR23' not in output)
 
     @staticmethod
     def _si_initial_prewrite_failure_hint(output):
         """Only explicit native pre-loader/read failures before erase/program.
         BR23 may remain active; a successful automatic reset is not inferred.
         """
+        if FirmwareController._si_admin_refusal(output) and not FirmwareController._write_evidence(output):
+            return FirmwareController._si_admin_message()
         if FirmwareController._si_isolation_preentry_failure(output):
             return 'USB-шина занята другими устройствами. Запись SI не началась, режим загрузчика не включался. Попробуйте другой USB-порт или отдельный контроллер, затем нажмите «Повторить шаг».'
         low=output.lower()
-        if ('starting native go si update' in low or 'state uncertain' in low or
+        if (FirmwareController._write_evidence(output) or
                 'si_prewrite_return_' in low or 'si_noop_return_' in low):
             return ''
-        if ('pre-write si storage not ready; public ram loader not established; no flash erase/program, automatic reset not attempted' in low):
+        if ('switching to br23' not in low and any(marker in low for marker in (
+                'remove backup preflight link:', 'backup directory must support exclusive atomic publication:',
+                'backup destination already exists or could not be checked'))):
+            return 'Не удалось подготовить резервную копию SI. Запись не началась. Проверьте права и поддержку жёстких ссылок в каталоге бэкапов.'
+        if 'br23 disk interface did not appear at the original usb location' in low:
+            prefix='Windows не обнаружила диск BR23 на исходном порту.'
+        elif ('pre-write si storage not ready; public ram loader not established; no flash erase/program, automatic reset not attempted' in low):
             prefix='Не удалось открыть SI.'
         elif 'pre-write si loader preparation failed; no flash erase/program, automatic reset not attempted' in low:
             prefix='Не удалось подготовить загрузчик SI.'
@@ -1286,7 +1311,7 @@ class FirmwareController(QObject):
         # The SI entry can leave BR23 enumerated even before a write; the
         # physical Start reset was observed on this controller. Never offer it
         # after a write began or evidence is incomplete.
-        started="starting native go si update" in low or "state uncertain" in low
+        started=FirmwareController._write_evidence(output)
         if chip=="si" and not started and (
             "br23 scsi node unavailable; stop without flash write" in low
             or "si br23 did not appear at the verified port" in low
@@ -1297,21 +1322,30 @@ class FirmwareController(QObject):
         if chip=="si" and not started and ("physical flash does not match pinned" in low or "backup verification failed; no writes" in low):
             return ("SI: исходная память или резервная копия не прошли проверку. Запись не началась. "
                     "Не подбирайте другой образ вслепую. Сохраните журнал и проверьте состояние устройства.")
-        if not started and "cancelled before update mode" in low:
+        if not started and "cancelled before update mode" in low and "si_prewrite_return_" not in low:
             return ("Операция отменена до записи. Считайте версии; если SI осталась в BR23, "
                     "после завершения терминала отключите USB, удерживайте Start 8 секунд и оставьте пад выключенным минимум 20 секунд. Включите, подключите USB и проверьте версии.") if chip=="si" else "Операция отменена до записи. Считайте версии снова."
-        if "busy" in low or "close steam before flashing" in low:
+        if not started and ("busy" in low or "close steam before flashing" in low):
             return "Закройте Steam, игры и другие программы управления геймпадом. Считайте версии заново."
         return "Результат записи не подтверждён. Не отключайте питание или USB, сохраните вывод терминала и не повторяйте запись вслепую."
 
     @staticmethod
-    def _si_saved_backup_matches(output, backup):
-        if not backup:return False
+    def _si_saved_backup_matches(output, backup, *, allow_private=False):
+        if not backup:
+            return False
         try:
             p=Path(backup)
             hashes=re.findall(r'Private full SI backup saved and verified: 524288 bytes, SHA-256 ([0-9a-f]{64})\.',output)
-            return p.is_file() and not p.is_symlink() and p.stat().st_size==524288 and len(hashes)==1 and _sha256_file(p)==hashes[0]
-        except OSError:return False
+            if len(hashes)!=1 or p.is_symlink() or not p.is_file() or p.stat().st_size!=524288:
+                return False
+            # A sudo-created 0600 backup can only be read by root. The CLI
+            # checked it bytewise. Retry after cancellation still requires
+            # independent local readback, even for this case.
+            if allow_private and sys.platform=='linux' and p.stat().st_uid==0 and not os.access(p,os.R_OK):
+                return True
+            return _sha256_file(p)==hashes[0]
+        except OSError:
+            return False
 
     @staticmethod
     def _si_prewrite_hint(output,backup):
@@ -1319,7 +1353,7 @@ class FirmwareController(QObject):
         Never infer no-write/normal return from a generic error string.
         """
         low=output.lower()
-        if 'starting native go si update' in low or 'state uncertain' in low:return ''
+        if FirmwareController._write_evidence(output):return ''
         markers=re.findall(r'^SI_PREWRITE_RETURN_(VERIFIED|UNVERIFIED) backup_saved=(true|false)\s*$',output,re.MULTILINE)
         if len(markers)!=1:return ''
         state,saved=markers[0]
@@ -1364,6 +1398,13 @@ class FirmwareController(QObject):
             self._native_identity=None
             self._native_dry=None
             if code==0:
+                role='si-target' if chip=='si' else chip
+                target=self._native_files.get(role)
+                if (not target or target.sha256!=pending[1]
+                        or (chip=='si' and not self._si_saved_backup_matches(self._last_output,flash_backup,allow_private=True))
+                        or not native.confirmed_return(self._last_output,chip,target,pending_identity)):
+                    code=-1  # missing terminal proof must never advance Automatic
+            if code==0:
                 self._native_postflight=pending
             else:
                 self._native_uncertain=True
@@ -1384,7 +1425,10 @@ class FirmwareController(QObject):
                 # original in-memory attachment identity and selected kit.
                 # Source rejection is not a transient cancelled operation.
                 low=self._last_output.lower()
-                if pending_identity and not ('physical flash does not match pinned' in low or 'unrecognized si source, compatibility rejected' in low):
+                if self._si_admin_refusal(self._last_output):
+                    # No mode switch. Permit a normal UAC handoff, never reuse dry-run.
+                    self._native_uncertain=False
+                elif pending_identity and not ('physical flash does not match pinned' in low or 'unrecognized si source, compatibility rejected' in low):
                     if (self._si_initial_prewrite_failure_hint(self._last_output) or
                         (exact.startswith('Запись SI отменена') and self._si_saved_backup_matches(self._last_output,flash_backup))):
                         self._native_retry_identity=pending_identity
@@ -1395,7 +1439,13 @@ class FirmwareController(QObject):
                 self._native_uncertain=True
         if code is not None and code!=0 and chip and pending_identity and not backup:
             low=self._last_output.lower()
-            if ('cancelled before update mode' in low and 'starting native go' not in low and 'state uncertain' not in low and not self._si_postwrite_result):
+            # SI cancellation occurs inside BR23. Only a verified guarded return
+            # and the saved backup above authorize retry, never the prompt alone.
+            if chip!='si' and 'cancelled before update mode' in low and not self._write_evidence(low):
+                self._native_retry_identity=pending_identity
+        if code==75 and self._last_output.startswith('F5_USB_PREFLIGHT_REFUSED:'):
+            message='Не удалось подтвердить единственное USB-устройство F5. Оставьте только кабель или приёмник и повторите проверку.'
+            if pending_identity:
                 self._native_retry_identity=pending_identity
         if code==0 and chip=='si' and not backup and 'SI_NOOP_RETURN_VERIFIED backup_saved=true' in self._last_output and 'Original controller returned at' in self._last_output and self._si_saved_backup_matches(self._last_output,flash_backup):
             message='SI уже соответствует заводскому образу. Запись не требовалась; считайте версии снова.'
@@ -1406,15 +1456,16 @@ class FirmwareController(QObject):
             self._cleanup_native_staging()
             self._native_identity=None;self._native_dry=None
             # Success requires native CLI's verified return AND saved output proof.
-            try:
-                saved=Path(backup);valid_file=not saved.is_symlink() and saved.is_file() and saved.stat().st_size==524288
-            except OSError:
-                valid_file=False
-            if code==0 and valid_file and 'Private full SI backup saved and verified: 524288 bytes' in self._last_output and 'Original controller returned at' in self._last_output:
+            if (code==0 and self._si_saved_backup_matches(self._last_output,backup,allow_private=True)
+                    and 'Original controller returned at' in self._last_output):
                 message='Резервная копия SI сохранена и проверена; обычный режим восстановлен. Прошивка не записывалась.'
                 self._si_backup_name='SI-backup-'+secrets.token_hex(5)+'.bin'
-            elif 'controller has NOT been switched to BR23' in self._last_output:
+            elif code==75 and self._last_output.startswith('F5_USB_PREFLIGHT_REFUSED:'):
+                pass  # The worker refused before spawning the CLI.
+            elif self._si_admin_refusal(self._last_output):
                 message=self._si_admin_message()
+            elif self._si_isolation_preentry_failure(self._last_output):
+                message='Для чтения SI попробуйте другой USB-порт на отдельном USB-контроллере. Режим BR23 не включался.'
             else:
                 self._native_uncertain=True
                 self._si_backup_reinspect=True
@@ -1433,6 +1484,7 @@ class FirmwareController(QObject):
         # Only the verified terminal completion marker of an actual native
         # write can trigger a read-only next-stage preparation in Automatic.
         if chip:
+            self.nativePlanChanged.emit()
             self.nativeTerminalFinished.emit(chip,int(code) if code is not None else -1)
 
     def _poll_external(self):
@@ -1448,6 +1500,11 @@ class FirmwareController(QObject):
                 done = json.loads((self._terminal_dir / 'done.json').read_text(encoding='utf-8'))
                 if (isinstance(done, dict) and done.get('token') == marker['token'] and
                         type(done.get('exit_code')) is int):
+                    # The child can finish between the progress read and done.json.
+                    try:
+                        self._external_output=(self._terminal_dir/'output.log').read_bytes()[-32768:].decode('utf-8','replace')
+                    except OSError:
+                        self._external_output=''
                     self._finish_external(done['exit_code'])
                     return
             except (OSError, ValueError):

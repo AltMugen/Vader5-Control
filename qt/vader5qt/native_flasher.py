@@ -1,4 +1,4 @@
-"""Known-file, explicit-stage planner for native Go flasher commit 3fc721e.
+"""Known-file, explicit-stage planner for native Go flasher commit 5be23f2.
 
 Only exact locally supplied approved kit files can enter automatic grouping.
 No executable is run by this pure planner. Native CLI verifies each selected
@@ -14,10 +14,12 @@ import re
 import stat
 import time
 
-COMMIT="3fc721ed2b0ef4f47e35e6ba0ff2cf5dd3932161"
+from .upstream_images import UPSTREAM_RELEASES
+
+COMMIT="5be23f25553b52cdd6e9ee50d4d7c80902e5d603"
 PINNED_BINARY={
-    "linux":"cbea3eb6e91635bc14c72eabb69b6c4cd75500f45011c34f50e7d5f40fdb49a8",
-    "win32":"700214528e0d1df0226f9537978bb837736476922751ccd2c53a44beea23d0fa",
+    "linux":"49b7d04faa62159d379882df31ecde5cab291df08663ec2c1012da85cf59cba9",
+    "win32":"b1c3aca6b34a50fc97981b0dd2a5cf2af345632d92c341fc8656d282182fcae8",
 }
 # Stock hashes from published F5 kit manifests and Go verifier; custom Main
 # is the byte-identical verified local d99a60b build (retains 7.2.2.8 version).
@@ -92,6 +94,10 @@ def _custom_metadata(p,data,digest):
             or not isinstance(meta["source_commit"],str) or not re.fullmatch(r"[0-9a-f]{40}",meta["source_commit"])):
         raise PlanError("Custom image requires exact F5 model, supported version, target, SHA-256, size and source commit")
     role=meta["target"]
+    for commit,pins in UPSTREAM_RELEASES.values():
+        pin=pins["F5-Main.bin"]
+        if digest==pin[0] and (meta["source_commit"]!=commit or role!="main"):
+            raise PlanError("Incorrect provenance for reviewed upstream Main")
     # CRC only identifies chosen bytes; Go verify independently checks actual
     # F5 image descriptors, vector/loader or Telink geometry and CRC before write.
     if role=="main":
@@ -159,6 +165,24 @@ def group_files(old,paths):
     families={f.family for f in files.values() if f.family not in ("source","loader")}
     if "legacy" in families and families-{"legacy"}:
         raise PlanError("Mixed 7.1/7.2 firmware kits; choose images for one direction only")
+    # Preserve the reviewed image family across repeated manual additions
+    # and UAC resume. Factory SI and the loader are independent prerequisites.
+    origins=set()
+    for f in files.values():
+        if f.role not in ("main","rf","dongle"):
+            continue
+        if f.family in ("legacy","current"):
+            origins.add("stock")
+            continue
+        origin="custom"
+        for tag,(commit,pins) in UPSTREAM_RELEASES.items():
+            if f.source_commit==commit:
+                if (f.sha256,f.size,f.role,f.version) not in pins.values():
+                    raise PlanError("Image does not match the declared upstream release")
+                origin=tag
+        origins.add(origin)
+    if len(origins)>1:
+        raise PlanError("Mixed firmware sources or releases; select one controller and receiver kit")
     return files
 
 
@@ -198,11 +222,55 @@ def parse_inspect(output):
 def parse_verify(output,f):
     """Check exact CLI output; success exit status alone is not sufficient."""
     expected_role="si" if f.role.startswith("si-") else f.role
-    pattern=rf"^Image: {expected_role}, {f.size} bytes, CRC {f.crc}(?:, [^\r\n]+)?\s*$"
-    if not re.search(pattern,output,re.M) or not re.search(rf"^SHA-256: {f.sha256}\s*$",output,re.M):
+    header=f"Image: {expected_role}, {f.size} bytes, CRC {f.crc}"
+    lines=output.splitlines()
+    images=[line for line in lines if line.startswith("Image:")]
+    digests=[line for line in lines if line.startswith("SHA-256:")]
+    if expected_role=="si":
+        header+=f", factory SI {f.version} (flash payload CRC)"
+    pattern=re.escape(header)
+    if expected_role in ("rf","dongle"):
+        pattern+=r", [1-9][0-9]* HID reports"
+    if len(images)!=1 or not re.fullmatch(pattern,images[0]) or digests!=[f"SHA-256: {f.sha256}"]:
         raise PlanError("Offline CLI verification does not match chosen artifact")
-    if expected_role=="si" and f"factory SI {f.version}" not in output:
-        raise PlanError("Native CLI SI version mismatch")
+
+
+def parse_dry_run(output,f,*,compatible=False):
+    """Require the explicit no-write result, including both ends of a transition."""
+    parse_verify(output,f)
+    identity=parse_inspect(output)
+    if f.role=="main":
+        expected=f"Dry run: would replace Main {identity.main} with the image, CRC {f.crc}. No update requested."
+    elif f.role=="si-target":
+        expected=f"Dry run: SI {identity.si} -> {f.version}; no update mode entered, no flash written."
+    else:
+        expected=f"Dry run: would update {f.role}, CRC {identity.crc} -> {f.crc}. No update requested."
+    lines=output.splitlines()
+    if ([line for line in lines if line.startswith("Dry run:")]!=[expected]
+            or lines[-1]!=expected or identity.kind!=("dongle" if f.role=="dongle" else "rf")
+            or compatible!=("Compatible lighting source: exact stock reference validated;" in output)):
+        raise PlanError("CLI dry run did not confirm the requested transition")
+    return identity
+
+
+def confirmed_return(output,chip,f,old):
+    """Exit zero and a new inspect alone cannot prove that Main was written."""
+    lines=output.splitlines()
+    if chip=="main":
+        return ("Main image written and verified in the spare slot. Waiting for the restart..." in lines
+                and f"Controller returned with Main {f.version} (was {old.main})." in lines)
+    if chip in ("rf","dongle"):
+        return (f"Verified {chip} {f.version} after restart, active CRC {f.crc}" in lines)
+    if chip!="si" or "SI_PREWRITE_RETURN_" in output:
+        return False
+    unchanged=(f"Original controller returned at {old.location}: Main {old.main}, SI {old.si}, "
+               f"RF {old.version}, CRC {old.crc} unchanged.")
+    if "SI_NOOP_RETURN_VERIFIED backup_saved=true" in lines:
+        return old.si==f.version and unchanged in lines and "Starting native Go SI update" not in output
+    returned=(unchanged if old.si==f.version else
+              f"Controller returned at same port, same board, Main {old.main}, SI {f.version}, RF {old.version}.")
+    return (returned in lines and
+            f"Native SI {f.version} written and verified byte-for-byte; preserved all bytes outside the stock firmware range. Restart and verify reported SI version." in lines)
 
 
 def _stage(chip,current,target,status,path="",required=True,reason=""):
@@ -370,7 +438,7 @@ def make_plan(files,identity=None,completed=None,*,compatible_restore=False):
 
 def bundled_binary_path(name):
     suffix=".exe" if name.startswith("win") else ""
-    return Path(__file__).resolve().parents[1]/"native-flasher"/("flydigi-vader-5-pro-flasher-3fc721e"+suffix)
+    return Path(__file__).resolve().parents[1]/"native-flasher"/("flydigi-vader-5-pro-flasher-5be23f2"+suffix)
 
 
 def next_stage(stages):

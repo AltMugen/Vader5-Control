@@ -98,7 +98,7 @@ class ControllerRestartTests(FirmwareTestBase):
     def test_isolation_refusal_preserves_kit_on_fresh_alternate_port(self):
         import json
         from dataclasses import replace
-        output='Verified original wired F5 and source versions. Switching to BR23 for backup and review; no flash write yet.\nSI entry requires an isolated USB bus: disconnect unrelated devices or use a separate hub/controller'
+        output='Verified original wired F5 and source versions. Switching to BR23 for backup and review; no flash write yet.\nSI entry requires a USB bus with only the controller and its upstream hubs: disconnect the other devices of this bus or use a port of another USB host controller (an extra hub does not help)'
         hint=firmware.FirmwareController._si_initial_prewrite_failure_hint
         self.assertIn('режим загрузчика не включался',hint(output))
         self.assertIn('другой USB-порт',hint(output))

@@ -51,7 +51,7 @@ class SIBackupTests(TestCase):
             self.fw.startSIBackup('good.bin',False)
             self.assertTrue(self.fw.externalPending);argv=spawn.call_args.args[0];self.assertIn('backup-si',argv);self.assertNotIn('flash',argv);self.assertNotIn('--current-main',argv)
             marker=self.fw._active_marker();output=Path(marker['si_backup']);output.write_bytes(b'a'*524288)
-            (self.root/'active'/'output.log').write_text('Private full SI backup saved and verified: 524288 bytes, SHA-256 abc.\nOriginal controller returned at port')
+            (self.root/'active'/'output.log').write_text(f'Private full SI backup saved and verified: 524288 bytes, SHA-256 {hashlib.sha256(output.read_bytes()).hexdigest()}.\nOriginal controller returned at port')
             (self.root/'active'/'done.json').write_text(json.dumps({'token':marker['token'],'exit_code':0}))
             self.fw._poll_external();self.assertFalse(self.fw.externalPending);self.assertIn('сохранена и проверена',self.fw.siBackup['status']);self.assertTrue(output.exists())
             self.identity('7.1.5.4','3.5.1.8');self.fw.startSIBackup('bad.bin',False);marker=self.fw._active_marker()

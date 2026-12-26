@@ -18,6 +18,7 @@ class UpdateController(QObject):
         super().__init__(parent)
         self._prefs_path = Path(prefs_path)
         self._version = updates.current_version() if version is None else version
+        self._display_version = updates.current_version(display=True) if version is None else version
         self._read = read
         self._open_url = open_url or (lambda url: QDesktopServices.openUrl(QUrl(url)))
         self._auto = True
@@ -38,7 +39,7 @@ class UpdateController(QObject):
 
     @Property(str,constant=True)
     def currentVersion(self):
-        return self._version
+        return self._display_version
 
     @Property(bool,notify=changed)
     def automatic(self):

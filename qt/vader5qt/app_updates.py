@@ -17,13 +17,17 @@ def version_key(text):
     return tuple(map(int, match.groups())) if match else None
 
 
-def current_version():
+def current_version(*,display=False):
     try:
         version = (Path(__file__).resolve().parents[1] / 'APP-VERSION').read_text(encoding='ascii').strip()
     except (OSError, UnicodeError):
         return ''
-    key = version_key(version)
-    return '.'.join(map(str,key)) if key is not None else ''
+    # Compare a locally stamped integration build against its stable base.
+    # Remote release parsing stays strictly numeric.
+    key = version_key(version.removesuffix('-local.040'))
+    if key is None:
+        return ''
+    return version if display else '.'.join(map(str,key))
 
 
 @dataclass(frozen=True)

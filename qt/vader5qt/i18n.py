@@ -13,6 +13,11 @@ except ImportError:  # pragma: no cover - offline tests may only have PyQt6
 
 _RAW = r'''
 Подробности|||Details
+Не удалось подготовить резервную копию SI. Запись не началась. Проверьте права и поддержку жёстких ссылок в каталоге бэкапов.|||SI backup preparation failed before writing. Check permissions and hard link support in the backup directory.
+Для чтения SI попробуйте другой USB-порт на отдельном USB-контроллере. Режим BR23 не включался.|||For SI backup, try another port on a separate USB host controller. BR23 mode was not entered.
+В upstream v0.2.0 от savely-krasovsky проверены Main, RF и приёмник. Версия Main 7.2.2.8 совпадает у разных сборок и не определяет установленный образ. SI в комплект не входит.|||Main, RF and receiver images were checked for savely-krasovsky v0.2.0. Several builds report Main 7.2.2.8, so the version cannot identify the installed image. SI is separate.
+Геймпад F5 не найден. Проверьте подключение и повторите считывание версий.|||F5 controller not found. Check the connection and read the versions again.
+Не удалось подтвердить единственное USB-устройство F5. Оставьте только кабель или приёмник и повторите проверку.|||Could not confirm a single F5 USB device. Connect only the cable or the receiver and check again.
 Встроенный инструмент недоступен. Проверьте подключение и повторите подготовку здесь.|||The bundled tool is unavailable. Check the connection and prepare again here.
 Все выбранные компоненты проверены. Дополнительная запись не требуется.|||All selected components are verified. No additional write is required.
 Все выбранные компоненты проверены|||All selected components verified
