@@ -150,6 +150,110 @@ class TesterSettingsTests(unittest.TestCase):
         self.assertFalse(self.bridge.testerRunning)
         self.assertTrue(self.bridge.triggersReady)
 
+    def test_tester_only_notifies_changed_groups_without_filtering_input(self):
+        events = []
+        for name in ('Buttons', 'Axes', 'Motion', 'Meta'):
+            getattr(self.bridge, f'tester{name}Changed').connect(lambda n=name: events.append(n))
+        self.bridge.setPage(4)
+        self.bridge.startTester()
+        self.assertEqual(self.bridge._tester_timer.interval(), 20)
+        events.clear()
+        neutral = {'axes': [0.0] * 6, 'pressed': [], 'motion': {}, 'battery': 80, 'firmware': '7.2.2.8'}
+        def sample(value):
+            self.reader.samples.append(value)
+            self.bridge.pollTester()
+        sample(neutral)
+        self.assertCountEqual(events, ('Axes', 'Buttons', 'Meta'))
+        self.assertIn('LT 0%', self.bridge.testerAxisSummary)
+        events.clear()
+        sample(neutral)
+        self.assertEqual(events, [])
+        # Preserve tiny raw analog changes; no new rounding/deadband.
+        axes = [0.00001, 0, 0, 0, 0, 0]
+        sample({**neutral, 'axes': axes})
+        self.assertEqual(events, ['Axes'])
+        self.assertEqual(self.bridge.testerAxes[0], axes[0])
+        events.clear()
+        sample({**neutral, 'axes': axes, 'pressed': {'fn', 'a'}})
+        self.assertEqual(events, ['Buttons'])
+        self.assertEqual(self.bridge.testerButtons, ['a', 'fn'])
+        events.clear()
+        sample({**neutral, 'axes': axes, 'pressed': {'fn', 'a'}, 'motion': {'gyro': (0.00001, 2, 3)}})
+        self.assertEqual(events, ['Motion'])
+        self.assertEqual(self.bridge.testerGyro, [0.00001, 2, 3])
+        self.assertFalse(self.bridge.testerHasAccel)
+        events.clear()
+        self.bridge.setLanguage('en')
+        self.assertCountEqual(events, ('Buttons', 'Axes', 'Motion', 'Meta'))
+        events.clear()
+        self.bridge.stopTester()
+        self.assertCountEqual(events, ('Buttons', 'Axes', 'Motion', 'Meta'))
+        self.assertEqual(self.bridge.testerButtons, [])
+        self.assertFalse(self.bridge.testerRunning)
+
+    def test_tester_disconnect_and_restart_clear_last_sample(self):
+        events = []
+        for name in ('Buttons', 'Axes', 'Motion', 'Meta'):
+            getattr(self.bridge, f'tester{name}Changed').connect(lambda n=name: events.append(n))
+        self.bridge.setPage(4)
+        self.bridge.startTester()
+        sample = {'axes': [.4, .5, .6, .7, .8, .9], 'pressed': {'a', 'fn'},
+                  'motion': {'gyro': (1, 2, 3), 'accel': (4, 5, 6)}, 'battery': 80, 'firmware': '7.2.2.8'}
+        with mock.patch.object(self.reader, 'poll', return_value=sample) as poll:
+            self.bridge.pollTester()
+            self.bridge.pollTester()
+            self.assertEqual(poll.call_count, 2)
+        self.assertTrue(self.bridge.testerHasGyro and self.bridge.testerHasAccel)
+        events.clear()
+        with mock.patch.object(self.reader, 'poll', return_value={**sample, 'battery': 79}):
+            self.bridge.pollTester()
+        self.assertEqual(events, ['Meta'])
+        self.assertEqual(self.bridge.testerBattery, '79%')
+        events.clear()
+        with mock.patch.object(self.reader, 'poll', return_value={**sample, 'battery': 79, 'pressed': set()}):
+            self.bridge.pollTester()
+        self.assertEqual(events, ['Buttons'])
+        self.assertEqual(self.bridge.testerButtons, [])
+        self.reader.pad = None
+        self.reader.waiting = False
+        events.clear()
+        self.bridge.pollTester()
+        self.assertCountEqual(events, ('Buttons', 'Axes', 'Motion', 'Meta'))
+        self.assertFalse(self.bridge.testerRunning)
+        self.assertEqual(self.bridge.testerAxes, [0.0] * 6)
+        self.assertFalse(self.bridge.testerHasGyro or self.bridge.testerHasAccel)
+        self.assertEqual(self.bridge.testerBattery, '')
+        self.assertEqual(self.bridge.testerFirmware, '')
+        self.bridge.startTester()
+        self.assertTrue(self.bridge.testerConnecting)
+        self.assertEqual(self.bridge.testerAxes, [0.0] * 6)
+        events.clear()
+        self.reader.samples.append({'axes': [0.0] * 6, 'pressed': [], 'motion': {}})
+        self.bridge.pollTester()
+        self.assertCountEqual(events, ('Buttons', 'Axes', 'Meta'))
+        self.assertFalse(self.bridge.testerConnecting)
+        self.assertIn('LT 0%', self.bridge.testerAxisSummary)
+
+    def test_hidden_lighting_preview_pauses_timer_and_resumes(self):
+        self.bridge.setPage(1)
+        self.bridge.togglePreview()
+        self.assertTrue(self.bridge.previewPlaying)
+        self.assertTrue(self.bridge._preview_timer.isActive())
+        self.assertEqual(self.bridge._preview_timer.interval(), 50)
+        start = self.bridge._preview_start
+        self.bridge.setPage(4)
+        self.assertFalse(self.bridge._preview_timer.isActive())
+        self.assertTrue(self.bridge.previewPlaying)
+        with mock.patch.object(self.bridge, '_refresh_preview') as refresh:
+            self.bridge._on_preview_tick()
+            refresh.assert_not_called()
+            self.bridge.setPage(1)
+            refresh.assert_called_once()
+        self.assertEqual(self.bridge._preview_start, start)
+        self.assertTrue(self.bridge._preview_timer.isActive())
+        self.bridge.togglePreview()
+        self.assertFalse(self.bridge._preview_timer.isActive())
+
     def test_experimental_preference_preserves_other_keys(self):
         self.prefs.write_text(json.dumps({'lang': 'ru', 'custom': 7}), encoding='utf-8')
         bridge = bridge_module.Bridge(prefs_path=self.prefs, reader=FakeReader())

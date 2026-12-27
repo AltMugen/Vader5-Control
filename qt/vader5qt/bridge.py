@@ -42,7 +42,11 @@ class Bridge(QObject):
     debounceChanged = Signal()
     hardwareChanged = Signal()
     motorChanged = Signal()
-    testerChanged = Signal()
+    testerChanged = Signal()  # full invalidation for lifecycle/language changes
+    testerButtonsChanged = Signal()
+    testerAxesChanged = Signal()
+    testerMotionChanged = Signal()
+    testerMetaChanged = Signal()
     experimentalChanged = Signal()
     languageChanged = Signal()
     reducedMotionChanged = Signal()
@@ -52,6 +56,7 @@ class Bridge(QObject):
     _jobResult = Signal(object)
 
     TESTER_PAGE = 4
+    LIGHTING_PAGE = 1
 
     def __init__(self, parent=None, *, prefs_path=None, backup_dir=None, reader=None):
         super().__init__(parent)
@@ -103,6 +108,9 @@ class Bridge(QObject):
         self._tester_timer = QTimer(self)
         self._tester_timer.setInterval(20)
         self._tester_timer.timeout.connect(self.pollTester)
+        for signal in (self.testerButtonsChanged, self.testerAxesChanged,
+                       self.testerMotionChanged, self.testerMetaChanged):
+            self.testerChanged.connect(signal.emit)
 
         self._input_profiles = {}
         self._gpa6_input = None
@@ -1154,62 +1162,62 @@ class Bridge(QObject):
         self.statusChanged.emit()
 
     # -- SDL tester -----------------------------------------------------------
-    @Property(bool, notify=testerChanged)
+    @Property(bool, notify=testerMetaChanged)
     def testerRunning(self):
         return self._tester_active
 
-    @Property(bool, notify=testerChanged)
+    @Property(bool, notify=testerMetaChanged)
     def testerConnecting(self):
         return self._tester_connecting
 
-    @Property('QVariantList', notify=testerChanged)
+    @Property('QVariantList', notify=testerButtonsChanged)
     def testerButtons(self):
         return list(self._tester_buttons)
 
-    @Property('QVariantList', notify=testerChanged)
+    @Property('QVariantList', notify=testerAxesChanged)
     def testerAxes(self):
         return list(self._tester_axes)
 
-    @Property('QVariantList', notify=testerChanged)
+    @Property('QVariantList', notify=testerAxesChanged)
     def testerTriggers(self):
         axes = self._tester_axes
         lt = max(0.0, float(axes[4])) * 100.0 if len(axes) > 4 else 0.0
         rt = max(0.0, float(axes[5])) * 100.0 if len(axes) > 5 else 0.0
         return [round(lt, 1), round(rt, 1)]
 
-    @Property('QVariantList', notify=testerChanged)
+    @Property('QVariantList', notify=testerMotionChanged)
     def testerGyro(self):
         return list(self._tester_gyro)
 
-    @Property('QVariantList', notify=testerChanged)
+    @Property('QVariantList', notify=testerMotionChanged)
     def testerAccel(self):
         return list(self._tester_accel)
 
-    @Property(bool, notify=testerChanged)
+    @Property(bool, notify=testerMotionChanged)
     def testerHasGyro(self):
         return len(self._tester_gyro) == 3
 
-    @Property(bool, notify=testerChanged)
+    @Property(bool, notify=testerMotionChanged)
     def testerHasAccel(self):
         return len(self._tester_accel) == 3
 
-    @Property(str, notify=testerChanged)
+    @Property(str, notify=testerMetaChanged)
     def testerBattery(self):
         return '' if self._tester_battery is None else str(self._tester_battery) + '%'
 
-    @Property(str, notify=testerChanged)
+    @Property(str, notify=testerMetaChanged)
     def testerFirmware(self):
         return self._tester_firmware
 
-    @Property(str, notify=testerChanged)
+    @Property(str, notify=testerButtonsChanged)
     def testerLast(self):
         return self._loc(self._tester_last)
 
-    @Property(str, notify=testerChanged)
+    @Property(str, notify=testerAxesChanged)
     def testerAxisSummary(self):
         return self._loc(self._tester_axis_summary)
 
-    @Property(str, notify=testerChanged)
+    @Property(str, notify=testerMetaChanged)
     def testerError(self):
         return self._loc(self._tester_error)
 
@@ -1238,6 +1246,7 @@ class Bridge(QObject):
             text = model.describe_error(error)
             self._stop_tester()
             self._tester_error = text
+            self.testerMetaChanged.emit()
             self._set_status(text, text)
             return
         self._tester_timer.start()
@@ -1328,7 +1337,13 @@ class Bridge(QObject):
     @Slot(int)
     def setPage(self, page):
         page = int(page)
+        previous = self._page
         self._page = page
+        if page != self.LIGHTING_PAGE:
+            self._preview_timer.stop()
+        elif previous != page and self._preview_playing:
+            self._refresh_preview()
+            self._preview_timer.start()
         if self._tester_active and page != self.TESTER_PAGE:
             self._stop_tester()
             self.statusChanged.emit()
@@ -1343,9 +1358,15 @@ class Bridge(QObject):
             text = model.describe_error(error)
             self._stop_tester()
             self._tester_error = text
+            self.testerMetaChanged.emit()
             self._set_status(text, text)
             return
         if sample:
+            old_meta = (self._tester_connecting, self._tester_battery,
+                        self._tester_firmware, self._tester_error)
+            old_buttons = (self._tester_buttons, self._tester_last)
+            old_axes = self._tester_axes
+            old_motion = (self._tester_gyro, self._tester_accel)
             self._tester_connecting = False
             buttons = sorted(str(name) for name in sample.get('pressed', ()))
             self._tester_buttons = buttons
@@ -1358,20 +1379,31 @@ class Bridge(QObject):
             accel = motion.get('accel')
             self._tester_gyro = [float(v) for v in gyro] if gyro is not None else []
             self._tester_accel = [float(v) for v in accel] if accel is not None else []
-            battery = sample.get('battery')
-            self._tester_battery = battery
+            self._tester_battery = sample.get('battery')
             self._tester_firmware = sample.get('firmware') or ''
             axes = self._tester_axes
-            self._tester_axis_summary = (
-                'LS %.2f, %.2f   RS %.2f, %.2f   LT %.0f%%   RT %.0f%%'
-                % (axes[0], axes[1], axes[2], axes[3],
-                   max(0.0, axes[4]) * 100, max(0.0, axes[5]) * 100))
-            if buttons:
-                self._tester_last = 'Нажато: ' + ', '.join(name.upper() for name in buttons)
-            else:
-                self._tester_last = 'Подключён'
+            axes_changed = old_axes != axes
+            if axes_changed or old_meta[0]:
+                self._tester_axis_summary = (
+                    'LS %.2f, %.2f   RS %.2f, %.2f   LT %.0f%%   RT %.0f%%'
+                    % (axes[0], axes[1], axes[2], axes[3],
+                       max(0.0, axes[4]) * 100, max(0.0, axes[5]) * 100))
+                axes_changed = True
+            self._tester_last = ('Нажато: ' + ', '.join(name.upper() for name in buttons)
+                                 if buttons else 'Подключён')
             self._tester_error = ''
-            self.testerChanged.emit()
+            # Update every field before notifying any binding so the UI sees
+            # one coherent sample. No rounding/deadband: even tiny changes
+            # retain the existing 20 ms polling cadence and full precision.
+            if old_buttons != (buttons, self._tester_last):
+                self.testerButtonsChanged.emit()
+            if axes_changed:
+                self.testerAxesChanged.emit()
+            if old_motion != (self._tester_gyro, self._tester_accel):
+                self.testerMotionChanged.emit()
+            if old_meta != (self._tester_connecting, self._tester_battery,
+                            self._tester_firmware, self._tester_error):
+                self.testerMetaChanged.emit()
         elif (getattr(self.reader, 'pad', None) is None and
               not getattr(self.reader, 'waiting', False)):
             self._stop_tester()
@@ -1400,6 +1432,7 @@ class Bridge(QObject):
         if self._mapping_record_cancel is not None:
             self._mapping_record_cancel.set()
         self._stop_tester()
+        self._preview_timer.stop()
 
     # -- input / hardware / motor settings properties ------------------------
     @Property('QVariantMap', notify=inputChanged)
@@ -1633,7 +1666,7 @@ class Bridge(QObject):
         self.previewChanged.emit()
 
     def _on_preview_tick(self):
-        if not self._preview_playing:
+        if not self._preview_playing or self._page != self.LIGHTING_PAGE:
             self._preview_timer.stop()
             return
         self._refresh_preview()
@@ -2123,7 +2156,8 @@ class Bridge(QObject):
         self._preview_playing = not self._preview_playing
         if self._preview_playing:
             self._preview_start = time.monotonic()
-            self._preview_timer.start()
+            if self._page == self.LIGHTING_PAGE:
+                self._preview_timer.start()
         else:
             self._preview_timer.stop()
         self._refresh_preview()

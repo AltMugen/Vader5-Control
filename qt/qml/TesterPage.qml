@@ -25,17 +25,22 @@ ScrollView {
         "fn", "turbo", "up", "right", "down", "left", "lt", "rt"
     ]
 
+    // Cross the QML/Python boundary once per changed group, not for each
+    // delegate expression (each getter builds a QVariantList copy).
+    readonly property var pressedButtons: Array.from(bridge.testerButtons)
+    readonly property var sampleAxes: Array.from(bridge.testerAxes)
+    readonly property var sampleTriggers: Array.from(bridge.testerTriggers)
     function isPressed(name) {
-        return bridge.testerButtons.indexOf(name) >= 0
+        return page.pressedButtons.indexOf(name) >= 0
     }
 
     function axisValue(index) {
-        var values = bridge.testerAxes
+        var values = page.sampleAxes
         return values.length > index ? values[index] : 0
     }
 
     function triggerValue(index) {
-        var values = bridge.testerTriggers
+        var values = page.sampleTriggers
         return values.length > index ? values[index] : 0
     }
 
@@ -219,7 +224,7 @@ ScrollView {
                         Layout.fillWidth:true
                         Label {text:"Vader 5 Pro";color:page.theme.textMain;font.pixelSize:16;font.bold:true}
                         Item{Layout.fillWidth:true}
-                        Label{text:tr("Нажато: ")+bridge.testerButtons.length;color:page.theme.textDim;font.pixelSize:11}
+                        Label{text:tr("Нажато: ")+page.pressedButtons.length;color:page.theme.textDim;font.pixelSize:11}
                         ToolButton {
                             objectName:"testerRawButtonsToggle"
                             text:tr("Кнопки")+(page.showRawButtons?" ▴":" ▾")
@@ -233,9 +238,9 @@ ScrollView {
                         objectName:"testerControllerDiagram"
                         Layout.minimumWidth:0
                         theme:page.theme
-                        pressedButtons:bridge.testerButtons
-                        axes:bridge.testerAxes
-                        triggers:bridge.testerTriggers
+                        pressedButtons:page.pressedButtons
+                        axes:page.sampleAxes
+                        triggers:page.sampleTriggers
                         stacked:width < 485
                         maxSideWidth:300
                         Layout.fillWidth:true

@@ -21,7 +21,7 @@ Item {
         spacing: 4
 
         Repeater {
-            model: root.colors
+            model: root.colors.length
             delegate: Rectangle {
                 id:channel
                 objectName:"previewChannel"+index
@@ -29,7 +29,7 @@ Item {
                 Layout.fillHeight: true
                 Layout.minimumWidth: 18
                 radius: 5
-                color: modelData
+                color: root.colors[index]
                 border.width: root.selectable&&root.selectedIndex===index?2:1
                 border.color: root.selectable&&root.selectedIndex===index?root.theme.accent:"#2b3244"
                 activeFocusOnTab:root.selectable
