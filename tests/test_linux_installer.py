@@ -173,6 +173,36 @@ Categories=Settings;HardwareSettings;
         self.assertFalse(self.old_desktop.exists())
         self.assertTrue(list(self.data.glob('vader5-control-0.1-backup.*')))
 
+    def test_symlink_root_with_real_marker_refused(self):
+        foreign = self.home / 'foreign-root'
+        foreign.mkdir()
+        (foreign / '.vader5-install').touch()
+        self.root.parent.mkdir(parents=True)
+        self.root.symlink_to(foreign)
+        self.package()
+        self.invoke(ok=False)
+        self.invoke('--uninstall', ok=False)
+        self.assertTrue(self.root.is_symlink())
+        self.assertTrue((foreign / '.vader5-install').exists())
+
+    def test_symlink_marker_and_foreign_current_refused(self):
+        self.root.mkdir(parents=True)
+        marker = self.root / '.vader5-install'
+        foreign = self.home / 'foreign-marker'
+        foreign.touch()
+        marker.symlink_to(foreign)
+        self.package()
+        self.invoke(ok=False)
+        self.invoke('--uninstall', ok=False)
+        self.assertTrue(marker.is_symlink())
+        marker.unlink()
+        marker.touch()
+        current = self.root / 'current'
+        current.symlink_to(self.home)
+        self.invoke(ok=False)
+        self.invoke('--uninstall', ok=False)
+        self.assertTrue(current.is_symlink())
+
     def test_wrong_legacy_path_refused(self):
         self.make_legacy()
         self.launcher.write_text('#!/bin/sh\nexec python3 "/tmp/alternate/app.py" "$@"\n')

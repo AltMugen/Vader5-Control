@@ -44,7 +44,8 @@ collision() {
 }
 
 if [[ ${1:-} == --uninstall ]]; then
-    [[ -f "$root/.vader5-install" ]] || { echo 'Установка не найдена.'; exit 1; }
+    exists "$root" || fail 'Установка не найдена.' 'Installation not found.'
+    managed_root || collision "$root"
     # Do not destroy unrecognized top-level files in a managed directory.
     shopt -s nullglob dotglob
     for item in "$root"/*; do
