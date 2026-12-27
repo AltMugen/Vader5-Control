@@ -304,6 +304,59 @@ Categories=Settings;HardwareSettings;
         self.assertFalse(self.desktop.exists())
         self.assertTrue(self.legacy.exists())
 
+    def test_readonly_xdg_preserves_legacy_then_retry(self):
+        self.make_legacy()
+        original_launcher = self.launcher.read_bytes()
+        original_desktop = self.old_desktop.read_bytes()
+        self.package()
+        self.desktop.parent.chmod(0o555)
+        try:
+            self.invoke(ok=False)
+        finally:
+            self.desktop.parent.chmod(0o755)
+        self.assertEqual(self.launcher.read_bytes(), original_launcher)
+        self.assertEqual(self.old_desktop.read_bytes(), original_desktop)
+        self.assertFalse(os.path.lexists(self.root/'current'))
+        self.invoke()
+        self.assertFalse(self.old_desktop.exists())
+
+    def test_modified_previous_build_keeps_unknown_file(self):
+        self.package()
+        self.invoke()
+        prior = (self.root/'current').resolve()
+        note = prior/'notes.txt'
+        note.write_text('user data')
+        self.package('test-2')
+        self.invoke()
+        self.assertEqual(note.read_text(), 'user data')
+        self.invoke('--uninstall')
+        self.assertEqual(note.read_text(), 'user data')
+
+    def test_foreign_build_link_and_notes_never_changed(self):
+        self.root.mkdir(parents=True)
+        (self.root/'.vader5-install').touch()
+        fake = self.root/'build.personal'
+        fake.mkdir()
+        (fake/'run.py').write_text('# unrelated script')
+        note = fake/'notes.txt'
+        note.write_text('keep')
+        (self.root/'current').symlink_to(fake)
+        self.package()
+        self.invoke(ok=False)
+        self.invoke('--uninstall', ok=False)
+        self.assertEqual(note.read_text(), 'keep')
+        self.assertEqual((self.root/'current').resolve(), fake)
+
+    def test_relative_and_empty_xdg_fall_back_to_home(self):
+        self.package()
+        for value in ('relative-data', ''):
+            with self.subTest(value=value):
+                self.env['XDG_DATA_HOME'] = value
+                self.invoke()
+                self.assertTrue(self.desktop.exists())
+                self.invoke('--uninstall')
+                self.assertFalse(self.desktop.exists())
+
     def test_wrong_legacy_path_refused(self):
         self.make_legacy()
         self.launcher.write_text('#!/bin/sh\nexec python3 "/tmp/alternate/app.py" "$@"\n')
