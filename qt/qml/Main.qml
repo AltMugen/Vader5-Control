@@ -220,8 +220,6 @@ ApplicationWindow {
                         {"title": tr("Вибрация"), "page": 7},
                         {"title": tr("Маппинги"), "page": 8},
                         {"section": tr("СИСТЕМА"), "title": tr("Прошивки"), "page": 2},
-                        {"title": tr("Настройки"), "page": 9},
-                        {"title": tr("Что нового"), "page": 10},
                         {"title": tr("О программе"), "page": 3}
                     ]
                     delegate: ColumnLayout {
@@ -231,7 +229,6 @@ ApplicationWindow {
                         spacing: 4
                         visible: (modelData.page < 5 || modelData.page > 8 || bridge.experimental)
                               && (modelData.page !== 8 || bridge.mappingState.visible)
-                              && (modelData.page !== 10 || !!root.news)
                         Label {
                             visible: !!navGroup.modelData.section
                             text: navGroup.modelData.section || ""
@@ -248,7 +245,7 @@ ApplicationWindow {
                             hoverEnabled: true
                             Layout.fillWidth: true
                             Layout.preferredHeight: root.height < 720 ? 31 : 40
-                            Accessible.name: navGroup.modelData.title + (navGroup.modelData.page === 10 && root.news && root.news.unreadCount > 0 ? " · " + root.tr("Непрочитанные новости") : "")
+                            Accessible.name: navGroup.modelData.title
                             onClicked: root.navigate(navGroup.modelData.page)
                             background: Rectangle {
                                 radius: 8
@@ -269,13 +266,6 @@ ApplicationWindow {
                                 Image { Layout.leftMargin: 5; source: "nav" + navGroup.modelData.page + ".svg"; Layout.preferredWidth: 18; Layout.preferredHeight: 18; opacity: nav.active ? 1 : 0.72 }
                                 Label { Layout.fillWidth: true; text: navGroup.modelData.title; color: nav.active ? root.accent : root.textDim; font.pixelSize: navGroup.modelData.page === 8 ? 12 : 13; elide: Text.ElideRight }
                                 Label { Layout.rightMargin: 5; visible: root.pageBeta(navGroup.modelData.page); text: "β"; color: root.textDim; font.pixelSize: 11 }
-                                Rectangle {
-                                    objectName: navGroup.modelData.page === 10 ? "newsUnreadDot" : ""
-                                    Layout.rightMargin: 6
-                                    Layout.preferredWidth: 8; Layout.preferredHeight: 8
-                                    radius: 4; color: root.accent
-                                    visible: navGroup.modelData.page === 10 && !!root.news && root.news.unreadCount > 0
-                                }
                             }
                         }
                     }
@@ -283,10 +273,74 @@ ApplicationWindow {
                 Item { Layout.fillHeight: true }
                 Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: root.border }
                 RowLayout {
-                    Layout.fillWidth:true
-                    Rectangle { width:7; height:7; radius:4; color:bridge.snapshotFresh ? root.okColor : root.textDim }
-                    Label { text:"Vader 5 Pro"; font.pixelSize:12; color:root.textMain; Layout.fillWidth:true }
-                    Label { text:bridge.hasSnapshot ? bridge.snapshot.connection : "—"; color:root.textDim; font.pixelSize:10; elide:Text.ElideRight; Layout.maximumWidth:65 }
+                    objectName: "sidebarFooter"
+                    Layout.fillWidth: true
+                    spacing: 6
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        spacing: 1
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+                            Rectangle { Layout.preferredWidth: 7; Layout.preferredHeight: 7; radius: 4; color: bridge.snapshotFresh ? root.okColor : root.textDim }
+                            Label { text: "Vader 5 Pro"; font.pixelSize: 12; color: root.textMain; Layout.fillWidth: true; elide: Text.ElideRight }
+                        }
+                        Label {
+                            text: bridge.hasSnapshot ? bridge.snapshot.connection : "—"
+                            color: root.textDim; font.pixelSize: 10; elide: Text.ElideRight
+                            Layout.fillWidth: true; Layout.leftMargin: 11
+                        }
+                    }
+                    Repeater {
+                        model: [
+                            {"title": tr("Настройки"), "page": 9},
+                            {"title": tr("Что нового"), "page": 10}
+                        ]
+                        delegate: Button {
+                            id: footerNav
+                            required property var modelData
+                            readonly property bool active: stack.currentIndex === modelData.page
+                            readonly property bool unread: modelData.page === 10 && !!root.news && root.news.unreadCount > 0
+                            readonly property string accessibleLabel: modelData.title + (unread ? " · " + root.tr("Непрочитанные новости") : "")
+                            objectName: "navButton" + modelData.page
+                            visible: modelData.page !== 10 || !!root.news
+                            hoverEnabled: true
+                            activeFocusOnTab: true
+                            Layout.preferredWidth: 34
+                            Layout.preferredHeight: 34
+                            Layout.alignment: Qt.AlignVCenter
+                            padding: 0
+                            Accessible.name: accessibleLabel
+                            Accessible.description: modelData.title
+                            ToolTip.text: accessibleLabel
+                            ToolTip.visible: hovered || visualFocus
+                            ToolTip.delay: 450
+                            onClicked: root.navigate(modelData.page)
+                            background: Rectangle {
+                                radius: 8
+                                color: footerNav.active ? root.accentSoft : footerNav.hovered ? root.surfaceRaised : "transparent"
+                                border.color: footerNav.visualFocus ? root.accent : footerNav.active ? "#354e74" : "transparent"
+                                Behavior on color { ColorAnimation { duration: root.reducedMotion ? 0 : 150 } }
+                            }
+                            contentItem: Item {
+                                Image {
+                                    anchors.centerIn: parent
+                                    width: 20; height: 20
+                                    source: "nav" + footerNav.modelData.page + ".svg"
+                                    opacity: footerNav.active || footerNav.hovered ? 1 : 0.78
+                                }
+                                Rectangle {
+                                    objectName: footerNav.modelData.page === 10 ? "newsUnreadDot" : ""
+                                    anchors.top: parent.top; anchors.right: parent.right
+                                    anchors.topMargin: 3; anchors.rightMargin: 3
+                                    width: 8; height: 8; radius: 4; color: root.accent
+                                    border.color: root.bg
+                                    visible: footerNav.unread
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

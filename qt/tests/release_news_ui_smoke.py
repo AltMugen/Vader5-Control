@@ -6,8 +6,8 @@ os.environ.setdefault('QT_QUICK_CONTROLS_STYLE','Basic')
 os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
 os.environ.setdefault('QT_QUICK_BACKEND','software')
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from PySide6.QtCore import QMetaObject,Q_ARG,QUrl
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtCore import QMetaObject,Q_ARG,QPoint,QUrl,Qt
+from PySide6.QtGui import QAccessible,QGuiApplication
 from PySide6.QtQuick import QQuickWindow,QQuickItem
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtTest import QTest
@@ -59,7 +59,33 @@ def main(output):
             QTest.qWait(150)
         def go(page):
             assert QMetaObject.invokeMethod(w,'navigate',Q_ARG('QVariant',page));QTest.qWait(300)
+        def check_footer(lang,unread):
+            gear,bell,footer,about=(find(name) for name in ('navButton9','navButton10','sidebarFooter','navButton3'))
+            assert gear.isVisible() and bell.isVisible() and about.isVisible()
+            assert gear.parentItem() is footer and bell.parentItem() is footer
+            assert gear.activeFocusOnTab() and bell.activeFocusOnTab()
+            g=gear.mapToScene(gear.boundingRect().topLeft())
+            b=bell.mapToScene(bell.boundingRect().topLeft())
+            a=about.mapToScene(about.boundingRect().bottomLeft())
+            assert a.y() < g.y() and abs(g.y()-b.y()) < 1
+            assert abs(g.x()+gear.width()+6-b.x()) < 1
+            assert w.height()-25 < b.y()+bell.height() <= w.height()
+            assert gear.width()>=32 and gear.height()>=32 and bell.width()>=32 and bell.height()>=32
+            assert 0 < b.x()+bell.width() < 224
+            assert QAccessible.queryAccessibleInterface(gear).text(QAccessible.Text.Name)==('Настройки' if lang=='ru' else 'Settings')
+            expected='Что нового' if lang=='ru' else "What's new"
+            if unread:
+                expected+=' · '+('Непрочитанные новости' if lang=='ru' else 'Unread news')
+            assert QAccessible.queryAccessibleInterface(bell).text(QAccessible.Text.Name)==expected
+            assert find('newsUnreadDot').isVisible()==unread
+        def mouse_click(name):
+            item=find(name)
+            assert item.isVisible() and item.property('enabled')
+            point=item.mapToScene(item.boundingRect().center())
+            QTest.mouseClick(w,Qt.MouseButton.LeftButton,Qt.KeyboardModifier.NoModifier,QPoint(round(point.x()),round(point.y())))
+            QTest.qWait(260)
         assert not calls and find('navButton10') and not find('newsUnreadDot').isVisible()
+        check_footer('ru',False)
         feed.checkAtStartup(True);wait(lambda:feed.busy and len(calls)==2)
         # Navigating the genuine QML window while both mocked public calls wait.
         go(10);assert find('releaseNewsPage').isVisible()
@@ -76,15 +102,17 @@ def main(output):
         click('newsRefreshButton');wait(lambda:not feed.busy and feed.unreadCount==2)
         assert find('newsUnreadDot').isVisible() and not opened
         go(0);assert find('newsUnreadDot').isVisible()
-        click('navButton10');assert find('releaseNewsPage').isVisible() and feed.unreadCount==2
+        mouse_click('navButton10');assert find('releaseNewsPage').isVisible() and feed.unreadCount==2
+        assert find('navButton10').property('active')
         for width,height in ((1000,660),(1280,840),(1920,1080)):
             w.setWidth(width);w.setHeight(height);QTest.qWait(200)
             for lang in ('ru','en'):
                 bridge.setLanguage(lang);QTest.qWait(180)
+                check_footer(lang,True)
                 assert w.grabWindow().save(str(out/f'news-{width}-{lang}.png'))
         # Extra sidebar rows fit at the minimum window with advanced controls on.
         bridge.setExperimental(True);w.setWidth(1000);w.setHeight(660);QTest.qWait(220)
-        assert find('navButton10').isVisible() and find('navButton3').isVisible()
+        check_footer('en',True)
         assert w.grabWindow().save(str(out/'news-1000-advanced.png'))
         bridge.setLanguage('ru');QTest.qWait(140)
         click('newsRead_app:2');wait(lambda:feed.unreadCount==1)
@@ -105,8 +133,17 @@ def main(output):
         click('newsRead_firmware:2');wait(lambda:feed.unreadCount==0)
         assert 'Firmware release notes only.' in find('newsEntry_firmware:2').property('bodyText') and 'invalid.example' not in find('newsEntry_firmware:2').property('bodyText') and not find('newsUnreadDot').isVisible()
         assert len(opened)==1
-        go(9);assert find('applicationCheckUpdates').isVisible()
+        check_footer('en',False)
+        find('navButton9').forceActiveFocus(Qt.FocusReason.TabFocusReason);QTest.qWait(70)
+        assert find('navButton9').hasActiveFocus()
+        QTest.keyClick(w,Qt.Key.Key_Space);QTest.qWait(260)
+        assert find('applicationCheckUpdates').isVisible() and find('navButton9').property('active') and not find('navButton10').property('active')
+        find('navButton10').forceActiveFocus(Qt.FocusReason.TabFocusReason);QTest.qWait(70)
+        assert find('navButton10').hasActiveFocus()
+        QTest.keyClick(w,Qt.Key.Key_Space);QTest.qWait(260)
+        assert find('releaseNewsPage').isVisible()
+        mouse_click('navButton9');assert find('applicationCheckUpdates').isVisible()
         click('applicationCheckUpdates');wait(lambda:updater.status=='current')
         w.close();shiboken6.delete(engine)
-    print('PASS: actual Main.qml + NewsPage, nonblocking two-source feed, first-run baseline, unread dot/navigation/read, RU/EN, compact widths, safe links, offline cache/retry, manual update unchanged; no hardware or network.')
+    print('PASS: actual Main.qml + NewsPage, nonblocking two-source feed, first-run baseline, unread bell/navigation/read, gear and keyboard focus, RU/EN, fixed footer geometry at compact widths, safe links, offline cache/retry, manual update unchanged; no hardware or network.')
 if __name__=='__main__':main(sys.argv[1])
