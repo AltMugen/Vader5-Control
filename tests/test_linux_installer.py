@@ -32,12 +32,15 @@ class InstallerTest(unittest.TestCase):
         self.env = {**os.environ, 'HOME': str(self.home), 'XDG_DATA_HOME': str(self.data),
                     'LANG': 'C', 'LC_ALL': 'C'}
 
-    def package(self, version='test-1', failure=False, transform=lambda text: text):
+    def package(self, version='test-1', failure=False, transform=lambda text: text, include_stamp=True):
         payload = f'import sys\nif "--self-test" in sys.argv: sys.exit({int(failure)})\n'
         with self.installer.open('wb') as fh:
             fh.write(transform(TEMPLATE.read_text()).encode())
             with tarfile.open(fileobj=fh, mode='w:gz') as archive:
-                for name, value in {'run.py': payload, 'BUILD-COMMIT': version}.items():
+                files = {'run.py': payload}
+                if include_stamp:
+                    files['BUILD-COMMIT'] = version
+                for name, value in files.items():
                     raw = value.encode()
                     info = tarfile.TarInfo(name)
                     info.size = len(raw)
@@ -356,6 +359,46 @@ Categories=Settings;HardwareSettings;
                 self.assertTrue(self.desktop.exists())
                 self.invoke('--uninstall')
                 self.assertFalse(self.desktop.exists())
+
+    def test_invalid_new_build_does_not_replace_working_install(self):
+        self.package()
+        self.invoke()
+        old = (self.root/'current').resolve()
+        prior_launcher = os.readlink(self.launcher)
+        prior_desktop = self.desktop.read_bytes()
+        outside = self.home/'foreign-marker'
+        outside.write_text('leave unchanged')
+        for defect in ('missing', 'symlink'):
+            with self.subTest(defect=defect):
+                def inject(text):
+                    if defect == 'missing':
+                        return text
+                    return text.replace('transaction install "$new"',
+                                        'rm -- "$new/BUILD-COMMIT"\n'
+                                        f'ln -s -- "{outside}" "$new/BUILD-COMMIT"\n'
+                                        'transaction install "$new"')
+                self.package('invalid', transform=inject, include_stamp=defect != 'missing')
+                self.invoke(ok=False)
+                self.assertEqual((self.root/'current').resolve(), old)
+                self.assertEqual(os.readlink(self.launcher), prior_launcher)
+                self.assertEqual(self.desktop.read_bytes(), prior_desktop)
+                self.assertEqual((old/'BUILD-COMMIT').read_text(), 'test-1')
+                self.assertEqual(outside.read_text(), 'leave unchanged')
+                self.assertFalse(list(self.root.glob('.vader5-stage-*')))
+        self.package('test-2')
+        self.invoke()
+        self.assertEqual((self.root/'current/BUILD-COMMIT').read_text(), 'test-2')
+        self.invoke('--uninstall')
+
+    def test_invalid_first_build_does_not_publish_entry_points(self):
+        self.package(include_stamp=False)
+        self.invoke(ok=False)
+        self.assertFalse(os.path.lexists(self.root/'current'))
+        self.assertFalse(os.path.lexists(self.launcher))
+        self.assertFalse(self.desktop.exists())
+        self.package('recovery')
+        self.invoke()
+        self.assertEqual((self.root/'current/BUILD-COMMIT').read_text(), 'recovery')
 
     def test_wrong_legacy_path_refused(self):
         self.make_legacy()

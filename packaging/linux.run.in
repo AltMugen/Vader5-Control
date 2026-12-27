@@ -146,20 +146,22 @@ def regular_owned(p):
     except FileNotFoundError:
         return False
 
-def valid_current(snap):
-    if snap is None:
-        return True
-    if snap[1] != 'link':
-        return False
-    p = Path(snap[2])
-    if not (str(p) == snap[2] and p.parent == root and p.name.startswith('build.') and len(p.name) == 14
+def valid_build(name):
+    p = Path(name)
+    suffix = p.name[6:]
+    if not (str(p) == name and p.parent == root and p.name.startswith('build.')
+            and len(suffix) == 8 and suffix.isascii() and suffix.isalnum()
             and p.is_dir() and not p.is_symlink() and p.stat().st_uid == uid
             and regular_owned(p/'run.py') and regular_owned(p/'start') and regular_owned(p/'BUILD-COMMIT')
             and os.access(p/'start', os.X_OK)):
         return False
     start = snapshot(p/'start')
     prefix = b'#!/bin/bash\ncd -- "$(dirname "$(readlink -f "$0")")" || exit 1\nexec '
-    return start[2].startswith(prefix) and start[2].endswith(b' -IB run.py "$@"\n') and start[2].count(b'\n') == 3
+    return (start is not None and start[1] == 'file' and start[2].startswith(prefix)
+            and start[2].endswith(b' -IB run.py "$@"\n') and start[2].count(b'\n') == 3)
+
+def valid_current(snap):
+    return snap is None or (snap[1] == 'link' and valid_build(snap[2]))
 
 def expect(p, snap):
     if snapshot(p) != snap:
@@ -263,6 +265,11 @@ try:
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     if os.fstat(lock).st_uid != uid or not regular_owned(root/'.vader5-install'):
         raise RuntimeError(f'unknown install root: {root}')
+    # A successful self-test alone does not prove that the extracted package
+    # will remain a recognized install. Use the same validation for the new
+    # build before backing up or publishing any entry points.
+    if mode == 'install' and not valid_build(new_name):
+        raise RuntimeError(f'invalid new build: {new_name}')
     old_current = snapshot(current)
     old_launcher = snapshot(launcher)
     old_desktop = snapshot(desktop)
