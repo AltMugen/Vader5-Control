@@ -32,10 +32,10 @@ class InstallerTest(unittest.TestCase):
         self.env = {**os.environ, 'HOME': str(self.home), 'XDG_DATA_HOME': str(self.data),
                     'LANG': 'C', 'LC_ALL': 'C'}
 
-    def package(self, version='test-1', failure=False):
+    def package(self, version='test-1', failure=False, transform=lambda text: text):
         payload = f'import sys\nif "--self-test" in sys.argv: sys.exit({int(failure)})\n'
         with self.installer.open('wb') as fh:
-            fh.write(TEMPLATE.read_bytes())
+            fh.write(transform(TEMPLATE.read_text()).encode())
             with tarfile.open(fileobj=fh, mode='w:gz') as archive:
                 for name, value in {'run.py': payload, 'BUILD-COMMIT': version}.items():
                     raw = value.encode()
@@ -203,6 +203,106 @@ Categories=Settings;HardwareSettings;
         self.invoke(ok=False)
         self.invoke('--uninstall', ok=False)
         self.assertTrue(current.is_symlink())
+
+    def test_transaction_rolls_back_after_each_promotion(self):
+        self.make_legacy()
+        original_launcher = self.launcher.read_bytes()
+        original_desktop = self.old_desktop.read_bytes()
+        for number in range(1, 5):
+            with self.subTest(promotion=number):
+                def injected(text):
+                    return text.replace('        promote(op)\n', f'        promote(op)\n        if len(changed) == {number}: raise RuntimeError("injected failure")\n')
+                self.package(transform=injected)
+                self.invoke(ok=False)
+                self.assertEqual(self.launcher.read_bytes(), original_launcher)
+                self.assertFalse(self.launcher.is_symlink())
+                self.assertEqual(self.old_desktop.read_bytes(), original_desktop)
+                self.assertFalse(os.path.lexists(self.root/'current'))
+                self.assertFalse(self.desktop.exists())
+                self.assertFalse(list(self.desktop.parent.glob('.vader5-stage-*')))
+        self.package()
+        self.invoke()
+        self.assertFalse(self.old_desktop.exists())
+
+    def test_no_replace_race_preserves_foreign_file(self):
+        self.make_legacy()
+        original_launcher = self.launcher.read_bytes()
+        def injected(text):
+            return text.replace('            rename(staged, path, NOREPLACE)\n', '            if path == desktop: path.write_text("foreign")\n            rename(staged, path, NOREPLACE)\n', 1)
+        self.package(transform=injected)
+        self.invoke(ok=False)
+        self.assertEqual(self.desktop.read_text(), 'foreign')
+        self.assertEqual(self.launcher.read_bytes(), original_launcher)
+        self.assertTrue(self.old_desktop.exists())
+
+    def test_exchange_race_restores_foreign_replacement(self):
+        self.make_legacy()
+        def injected(text):
+            return text.replace('            rename(staged, path, EXCHANGE)\n', '            if path == launcher: path.write_text("foreign replacement")\n            rename(staged, path, EXCHANGE)\n', 1)
+        self.package(transform=injected)
+        self.invoke(ok=False)
+        self.assertEqual(self.launcher.read_text(), 'foreign replacement')
+        self.assertTrue(self.old_desktop.exists())
+        self.assertFalse(self.desktop.exists())
+        self.assertFalse(os.path.lexists(self.root/'current'))
+
+    def test_rollback_preserves_foreign_destination_and_displaced_old(self):
+        self.make_legacy()
+        original = self.launcher.read_bytes()
+        def injected(text):
+            return text.replace('        promote(op)\n', '        promote(op)\n        if op[0] == launcher: \n            launcher.unlink()\n            launcher.write_text("foreign after promotion")\n            raise RuntimeError("injected failure with foreign replacement")\n')
+        self.package(transform=injected)
+        self.invoke(ok=False)
+        self.assertEqual(self.launcher.read_text(), 'foreign after promotion')
+        recovery, = self.launcher.parent.glob('.vader5-stage-*/entry')
+        self.assertEqual(recovery.read_bytes(), original)
+        self.assertFalse(self.desktop.exists())
+        self.assertTrue(self.old_desktop.exists())
+
+    def test_partial_legacy_migration_retires_exact_shortcut(self):
+        self.make_legacy()
+        legacy_desktop = self.old_desktop.read_bytes()
+        self.package()
+        self.invoke()
+        self.old_desktop.write_bytes(legacy_desktop)
+        self.package('test-2')
+        self.invoke()
+        self.assertFalse(self.old_desktop.exists())
+        self.assertEqual((self.root/'current/BUILD-COMMIT').read_text(), 'test-2')
+
+    def test_modified_modern_desktop_never_deleted(self):
+        self.package()
+        self.invoke()
+        self.desktop.write_text(self.desktop.read_text()+'Name=modified\n')
+        original = self.desktop.read_bytes()
+        self.invoke(ok=False)
+        self.invoke('--uninstall', ok=False)
+        self.assertEqual(self.desktop.read_bytes(), original)
+        self.assertTrue(self.launcher.is_symlink())
+
+    def test_cross_filesystem_xdg(self):
+        base = Path('/dev/shm')
+        if not base.is_dir() or base.stat().st_dev == self.home.stat().st_dev:
+            self.skipTest('no separate writable filesystem available')
+        try:
+            external = tempfile.TemporaryDirectory(dir=base)
+        except OSError:
+            self.skipTest('separate filesystem is not writable')
+        self.addCleanup(external.cleanup)
+        self.data = Path(external.name)
+        self.env['XDG_DATA_HOME'] = str(self.data)
+        self.legacy = self.data/'vader5-control'
+        self.desktop = self.data/'applications/vader5-control.desktop'
+        self.desktop.parent.mkdir()
+        self.old_desktop = self.desktop.parent/'io.github.AltMugen.Vader5Control.desktop'
+        self.make_legacy()
+        self.package()
+        self.invoke()
+        self.assertTrue(self.desktop.exists())
+        self.assertFalse(self.old_desktop.exists())
+        self.invoke('--uninstall')
+        self.assertFalse(self.desktop.exists())
+        self.assertTrue(self.legacy.exists())
 
     def test_wrong_legacy_path_refused(self):
         self.make_legacy()

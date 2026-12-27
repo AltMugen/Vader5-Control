@@ -51,6 +51,275 @@ collision() {
         "Installation path is occupied: $1. Nothing was removed. Check this path; see README for upgrading from 0.1."
 }
 
+for item in python3.13 python3.12 python3.11 python3; do
+    if "$item" -I -c 'import sys,tomllib,ctypes; assert (3,11)<=sys.version_info[:2]<=(3,13)' 2>/dev/null; then
+        py=$(command -v "$item")
+        break
+    fi
+done
+[[ -n ${py:-} ]] || fail 'Установите Python 3.11, 3.12 или 3.13.' 'Install Python 3.11, 3.12, or 3.13.'
+
+# Stage in each destination directory (XDG may be on another filesystem).
+# renameat2 provides atomic no-replace and exchange; unknown concurrent data is
+# never unlinked. Keep all build directories and recovery paths on failure.
+transaction() {
+    "$py" -I - "$1" "${2:-}" "$root" "$launcher" "$desktop" "$legacy" "$legacy_desktop" "$russian" <<'PY'
+import ctypes
+import fcntl
+import os
+from pathlib import Path
+import signal
+import stat
+import sys
+import tempfile
+
+mode, new_name, root_name, launcher_name, desktop_name, legacy_name, legacy_desktop_name, russian = sys.argv[1:]
+root, launcher, desktop, legacy, legacy_desktop = map(Path, (root_name, launcher_name, desktop_name, legacy_name, legacy_desktop_name))
+current = root/'current'
+uid = os.getuid()
+
+def say(ru, en):
+    print(ru if russian == '1' else en, flush=True)
+
+def quote(p):
+    s = str(p).replace('%', '%%')
+    for ch in ('\\', '"', '$', '`'):
+        s = s.replace(ch, '\\'+ch)
+    return '"' + s.replace('\\', '\\\\') + '"'
+
+modern_bytes = f'''[Desktop Entry]
+Type=Application
+Name=Vader5 Control
+Comment=Flydigi Vader 5 Pro
+Exec={quote(current/'start')}
+Icon={root}/current/qt/assets/vader5-icon.png
+Terminal=false
+Categories=Settings;HardwareSettings;
+X-Vader5-Control=true
+'''.encode()
+legacy_bytes = f'''[Desktop Entry]
+Type=Application
+Name=Vader5 Control
+Comment=Flydigi Vader 5 Pro settings
+Exec="{launcher}"
+Icon=io.github.AltMugen.Vader5Control
+Terminal=false
+StartupWMClass=io.github.AltMugen.Vader5Control
+Categories=Settings;HardwareSettings;
+'''.encode()
+old_launcher_bytes = f'#!/bin/sh\nexec python3 "{legacy}/app.py" "$@"\n'.encode()
+
+# Snapshot includes inode identity and contents. Open regular files with
+# O_NOFOLLOW; never read unknown directories, sockets or special devices.
+def snapshot(p):
+    try:
+        st = p.lstat()
+    except FileNotFoundError:
+        return None
+    if st.st_uid != uid:
+        raise RuntimeError(f'path not owned by current user: {p}')
+    ident = (st.st_dev, st.st_ino, st.st_mode, st.st_uid, st.st_mtime_ns)
+    if stat.S_ISLNK(st.st_mode):
+        return ident, 'link', os.readlink(p)
+    if not stat.S_ISREG(st.st_mode):
+        raise RuntimeError(f'unknown file type: {p}')
+    fd = os.open(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        actual = os.fstat(fd)
+        if (actual.st_dev, actual.st_ino, actual.st_mode, actual.st_uid, actual.st_mtime_ns) != ident:
+            raise RuntimeError(f'path changed while checking: {p}')
+        with os.fdopen(fd, 'rb', closefd=False) as stream:
+            data = stream.read(65537)
+        if len(data) > 65536:
+            raise RuntimeError(f'unknown large file: {p}')
+        return ident, 'file', data
+    finally:
+        os.close(fd)
+
+def known(snap, kind, value):
+    return snap is not None and snap[1:] == (kind, value)
+
+def regular_owned(p):
+    try:
+        st = p.lstat()
+        return stat.S_ISREG(st.st_mode) and st.st_uid == uid
+    except FileNotFoundError:
+        return False
+
+def valid_current(snap):
+    if snap is None:
+        return True
+    if snap[1] != 'link':
+        return False
+    p = Path(snap[2])
+    if not (str(p) == snap[2] and p.parent == root and p.name.startswith('build.') and len(p.name) == 14
+            and p.is_dir() and not p.is_symlink() and p.stat().st_uid == uid
+            and regular_owned(p/'run.py') and regular_owned(p/'start') and regular_owned(p/'BUILD-COMMIT')
+            and os.access(p/'start', os.X_OK)):
+        return False
+    start = snapshot(p/'start')
+    prefix = b'#!/bin/bash\ncd -- "$(dirname "$(readlink -f "$0")")" || exit 1\nexec '
+    return start[2].startswith(prefix) and start[2].endswith(b' -IB run.py "$@"\n') and start[2].count(b'\n') == 3
+
+def expect(p, snap):
+    if snapshot(p) != snap:
+        raise RuntimeError(f'path changed during transaction: {p}')
+
+def interrupt(signum, frame):
+    raise KeyboardInterrupt(f'interrupted ({signum})')
+for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+    signal.signal(sig, interrupt)
+
+libc = ctypes.CDLL(None, use_errno=True)
+renameat2 = libc.renameat2
+renameat2.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+renameat2.restype = ctypes.c_int
+
+def rename(a, b, flags):
+    if renameat2(-100, os.fsencode(a), -100, os.fsencode(b), flags):
+        err = ctypes.get_errno()
+        raise OSError(err, os.strerror(err), f'{a} -> {b}')
+
+NOREPLACE, EXCHANGE = 1, 2
+stages = []
+changed = []
+
+# Each stage is private and belongs to the same parent filesystem as target.
+def stage(path, before, replacement):
+    folder = Path(tempfile.mkdtemp(prefix='.vader5-stage-', dir=path.parent))
+    staged = folder/'entry'
+    operation = [path, before, staged, None]
+    stages.append(operation)
+    if replacement:
+        kind, value = replacement
+        if kind == 'link':
+            staged.symlink_to(value)
+        else:
+            staged.write_bytes(value)
+        operation[3] = snapshot(staged)
+    return operation
+
+# Journal in memory only; SIGKILL/power loss leave the private staged files and
+# old build intact. All caught failures reverse completed exchanges/moves.
+def promote(op):
+    path, before, staged, after = op
+    expect(path, before)
+    expect(staged, after)
+    if before is None and after is None:
+        return
+    # Do not let a handled signal interrupt the tiny rename/journal window.
+    mask = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM, signal.SIGHUP, signal.SIGINT})
+    try:
+        if before is None:
+            rename(staged, path, NOREPLACE)
+        elif after is None:
+            rename(path, staged, NOREPLACE)
+        else:
+            rename(staged, path, EXCHANGE)
+        changed.append(op)
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, mask)
+    expect(path, after)
+    expect(staged, before)
+
+def rollback(op):
+    path, before, staged, after = op
+    # Only reverse an operation if our installed result is untouched. The
+    # displaced object may be a newer foreign file; restore it rather than
+    # discard it. If the destination changed again, keep both recovery paths.
+    expect(path, after)
+    displaced = snapshot(staged)
+    if before is None:
+        if displaced is not None:
+            raise RuntimeError(f'unexpected recovery content: {staged}')
+        rename(path, staged, NOREPLACE)
+    elif after is None:
+        if displaced is None:
+            raise RuntimeError(f'missing recovery content: {staged}')
+        rename(staged, path, NOREPLACE)
+    else:
+        if displaced is None:
+            raise RuntimeError(f'missing recovery content: {staged}')
+        rename(staged, path, EXCHANGE)
+
+
+def cleanup(success):
+    for op in stages:
+        path, before, staged, after = op
+        # Destroy only the exact old entry after success or the exact new
+        # staged entry after rollback. Never recursively clear recovery areas.
+        expected = before if success and op in changed else after
+        try:
+            if expected is not None and snapshot(staged) == expected:
+                staged.unlink()
+            staged.parent.rmdir()
+        except (OSError, RuntimeError) as error:
+            say(f'Сохранено для восстановления: {staged.parent} ({error})', f'Recovery files retained: {staged.parent} ({error})')
+
+try:
+    # Serialize installers targeting the same root. Validate marker and root
+    # again after taking the lock; no symlink directory can acquire it.
+    lock = os.open(root, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    if os.fstat(lock).st_uid != uid or not regular_owned(root/'.vader5-install'):
+        raise RuntimeError(f'unknown install root: {root}')
+    old_current = snapshot(current)
+    old_launcher = snapshot(launcher)
+    old_desktop = snapshot(desktop)
+    if not valid_current(old_current):
+        raise RuntimeError(f'unknown current build: {current}')
+    is_modern = known(old_launcher, 'link', str(current/'start'))
+    is_legacy = (known(old_launcher, 'file', old_launcher_bytes) and legacy.is_dir()
+                 and not legacy.is_symlink() and legacy.stat().st_uid == uid
+                 and all(regular_owned(legacy/name) for name in ('app.py', 'backend.py', 'style.css')))
+    if old_desktop is not None and not known(old_desktop, 'file', modern_bytes):
+        raise RuntimeError(f'unknown desktop entry: {desktop}')
+    if old_launcher is not None and not (is_modern or is_legacy):
+        raise RuntimeError(f'unknown launcher: {launcher}')
+    if mode == 'install':
+        old_shortcut = snapshot(legacy_desktop)
+        # Also retire an exact legacy shortcut after a prior partial migration.
+        retire_shortcut = known(old_shortcut, 'file', legacy_bytes) and (is_legacy or is_modern)
+        if is_legacy and old_shortcut is not None and not retire_shortcut:
+            raise RuntimeError(f'unknown legacy desktop entry: {legacy_desktop}')
+        if is_legacy or retire_shortcut:
+            backup = Path(tempfile.mkdtemp(prefix='vader5-control-0.1-backup.', dir=legacy.parent))
+            if is_legacy:
+                (backup/launcher.name).write_bytes(old_launcher[2])
+                (backup/launcher.name).chmod(stat.S_IMODE(old_launcher[0][2]))
+            if retire_shortcut:
+                (backup/legacy_desktop.name).write_bytes(old_shortcut[2])
+                (backup/legacy_desktop.name).chmod(stat.S_IMODE(old_shortcut[0][2]))
+            say(f'Сохранены ярлыки версии 0.1: {backup}', f'Saved 0.1 entry points: {backup}')
+        operations = [stage(desktop, old_desktop, ('file', modern_bytes)),
+                      stage(current, old_current, ('link', new_name))]
+        if not is_modern:
+            operations.append(stage(launcher, old_launcher, ('link', str(current/'start'))))
+        if retire_shortcut:
+            operations.append(stage(legacy_desktop, old_shortcut, None))
+    else:
+        operations = []
+        if is_modern:
+            operations.append(stage(launcher, old_launcher, None))
+        if old_desktop is not None:
+            operations.append(stage(desktop, old_desktop, None))
+        if old_current is not None:
+            operations.append(stage(current, old_current, None))
+    for op in operations:
+        promote(op)
+    cleanup(True)
+except (OSError, RuntimeError, KeyboardInterrupt) as error:
+    for op in reversed(changed):
+        try:
+            rollback(op)
+        except (OSError, RuntimeError, KeyboardInterrupt) as recovery_error:
+            say(f'Проверьте сохранённые файлы: {op[2].parent} ({recovery_error})', f'Check retained recovery files: {op[2].parent} ({recovery_error})')
+    cleanup(False)
+    say(f'Установка не завершена: {error}', f'Installation transaction failed: {error}')
+    sys.exit(1)
+PY
+}
+
 if [[ ${1:-} == --uninstall ]]; then
     exists "$root" || fail 'Установка не найдена.' 'Installation not found.'
     managed_root || collision "$root"
@@ -66,20 +335,11 @@ if [[ ${1:-} == --uninstall ]]; then
             *) collision "$item" ;;
         esac
     done
-    if [[ $(readlink "$launcher" || :) == "$root/current/start" ]]; then unlink "$launcher"; fi
-    if managed_desktop; then unlink "$desktop"; fi
-    if exists "$root/current"; then unlink "$root/current"; fi
+    transaction uninstall
     say "Ярлыки удалены. Сборки и пресеты сохранены; проверьте содержимое $root перед ручной очисткой." "Launchers removed. Builds and presets retained; inspect $root before manual cleanup."
     exit 0
 fi
 [[ $# == 0 ]] || fail 'Поддерживается только --uninstall' 'Only --uninstall is supported.'
-for item in python3.13 python3.12 python3.11 python3; do
-    if "$item" -I -c 'import sys,tomllib,ctypes; assert (3,11)<=sys.version_info[:2]<=(3,13)' 2>/dev/null; then
-        py=$(command -v "$item")
-        break
-    fi
-done
-[[ -n ${py:-} ]] || fail 'Установите Python 3.11, 3.12 или 3.13.' 'Install Python 3.11, 3.12, or 3.13.'
 if exists "$root" && ! managed_root; then collision "$root"; fi
 if exists "$root/current"; then
     managed_current || collision "$root/current"
@@ -91,8 +351,12 @@ if exists "$launcher" && [[ $(readlink "$launcher" || :) != "$root/current/start
     if exists "$legacy_desktop" && ! legacy_shortcut; then collision "$legacy_desktop"; fi
     migrate=1
 fi
-mkdir -p "$bin" "$apps" "$root"
-touch "$root/.vader5-install"
+mkdir -p "$bin" "$apps" "${root%/*}"
+if ! exists "$root"; then
+    mkdir -- "$root" || collision "$root"
+    (set -o noclobber; : > "$root/.vader5-install") || collision "$root/.vader5-install"
+fi
+managed_root || collision "$root"
 new=$(mktemp -d "$root/build.XXXXXXXX")
 # Never recursively delete a build directory: it may contain user files.
 trap 'say "Незавершённая сборка сохранена: $new" "Incomplete build retained: $new" >&2' EXIT
@@ -102,46 +366,9 @@ tail -n +"$line" "$0" | tar -xz -C "$new"
 printf '#!/bin/bash\ncd -- "$(dirname "$(readlink -f "$0")")" || exit 1\nexec %q -IB run.py "$@"\n' "$py" > "$new/start"
 chmod 755 "$new/start"
 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software "$new/start" --self-test
-"$py" -I - "$new" "$root" "$desktop" <<'PY'
-from pathlib import Path
-import sys
-new, root, desktop = map(Path, sys.argv[1:])
-def quote(p):
-    s = str(p).replace('%', '%%')
-    for ch in ('\\', '"', '$', '`'):
-        s = s.replace(ch, '\\'+ch)
-    return '"' + s.replace('\\', '\\\\') + '"'
-(new/'desktop').write_text(f"""[Desktop Entry]
-Type=Application
-Name=Vader5 Control
-Comment=Flydigi Vader 5 Pro
-Exec={quote(root/'current/start')}
-Icon={root}/current/qt/assets/vader5-icon.png
-Terminal=false
-Categories=Settings;HardwareSettings;
-X-Vader5-Control=true
-""", encoding='utf-8')
-PY
-# Delay migration until the new package has passed its startup self-test.
-# Retain the original GTK files, presets, and a copy of the exact old entry points.
-if (( migrate )); then
-    legacy_launcher || collision "$launcher"
-    if exists "$legacy_desktop" && ! legacy_shortcut; then collision "$legacy_desktop"; fi
-    backup=$(mktemp -d "$data/vader5-control-0.1-backup.XXXXXXXX")
-    cp -p -- "$launcher" "$backup/vader5-control"
-    if exists "$legacy_desktop"; then cp -p -- "$legacy_desktop" "$backup/"; fi
-    say "Сохранены ярлыки версии 0.1: $backup" "Saved 0.1 entry points: $backup"
-fi
 old=$(readlink "$root/current" || :)
-ln -s "$new" "$new/link"
+transaction install "$new"
 trap - EXIT
-mv -Tf "$new/link" "$root/current"
-ln -sfnT "$root/current/start" "$launcher"
-mv -fT "$new/desktop" "$desktop"
-if (( migrate )) && exists "$legacy_desktop"; then
-    # Remove only the unchanged known shortcut; all GTK app files remain intact.
-    if legacy_shortcut && cmp -s "$legacy_desktop" "$backup/${legacy_desktop##*/}"; then unlink "$legacy_desktop"; fi
-fi
 if [[ -n $old && $old != "$new" ]]; then
     say "Предыдущая сборка сохранена: $old" "Previous build retained: $old"
 fi
