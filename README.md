@@ -72,6 +72,9 @@ bash Vader5-Control-2.2.2-Linux-x86_64.run
 
 Launch **Vader5 Control** from the application menu or run `~/.local/bin/vader5-control`. To update, close the application and run the new installer. To uninstall, run the installer with `--uninstall`; user presets are kept. The app installer does not modify Steam, Padctl, udev rules or system services.
 
+
+**Upgrading from 0.1 (GTK):** The old app used `~/.local/share/vader5-control` and a regular launcher at `~/.local/bin/vader5-control`, whereas the new installer uses `~/.local/opt/vader5-control`. The installer can recognize the original 0.1 launcher and menu entry, back them up, and replace them after the new app passes its startup check. The original GTK files and user presets remain untouched. If an unknown or modified path is reported, inspect that exact path and move it to a backup location yourself; do not delete the whole application or configuration directory. For an older installer without this migration support (e.g. 2.2.2), close Vader5 Control, inspect the regular launcher and old `io.github.AltMugen.Vader5Control.desktop` entry, and move only those known legacy entry points out of their current locations before running the installer again. Keep `~/.config/vader5-control` and the old GTK files. This is separate from the Steam patch and driver installation.
+
 If you run from source, follow [START-RU.md](START-RU.md): create `.venv` and install `qt/requirements.txt`, then run `sh Vader5-Control.sh` (Linux) or `Vader5-Control.cmd` (Windows), or simply `python3 qt/app.py`. For the tester on Windows, place a trusted Flydigi-capable `SDL3.dll` in `gui`; on Linux use the installed driver SDL or system SDL3. Developer notes are in [qt/README.md](qt/README.md).
 
 ### First connection and lighting
@@ -171,6 +174,8 @@ bash Vader5-Control-2.2.2-Linux-x86_64.run
 ```
 
 Запуск — **Vader5 Control** в меню приложений или `~/.local/bin/vader5-control`. Для обновления закройте приложение и запустите новый установщик. Для удаления запустите установщик с параметром `--uninstall`; пользовательские пресеты сохранятся. Установщик приложения не меняет Steam, Padctl, правила udev и системные службы.
+
+**Обновление с 0.1 (GTK):** Старая программа использовала `~/.local/share/vader5-control` и обычный файл запуска `~/.local/bin/vader5-control`, новый установщик использует `~/.local/opt/vader5-control`. Установщик распознаёт оригинальный запускатель и ярлык 0.1, сохраняет их копии и заменяет после успешной проверки запуска новой программы. Файлы GTK и пользовательские пресеты остаются на месте. Если указан неизвестный или изменённый путь, проверьте его и вручную переместите в резервную папку, не удаляя приложение и настройки целиком. В старом установщике без поддержки миграции (например, 2.2.2) закройте Vader5 Control, проверьте обычный запускатель и старый ярлык `io.github.AltMugen.Vader5Control.desktop`, затем переместите только эти известные файлы в резервную папку и снова запустите установщик. Сохраните `~/.config/vader5-control` и старые файлы GTK. Это не затрагивает патч Steam и установку драйвера.
 
 Для запуска из исходников следуйте [START-RU.md](START-RU.md): создайте `.venv`, установите `qt/requirements.txt`, затем запустите `sh Vader5-Control.sh` (Linux) или `Vader5-Control.cmd` (Windows) либо просто `python3 qt/app.py`. Для тестера на Windows положите доверенную SDL3.dll с поддержкой Flydigi в `gui`; в Linux используется SDL из установленного драйвера или системная SDL3. Заметки для разработки — в [qt/README.md](qt/README.md).
 

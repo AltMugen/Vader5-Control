@@ -1,41 +1,94 @@
 #!/bin/bash
 set -euo pipefail
+# Do not assume the desktop application's language before it is installed.
+case ${LC_ALL:-${LC_MESSAGES:-${LANG:-C}}} in ru*) russian=1 ;; *) russian=0 ;; esac
+say() { if (( russian )); then echo "$1"; else echo "$2"; fi; }
+fail() { say "$1" "$2" >&2; exit 1; }
+exists() { [[ -e $1 || -L $1 ]]; }
+owned_file() { [[ -f $1 && ! -L $1 && -O $1 ]]; }
 if [[ $(uname -sm) != 'Linux x86_64' || $EUID == 0 ]]; then
-    echo 'Запустите установщик от обычного пользователя на Linux x86_64.' >&2
-    exit 1
+    fail 'Запустите установщик от обычного пользователя на Linux x86_64.' 'Run this installer as a regular user on Linux x86_64.'
 fi
 root="$HOME/.local/opt/vader5-control"
 bin="$HOME/.local/bin"
 apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 launcher="$bin/vader5-control"
 desktop="$apps/vader5-control.desktop"
+data="${XDG_DATA_HOME:-$HOME/.local/share}"
+legacy="$data/vader5-control"
+legacy_desktop="$apps/io.github.AltMugen.Vader5Control.desktop"
+managed_root() { [[ -d $root && ! -L $root && -O $root ]] && owned_file "$root/.vader5-install"; }
+managed_desktop() { owned_file "$desktop" && grep -qs '^X-Vader5-Control=true$' "$desktop"; }
+legacy_launcher() {
+    owned_file "$launcher" && [[ -x $launcher ]] && [[ -d $legacy && ! -L $legacy && -O $legacy ]] &&
+        owned_file "$legacy/app.py" && owned_file "$legacy/backend.py" && owned_file "$legacy/style.css" &&
+        cmp -s "$launcher" <(printf '#!/bin/sh\nexec python3 "%s/app.py" "$@"\n' "$legacy")
+}
+legacy_shortcut() {
+    owned_file "$legacy_desktop" && cmp -s "$legacy_desktop" <(cat <<LEGACY
+[Desktop Entry]
+Type=Application
+Name=Vader5 Control
+Comment=Flydigi Vader 5 Pro settings
+Exec="$HOME/.local/bin/vader5-control"
+Icon=io.github.AltMugen.Vader5Control
+Terminal=false
+StartupWMClass=io.github.AltMugen.Vader5Control
+Categories=Settings;HardwareSettings;
+LEGACY
+    )
+}
+collision() {
+    fail "Путь установки занят: $1. Ничего не удалено. Проверьте путь; инструкция по обновлению с 0.1 в README." \
+        "Installation path is occupied: $1. Nothing was removed. Check this path; see README for upgrading from 0.1."
+}
+
 if [[ ${1:-} == --uninstall ]]; then
     [[ -f "$root/.vader5-install" ]] || { echo 'Установка не найдена.'; exit 1; }
+    # Do not destroy unrecognized top-level files in a managed directory.
+    shopt -s nullglob dotglob
+    for item in "$root"/*; do
+        case $item in
+            "$root/.vader5-install") ;;
+            "$root/current")
+                current=$(readlink "$item" || :)
+                [[ $current == "$root"/build.???????? && -d $current && ! -L $current && -O $current ]] || collision "$item" ;;
+            "$root"/build.????????)
+                [[ -d $item && ! -L $item && -O $item ]] && owned_file "$item/run.py" || collision "$item" ;;
+            *) collision "$item" ;;
+        esac
+    done
     if [[ $(readlink "$launcher" || :) == "$root/current/start" ]]; then unlink "$launcher"; fi
-    if grep -qs '^X-Vader5-Control=true$' "$desktop"; then unlink "$desktop"; fi
+    if managed_desktop; then unlink "$desktop"; fi
     rm -rf -- "$root"
-    echo 'Vader5 Control удалён. Пользовательские пресеты сохранены.'
+    say 'Vader5 Control удалён. Пользовательские пресеты сохранены.' 'Vader5 Control uninstalled. User presets were kept.'
     exit 0
 fi
-[[ $# == 0 ]] || { echo 'Поддерживается только --uninstall'; exit 1; }
+[[ $# == 0 ]] || fail 'Поддерживается только --uninstall' 'Only --uninstall is supported.'
 for item in python3.13 python3.12 python3.11 python3; do
     if "$item" -I -c 'import sys,tomllib,ctypes; assert (3,11)<=sys.version_info[:2]<=(3,13)' 2>/dev/null; then
         py=$(command -v "$item")
         break
     fi
 done
-[[ -n ${py:-} ]] || { echo 'Установите Python 3.11, 3.12 или 3.13.' >&2; exit 1; }
-if [[ -L $root || ( -e $root && ! -f $root/.vader5-install ) ||
-      ( -e $launcher && $(readlink "$launcher" || :) != "$root/current/start" ) ]] ||
-      { [[ -e $desktop ]] && ! grep -qs '^X-Vader5-Control=true$' "$desktop"; }; then
-    echo 'Путь установки занят. Проверьте ~/.local/opt/vader5-control и ярлыки.' >&2
-    exit 1
+[[ -n ${py:-} ]] || fail 'Установите Python 3.11, 3.12 или 3.13.' 'Install Python 3.11, 3.12, or 3.13.'
+if exists "$root" && ! managed_root; then collision "$root"; fi
+if exists "$root/current"; then
+    current=$(readlink "$root/current" || :)
+    [[ $current == "$root"/build.???????? && -d $current && ! -L $current && -O $current ]] || collision "$root/current"
+fi
+if exists "$desktop" && ! managed_desktop; then collision "$desktop"; fi
+migrate=0
+if exists "$launcher" && [[ $(readlink "$launcher" || :) != "$root/current/start" ]]; then
+    legacy_launcher || collision "$launcher"
+    if exists "$legacy_desktop" && ! legacy_shortcut; then collision "$legacy_desktop"; fi
+    migrate=1
 fi
 mkdir -p "$bin" "$apps" "$root"
 touch "$root/.vader5-install"
 new=$(mktemp -d "$root/build.XXXXXXXX")
 trap 'rm -rf -- "$new"' EXIT
-echo 'Распаковка Vader5 Control…'
+say 'Распаковка Vader5 Control…' 'Extracting Vader5 Control…'
 line=$(awk '/^__ARCHIVE__$/ { print NR+1; exit }' "$0")
 tail -n +"$line" "$0" | tar -xz -C "$new"
 printf '#!/bin/bash\ncd -- "$(dirname "$(readlink -f "$0")")" || exit 1\nexec %q -IB run.py "$@"\n' "$py" > "$new/start"
@@ -61,13 +114,27 @@ Categories=Settings;HardwareSettings;
 X-Vader5-Control=true
 """, encoding='utf-8')
 PY
+# Delay migration until the new package has passed its startup self-test.
+# Retain the original GTK files, presets, and a copy of the exact old entry points.
+if (( migrate )); then
+    legacy_launcher || collision "$launcher"
+    if exists "$legacy_desktop" && ! legacy_shortcut; then collision "$legacy_desktop"; fi
+    backup=$(mktemp -d "$data/vader5-control-0.1-backup.XXXXXXXX")
+    cp -p -- "$launcher" "$backup/vader5-control"
+    if exists "$legacy_desktop"; then cp -p -- "$legacy_desktop" "$backup/"; fi
+    say "Сохранены ярлыки версии 0.1: $backup" "Saved 0.1 entry points: $backup"
+fi
 old=$(readlink "$root/current" || :)
 ln -s "$new" "$new/link"
 trap - EXIT
 mv -Tf "$new/link" "$root/current"
 ln -sfnT "$root/current/start" "$launcher"
 mv -fT "$new/desktop" "$desktop"
+if (( migrate )) && exists "$legacy_desktop"; then
+    # Remove only the unchanged known shortcut; all GTK app files remain intact.
+    if legacy_shortcut && cmp -s "$legacy_desktop" "$backup/${legacy_desktop##*/}"; then unlink "$legacy_desktop"; fi
+fi
 if [[ $old == "$root"/build.???????? && $old != "$new" && -f $old/run.py && ! -d $old/factory/dist && ! -d $old/factory/cache ]]; then rm -rf -- "$old"; fi
-echo 'Vader5 Control установлен. Запустите из меню приложений или ~/.local/bin/vader5-control.'
+say 'Vader5 Control установлен. Запустите из меню приложений или ~/.local/bin/vader5-control.' 'Vader5 Control installed. Launch it from the application menu or ~/.local/bin/vader5-control.'
 exit 0
 __ARCHIVE__
