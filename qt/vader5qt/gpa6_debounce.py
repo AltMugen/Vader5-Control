@@ -51,7 +51,16 @@ def read(receiver, snapshot, *, require_access=False):
         return None
     if slot != snapshot.config.profile:
         raise protocol.DeviceError('rgb_profile')
-    got, fingerprint, raw = receiver.read_ram_gpa6(KIND, expected_slot=slot)
+    try:
+        got, fingerprint, raw = receiver.read_ram_gpa6(KIND, expected_slot=slot)
+    except protocol.DeviceError as error:
+        # A3 can settle between the inner digest and page. Only a changed
+        # DBCF digest in the same slot warrants treating this as stale data.
+        if error.key == 'rgb_checksum':
+            latest = receiver.gpa6_ram_info(KIND)
+            if latest[:2] == (slot, total) and latest[2] != crc:
+                raise protocol.DeviceError('rgb_stale') from error
+        raise
     if (got, fingerprint) != (slot, (slot, total, crc)):
         raise protocol.DeviceError('rgb_stale')
     if len(raw) != 8 or raw[:5] != b'DBCF\x01' or raw[5] > 1 or raw[6] > FAILED or raw[7]:
