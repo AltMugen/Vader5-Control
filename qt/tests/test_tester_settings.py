@@ -191,6 +191,35 @@ class TesterSettingsTests(unittest.TestCase):
         self.assertEqual(self.bridge.testerButtons, [])
         self.assertFalse(self.bridge.testerRunning)
 
+    def test_tester_copies_mutable_sample_containers_between_polls(self):
+        self.bridge.setPage(4)
+        self.bridge.startTester()
+        sample = {'axes': [0.0] * 6, 'pressed': {'a'},
+                  'motion': {'gyro': [1.0, 2.0, 3.0], 'accel': [4.0, 5.0, 6.0]},
+                  'battery': 80, 'firmware': '7.2.2.8'}
+        self.reader.samples.append(sample)
+        self.bridge.pollTester()
+        events = []
+        for name in ('Buttons', 'Axes', 'Motion', 'Meta'):
+            getattr(self.bridge, f'tester{name}Changed').connect(lambda n=name: events.append(n))
+        # The reader may reuse and mutate its own containers. The bridge's
+        # previous snapshot must remain independent until next poll.
+        sample['axes'][0] = 0.00001
+        sample['pressed'].clear()
+        sample['motion']['gyro'][1] = 0.00001
+        sample['motion']['accel'][2] = 0.00001
+        self.assertEqual(self.bridge.testerAxes[0], 0.0)
+        self.assertEqual(self.bridge.testerButtons, ['a'])
+        self.assertEqual(self.bridge.testerGyro, [1.0, 2.0, 3.0])
+        self.assertEqual(self.bridge.testerAccel, [4.0, 5.0, 6.0])
+        self.reader.samples.append(sample)
+        self.bridge.pollTester()
+        self.assertCountEqual(events, ('Buttons', 'Axes', 'Motion'))
+        self.assertEqual(self.bridge.testerAxes[0], 0.00001)
+        self.assertEqual(self.bridge.testerButtons, [])
+        self.assertEqual(self.bridge.testerGyro[1], 0.00001)
+        self.assertEqual(self.bridge.testerAccel[2], 0.00001)
+
     def test_tester_disconnect_and_restart_clear_last_sample(self):
         events = []
         for name in ('Buttons', 'Axes', 'Motion', 'Meta'):
