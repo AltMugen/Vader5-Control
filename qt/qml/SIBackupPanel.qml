@@ -72,6 +72,6 @@ Rectangle {
         BackupButton { objectName:"siBackupStart"; primary:true; text:panel.tr("Создать резервную копию SI");enabled:!!panel.backupState.ready&&!panel.backupState.adminNeeded&&(!panel.backupState.current||currentOpt.checked)&&filename.text.length>0;onClicked:confirm.open() }
         Label { objectName:"siBackupStatus";visible:!!panel.backupState.status&&!(panel.backupState.adminNeeded&&panel.backupState.status==="SI требует прав администратора. Устройство не переключено в BR23.");Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textMain;text:panel.tr(panel.backupState.status||"") }
         Label { visible:!!panel.backupState.output;Layout.fillWidth:true;wrapMode:Text.WrapAnywhere;color:panel.theme.textDim;text:panel.backupState.output||"" }
-        Label { visible:!firmware.externalPending && !!panel.backupState.output && !!panel.backupState.log;Layout.fillWidth:true;wrapMode:Text.WrapAnywhere;color:panel.theme.textDim;text:panel.backupState.log||"";font.family:"monospace";font.pixelSize:11 }
+        Label { visible:!firmware.externalPending && !!panel.backupState.log;Layout.fillWidth:true;wrapMode:Text.WrapAnywhere;color:panel.theme.textDim;text:panel.backupState.log||"";font.family:"monospace";font.pixelSize:11 }
     }
 }

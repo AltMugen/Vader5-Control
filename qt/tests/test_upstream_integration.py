@@ -123,6 +123,14 @@ class ProtocolTests(FirmwareTestBase):
             self.assertTrue(c.nativePlan['retryStep'])
             self.assertFalse(c.nativePlan['canFlash'])
 
+    def test_unknown_si_after_write_never_retries(self):
+        with tempfile.TemporaryDirectory() as d:
+            c=self.finish(d,'si','Starting native Go SI update\nSI state uncertain: keep power connected, do not retry automatically: error',1)
+            plan=c.nativePlan
+            self.assertTrue(plan['uncertain'])
+            self.assertIn('Не отключайте',plan['siPostwriteResult'])
+            self.assertFalse(plan['siPrewriteResult'] or plan['retryStep'] or plan['canFlash'])
+
     def test_backup_integrity_and_preflight(self):
         with tempfile.TemporaryDirectory() as d:
             c=self.finish(d,'si','remove backup preflight link: Sharing violation',1)

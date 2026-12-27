@@ -13,7 +13,12 @@ except ImportError:  # pragma: no cover - offline tests may only have PyQt6
 
 _RAW = r'''
 Подробности|||Details
-Не удалось подготовить резервную копию SI. Запись не началась. Проверьте права и поддержку жёстких ссылок в каталоге бэкапов.|||SI backup preparation failed before writing. Check permissions and hard link support in the backup directory.
+Бэкап SI сохранён и проверен. Возврат геймпада не подтверждён. Сохраните журнал и проверьте режим устройства. Не повторяйте операцию автоматически.|||SI backup saved and verified. Controller return is unconfirmed. Keep the log and check the device mode. Do not retry automatically.
+Файл уже существует. Выберите другое имя для резервной копии SI. Исходный файл не изменён.|||File already exists. Choose a different SI backup name. The original file is unchanged.
+Файл бэкапа SI уже существует или недоступен для проверки. Проверьте права и выберите новое имя. BR23 не включался.|||The SI backup file already exists or could not be checked. Check permissions and choose a new name. BR23 was not entered.
+Не удалось создать жёсткую ссылку для бэкапа SI. Проверьте права и используйте файловую систему с поддержкой жёстких ссылок. BR23 не включался.|||Could not create a hard link for the SI backup. Check permissions and use a file system that supports hard links. BR23 was not entered.
+Не удалось удалить тестовую ссылку для бэкапа SI. Проверьте права и блокировку файлов в каталоге бэкапов. BR23 не включался.|||Could not remove the test link for the SI backup. Check permissions and file locks in the backup directory. BR23 was not entered.
+Состояние SI после начала записи неизвестно. Не отключайте питание или USB, не перезапускайте устройство и не повторяйте прошивку. Сохраните бэкап и журнал.|||SI state is unknown after writing started. Keep power and USB connected. Do not restart the device or repeat the update. Keep the backup and log.
 Для чтения SI попробуйте другой USB-порт на отдельном USB-контроллере. Режим BR23 не включался.|||For SI backup, try another port on a separate USB host controller. BR23 mode was not entered.
 В upstream v0.2.0 от savely-krasovsky проверены Main, RF и приёмник. Версия Main 7.2.2.8 совпадает у разных сборок и не определяет установленный образ. SI в комплект не входит.|||Main, RF and receiver images were checked for savely-krasovsky v0.2.0. Several builds report Main 7.2.2.8, so the version cannot identify the installed image. SI is separate.
 Геймпад F5 не найден. Проверьте подключение и повторите считывание версий.|||F5 controller not found. Check the connection and read the versions again.

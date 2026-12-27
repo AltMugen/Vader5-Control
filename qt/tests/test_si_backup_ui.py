@@ -57,6 +57,51 @@ class SIBackupTests(TestCase):
             self.identity('7.1.5.4','3.5.1.8');self.fw.startSIBackup('bad.bin',False);marker=self.fw._active_marker()
             (self.root/'active'/'output.log').write_text('Access denied')
             (self.root/'active'/'done.json').write_text(json.dumps({'token':marker['token'],'exit_code':1}));self.fw._poll_external();self.assertFalse(self.fw.siBackup['ready']);self.assertIn('не подтверждено',self.fw.siBackup['status']);self.assertFalse(Path(marker['si_backup']).exists())
+    def test_existing_file_refused_before_launch(self):
+        output=Path(self.fw.siBackup['directory'])/'existing.bin'
+        output.parent.mkdir(mode=0o700)
+        output.write_bytes(b'keep')
+        with mock.patch.object(self.fw,'_windows_si_admin',return_value=True),mock.patch.object(self.fw,'_native_check_artifacts'),mock.patch.object(self.fw,'_launch_external') as launch:
+            self.fw.startSIBackup(output.name,False)
+            launch.assert_not_called()
+        self.assertIn('Выберите другое имя',self.fw.siBackup['status'])
+        self.assertEqual(output.read_bytes(),b'keep')
+        self.assertFalse(self.fw.siBackup['output'])
+        self.assertTrue(self.fw.siBackup['ready'])
+
+    def test_backup_destination_failures_are_before_entry(self):
+        for error,reason in (
+            ('backup destination already exists or could not be checked','новое имя'),
+            ('backup directory must support exclusive atomic publication: not supported','жёстких ссылок'),
+            ('remove backup preflight link: Sharing violation','удалить тестовую ссылку'),
+        ):
+            with self.subTest(error=error):
+                self.fw._si_backup_pending=str(self.root/'new.bin')
+                self.fw._terminal_dir.mkdir()
+                self.fw._external_output=error
+                self.fw._finish_external(1)
+                self.assertIn(reason,self.fw.siBackup['status'])
+                self.assertFalse(self.fw.siBackup['output'])
+                self.assertEqual(self.fw.siBackup['log'],error)
+                self.assertFalse(self.fw.nativePlan['uncertain'])
+                self.assertFalse(self.fw.siBackup['ready'])
+                self.assertIn(reason,self.fw._si_initial_prewrite_failure_hint(error))
+                for evidence in ('Switching to BR23','entering BR23','Starting native Go SI update','SI_PREWRITE_RETURN_UNVERIFIED backup_saved=false'):
+                    self.assertFalse(self.fw._si_backup_preflight_hint(evidence+'\n'+error))
+
+    def test_saved_backup_is_distinct_from_confirmed_return(self):
+        output=self.root/'good.bin'
+        output.write_bytes(bytes(524288))
+        digest=hashlib.sha256(output.read_bytes()).hexdigest()
+        self.fw._si_backup_pending=str(output)
+        self.fw._terminal_dir.mkdir()
+        self.fw._external_output=f'Private full SI backup saved and verified: 524288 bytes, SHA-256 {digest}.\nbackup saved, but normal controller return not verified'
+        self.fw._finish_external(1)
+        self.assertEqual(self.fw.siBackup['output'],str(output))
+        self.assertIn('Возврат геймпада не подтверждён',self.fw.siBackup['status'])
+        self.assertTrue(self.fw.nativePlan['uncertain'])
+        self.assertFalse(self.fw.siBackup['ready'])
+
     def test_launch_error_no_retry(self):
         with mock.patch.object(firmware,'_platform_name',return_value='linux'),mock.patch.object(firmware,'_which',return_value='/usr/bin/sudo'),mock.patch.object(firmware,'find_linux_terminal',return_value=['terminal']),mock.patch.object(firmware,'_spawn_detached',side_effect=OSError('cancelled')) as spawn,mock.patch.object(self.fw,'_native_check_artifacts'):
             self.fw.startSIBackup('cancel.bin',False)

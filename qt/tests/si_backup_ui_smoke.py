@@ -33,6 +33,14 @@ def main(output):
             click('siBackupAction');assert find('siBackupStart').isVisible();assert not find('nativeFirmwarePlan').isVisible();assert find('firmwareTabs').property('count')==3
             for lang in ('ru','en'):
                 bridge.setLanguage(lang);identity('7.1.5.4','3.5.1.8');assert find('siBackupStart').property('enabled');assert find('siBackupLoaderDownload').property('text')==('Download or verify loader' if lang=='en' else 'Скачать или проверить загрузчик');assert win.grabWindow().save(str(out/f'legacy-{lang}.png'))
+                for error,ru,en in (
+                    ('backup destination already exists or could not be checked','новое имя','new name'),
+                    ('backup directory must support exclusive atomic publication: not supported','жёстких ссылок','hard links'),
+                    ('remove backup preflight link: Sharing violation','удалить тестовую ссылку','remove the test link')):
+                    fw._set_backup_status(fw._si_backup_preflight_hint(error));wait(.1)
+                    status=find('siBackupStatus')
+                    assert status.isVisible() and (ru if lang=='ru' else en) in status.property('text')
+                fw._set_backup_status('')
                 identity('7.2.2.8','3.6.0.5');assert not find('siBackupStart').property('enabled');find('siBackupCurrentOptIn').setProperty('checked',True);wait();assert find('siBackupStart').property('enabled');assert win.grabWindow().save(str(out/f'current-{lang}.png'))
                 identity('7.2.2.8','3.5.1.8');assert not find('siBackupStart').property('enabled');assert win.grabWindow().save(str(out/f'mismatch-{lang}.png'))
             with patch.object(firmware,'_platform_name',return_value='win32'),patch.object(fw,'_windows_si_admin',return_value=False):

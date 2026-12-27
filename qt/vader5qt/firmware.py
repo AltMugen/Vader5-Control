@@ -803,6 +803,7 @@ class FirmwareController(QObject):
     def startSIBackup(self,filename,current_confirmed):
         view=self.siBackup
         if not view['ready'] or (view['current'] and not current_confirmed): return
+        self._si_backup_log=self._si_backup_output=''
         if view['adminNeeded']:
             self._set_backup_status(self._si_admin_message());return
         # All backups are private files in our own directory. No path traversal,
@@ -816,8 +817,10 @@ class FirmwareController(QObject):
             self._native_check_artifacts(check_files=False)
             native.verify_files({'loader': self._backup_loader})
             directory.mkdir(mode=0o700,parents=True,exist_ok=True)
-            if directory.is_symlink() or output.exists() or output.is_symlink():
+            if directory.is_symlink() or output.is_symlink():
                 raise FirmwareError('Резервная копия уже существует или путь небезопасен.')
+            if output.exists():
+                raise FirmwareError('Файл уже существует. Выберите другое имя для резервной копии SI. Исходный файл не изменён.')
             if os.name!='nt' and directory.stat().st_mode & 0o077:
                 raise FirmwareError('Каталог резервных копий должен быть приватным (0700).')
             name=_platform_name()
@@ -833,8 +836,6 @@ class FirmwareController(QObject):
             command=[executable,'backup-si']+(['--current-main'] if view['current'] else [])+[staged['loader'].path,str(output)]
             argv=terminal+([sudo,'--'] if sudo else [])+command
             self._si_backup_pending=str(output)
-            self._si_backup_output=str(output)
-            self._si_backup_log=''
             self._si_backup_name=filename
             self._launch_external(argv,console,start)
         except (OSError,ValueError,native.PlanError,FirmwareError) as error:
@@ -843,7 +844,7 @@ class FirmwareController(QObject):
             self._set_backup_status(str(error));return
         self._native_identity=None;self._native_dry=None
         self._set_backup_status('Чтение SI в видимом терминале. Прошивка не записывается. Не отключайте USB и питание.')
-        self._append_journal('action','SI backup: открыт терминал',command=format_command(argv),text=self._si_backup_output)
+        self._append_journal('action','SI backup: открыт терминал',command=format_command(argv),text=str(output))
         self.nativePlanChanged.emit()
 
     @Slot()
@@ -1260,14 +1261,35 @@ class FirmwareController(QObject):
     @staticmethod
     def _si_admin_refusal(output):
         return ('SI requires an elevated Administrator process on Windows. The controller has NOT been switched to BR23 by this operation.' in output
-                and 'No flash write attempted' in output and 'Switching to BR23' not in output)
+                and 'No flash write attempted' in output and FirmwareController._si_before_entry(output))
+
+    @staticmethod
+    def _si_before_entry(output):
+        low=output.lower()
+        return not FirmwareController._write_evidence(output) and not any(marker in low for marker in (
+            'switching to br23', 'entering br23', 'si_prewrite_return_', 'si_noop_return_',
+            'automatic reset not attempted', 'original controller returned at'))
+
+    @staticmethod
+    def _si_backup_preflight_hint(output):
+        # prepareBackupDestination runs before entry for both flash and backup-si.
+        if not FirmwareController._si_before_entry(output):
+            return ''
+        low=output.lower()
+        if 'backup destination already exists or could not be checked' in low:
+            return 'Файл бэкапа SI уже существует или недоступен для проверки. Проверьте права и выберите новое имя. BR23 не включался.'
+        if 'backup directory must support exclusive atomic publication:' in low:
+            return 'Не удалось создать жёсткую ссылку для бэкапа SI. Проверьте права и используйте файловую систему с поддержкой жёстких ссылок. BR23 не включался.'
+        if 'remove backup preflight link:' in low:
+            return 'Не удалось удалить тестовую ссылку для бэкапа SI. Проверьте права и блокировку файлов в каталоге бэкапов. BR23 не включался.'
+        return ''
 
     @staticmethod
     def _si_initial_prewrite_failure_hint(output):
         """Only explicit native pre-loader/read failures before erase/program.
         BR23 may remain active; a successful automatic reset is not inferred.
         """
-        if FirmwareController._si_admin_refusal(output) and not FirmwareController._write_evidence(output):
+        if FirmwareController._si_admin_refusal(output):
             return FirmwareController._si_admin_message()
         if FirmwareController._si_isolation_preentry_failure(output):
             return 'USB-шина занята другими устройствами. Запись SI не началась, режим загрузчика не включался. Попробуйте другой USB-порт или отдельный контроллер, затем нажмите «Повторить шаг».'
@@ -1275,10 +1297,8 @@ class FirmwareController(QObject):
         if (FirmwareController._write_evidence(output) or
                 'si_prewrite_return_' in low or 'si_noop_return_' in low):
             return ''
-        if ('switching to br23' not in low and any(marker in low for marker in (
-                'remove backup preflight link:', 'backup directory must support exclusive atomic publication:',
-                'backup destination already exists or could not be checked'))):
-            return 'Не удалось подготовить резервную копию SI. Запись не началась. Проверьте права и поддержку жёстких ссылок в каталоге бэкапов.'
+        if hint:=FirmwareController._si_backup_preflight_hint(output):
+            return hint
         if 'br23 disk interface did not appear at the original usb location' in low:
             prefix='Windows не обнаружила диск BR23 на исходном порту.'
         elif ('pre-write si storage not ready; public ram loader not established; no flash erase/program, automatic reset not attempted' in low):
@@ -1296,6 +1316,8 @@ class FirmwareController(QObject):
     @staticmethod
     def _si_postwrite_failure_hint(output):
         low=output.lower()
+        if 'si state uncertain: keep power connected, do not retry automatically' in low:
+            return 'Состояние SI после начала записи неизвестно. Не отключайте питание или USB, не перезапускайте устройство и не повторяйте прошивку. Сохраните бэкап и журнал.'
         if 'program finished but postflight verification failed; keep power connected, do not retry writes or reset' not in low:
             return ''
         return 'Запись SI завершилась, но итоговая сверка не подтверждена. Не отключайте питание или USB, не перезапускайте и не повторяйте прошивку. Сохраните бэкап и журнал; нужна отдельная проверка чтением.'
@@ -1451,25 +1473,29 @@ class FirmwareController(QObject):
             message='SI уже соответствует заводскому образу. Запись не требовалась; считайте версии снова.'
         if backup:
             self._si_backup_pending=None
-            self._si_backup_output=str(backup)
+            saved=self._si_saved_backup_matches(self._last_output,backup,allow_private=True)
+            self._si_backup_output=str(backup) if saved else ''
             self._si_backup_log=self._last_output
             self._cleanup_native_staging()
             self._native_identity=None;self._native_dry=None
             # Success requires native CLI's verified return AND saved output proof.
-            if (code==0 and self._si_saved_backup_matches(self._last_output,backup,allow_private=True)
-                    and 'Original controller returned at' in self._last_output):
+            if code==0 and saved and 'Original controller returned at' in self._last_output:
                 message='Резервная копия SI сохранена и проверена; обычный режим восстановлен. Прошивка не записывалась.'
                 self._si_backup_name='SI-backup-'+secrets.token_hex(5)+'.bin'
             elif code==75 and self._last_output.startswith('F5_USB_PREFLIGHT_REFUSED:'):
                 pass  # The worker refused before spawning the CLI.
             elif self._si_admin_refusal(self._last_output):
                 message=self._si_admin_message()
+            elif code and (hint:=self._si_backup_preflight_hint(self._last_output)):
+                message=hint
             elif self._si_isolation_preentry_failure(self._last_output):
                 message='Для чтения SI попробуйте другой USB-порт на отдельном USB-контроллере. Режим BR23 не включался.'
             else:
                 self._native_uncertain=True
                 self._si_backup_reinspect=True
                 message='Чтение SI не подтверждено полностью. Прошивка не записывалась; режим устройства может быть неизвестен. Сохраните журнал, выполните inspect. Не повторяйте автоматически.'
+                if saved:
+                    message='Бэкап SI сохранён и проверен. Возврат геймпада не подтверждён. Сохраните журнал и проверьте режим устройства. Не повторяйте операцию автоматически.'
                 code=-1
             self._last_exit_code=int(code) if code is not None else -1
             self._set_backup_status(message)
