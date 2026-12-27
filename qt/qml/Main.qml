@@ -37,6 +37,7 @@ ApplicationWindow {
         function onMappingChanged() { if (stack.currentIndex === 8 && !bridge.mappingState.visible) root.navigate(0) }
         function onExperimentalChanged() { if (!bridge.experimental && stack.currentIndex >= 5 && stack.currentIndex <= 8) root.navigate(0) }
     }
+    readonly property var news: typeof releaseNews !== "undefined" ? releaseNews : null
     readonly property var appUpdater: typeof applicationUpdater !== "undefined" ? applicationUpdater : null
     Connections {
         target:root.appUpdater
@@ -123,7 +124,7 @@ ApplicationWindow {
         return [
             tr("Обзор устройства"), tr("Подсветка"), tr("Прошивки"), tr("О программе"),
             tr("Тестер ввода"), root.width < 1100 ? tr("Стики и настройки") : tr("Стики и аппаратные настройки"),
-            tr("Триггеры"), tr("Вибрация"), tr("Маппинги"), tr("Настройки приложения")
+            tr("Триггеры"), tr("Вибрация"), tr("Маппинги"), tr("Настройки приложения"), tr("Что нового")
         ][index] || ""
     }
 
@@ -220,6 +221,7 @@ ApplicationWindow {
                         {"title": tr("Маппинги"), "page": 8},
                         {"section": tr("СИСТЕМА"), "title": tr("Прошивки"), "page": 2},
                         {"title": tr("Настройки"), "page": 9},
+                        {"title": tr("Что нового"), "page": 10},
                         {"title": tr("О программе"), "page": 3}
                     ]
                     delegate: ColumnLayout {
@@ -229,6 +231,7 @@ ApplicationWindow {
                         spacing: 4
                         visible: (modelData.page < 5 || modelData.page > 8 || bridge.experimental)
                               && (modelData.page !== 8 || bridge.mappingState.visible)
+                              && (modelData.page !== 10 || !!root.news)
                         Label {
                             visible: !!navGroup.modelData.section
                             text: navGroup.modelData.section || ""
@@ -245,7 +248,7 @@ ApplicationWindow {
                             hoverEnabled: true
                             Layout.fillWidth: true
                             Layout.preferredHeight: root.height < 720 ? 31 : 40
-                            Accessible.name: navGroup.modelData.title
+                            Accessible.name: navGroup.modelData.title + (navGroup.modelData.page === 10 && root.news && root.news.unreadCount > 0 ? " · " + root.tr("Непрочитанные новости") : "")
                             onClicked: root.navigate(navGroup.modelData.page)
                             background: Rectangle {
                                 radius: 8
@@ -266,6 +269,13 @@ ApplicationWindow {
                                 Image { Layout.leftMargin: 5; source: "nav" + navGroup.modelData.page + ".svg"; Layout.preferredWidth: 18; Layout.preferredHeight: 18; opacity: nav.active ? 1 : 0.72 }
                                 Label { Layout.fillWidth: true; text: navGroup.modelData.title; color: nav.active ? root.accent : root.textDim; font.pixelSize: navGroup.modelData.page === 8 ? 12 : 13; elide: Text.ElideRight }
                                 Label { Layout.rightMargin: 5; visible: root.pageBeta(navGroup.modelData.page); text: "β"; color: root.textDim; font.pixelSize: 11 }
+                                Rectangle {
+                                    objectName: navGroup.modelData.page === 10 ? "newsUnreadDot" : ""
+                                    Layout.rightMargin: 6
+                                    Layout.preferredWidth: 8; Layout.preferredHeight: 8
+                                    radius: 4; color: root.accent
+                                    visible: navGroup.modelData.page === 10 && !!root.news && root.news.unreadCount > 0
+                                }
                             }
                         }
                     }
@@ -380,7 +390,7 @@ ApplicationWindow {
                     }
                     ActionButton {
                         implicitWidth: 118
-                        visible: stack.currentIndex !== 0 && stack.currentIndex !== 1 && stack.currentIndex !== 3 && stack.currentIndex !== 9
+                        visible: stack.currentIndex !== 0 && stack.currentIndex !== 1 && stack.currentIndex !== 3 && stack.currentIndex !== 9 && stack.currentIndex !== 10
                         text: tr("Обновить")
                         enabled: !bridge.busy
                         onClicked: bridge.readDevice()
@@ -412,6 +422,7 @@ ApplicationWindow {
                     theme: root
                     onExperimentalToggled: bridge.setExperimental(checked)
                 }
+                NewsPage { theme: root; news: root.news }
             }
 
             Rectangle {

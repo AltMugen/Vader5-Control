@@ -29,6 +29,7 @@ def main():
     from vader5qt.firmware import FirmwareController
     from vader5qt.i18n import I18n
     from vader5qt.app_updates_qt import UpdateController
+    from vader5qt.release_news_qt import NewsController
     from vader5qt import elevation, native_flasher as native
 
     app = QGuiApplication(sys.argv)
@@ -86,6 +87,8 @@ def main():
     updater = UpdateController(app,prefs_path=lock_dir / 'update-preferences.json')
     app.setApplicationVersion(updater.currentVersion)
     engine.rootContext().setContextProperty('applicationUpdater', updater)
+    news = NewsController(app, cache_path=lock_dir / 'release-news.json')
+    engine.rootContext().setContextProperty('releaseNews', news)
     bridge = Bridge()
     firmware.bind_bridge(bridge)
     config = (os.environ.get('APPDATA') if sys.platform == 'win32'
@@ -136,7 +139,10 @@ def main():
         QTimer.singleShot(200, app.quit)
     else:
         from PySide6.QtCore import QTimer
-        QTimer.singleShot(800, updater.checkAtStartup)
+        def check_public_releases():
+            updater.checkAtStartup()
+            news.checkAtStartup(updater.automatic)
+        QTimer.singleShot(800, check_public_releases)
     return app.exec()
 
 

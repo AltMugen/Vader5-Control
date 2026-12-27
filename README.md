@@ -32,6 +32,7 @@ Configuration utility and SDL3 fixes for **Flydigi Vader 5 Pro** on Windows and 
 - **Portable Windows build**: extract the whole ZIP and run `Vader5-Control.exe`; Python, Qt and SDL are bundled.
 - **Linux installer**: per-user installation with an application menu shortcut and `--uninstall`; it keeps presets and leaves Steam, Padctl, udev rules and system services unchanged.
 - **Qt Quick interface**: simplified navigation, collapsible diagnostics, unified color picker with palette/RGB/HEX and smooth previews.
+- **What’s new**: application and AltMugen firmware release notes from GitHub, a sidebar unread indicator and an offline cache. News follows the existing startup update-check preference; manual refresh remains available. No update is installed from this page.
 - **Lighting**: named local presets that survive restarts, ready-made effects that replace each other instead of stacking, corrected active-mode detection.
 - **Linux**: Steam Native / Padctl mode switching in Overview when the driver components are configured.
 - **Tester**: SDL input tester for buttons, sticks, triggers and available motion sensors; it only checks input and does not change controller settings.
@@ -135,6 +136,7 @@ For a native 7.1.5.4 → 7.2.2.8 transition, the required order is **RF 1.0.4.8 
 - **Переносимая сборка для Windows**: распакуйте весь ZIP и запустите `Vader5-Control.exe`; Python, Qt и SDL уже внутри.
 - **Установщик для Linux**: установка от пользователя с ярлыком в меню приложений и удалением через `--uninstall`; пресеты сохраняются, Steam, Padctl, правила udev и системные службы не меняются.
 - **Интерфейс Qt Quick**: упрощённая навигация, сворачиваемая диагностика, единое меню выбора цвета с палитрой/RGB/HEX и плавные предпросмотры.
+- **Что нового**: заметки о релизах приложения и прошивок AltMugen из GitHub, индикатор непрочитанного в боковом меню и локальный кэш. Новости используют существующую настройку проверки обновлений при запуске; ручное обновление списка доступно всегда. Установка обновлений с этой страницы не выполняется.
 - **Подсветка**: именованные локальные пресеты, которые сохраняются после перезапуска, готовые эффекты заменяют друг друга без наслоения, исправлено определение активного режима.
 - **Linux**: переключение режимов Steam Native / Padctl в «Обзоре», если компоненты драйвера настроены.
 - **Тестер**: SDL-тестер ввода кнопок, стиков, триггеров и доступных датчиков движения; он только проверяет ввод и не меняет настройки геймпада.

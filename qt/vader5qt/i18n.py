@@ -12,6 +12,31 @@ except ImportError:  # pragma: no cover - offline tests may only have PyQt6
 
 
 _RAW = r'''
+Что нового|||What's new
+Непрочитанные новости|||Unread news
+Релизы приложения и прошивок|||Application and firmware releases
+Новости и изменения из GitHub. Обновления не устанавливаются автоматически.|||News and changes from GitHub. Updates are not installed automatically.
+Обновить новости|||Refresh news
+Отметить всё прочитанным|||Mark all as read
+Новости приложения|||Application news
+Новости прошивок|||Firmware news
+Проверено|||Checked
+Загрузка новостей…|||Loading news…
+Последняя информация из кэша|||Last cached information
+Новости недоступны|||News unavailable
+Пока нет новостей|||No news yet
+Обновите новости вручную, если проверка при запуске отключена или нет сохранённых данных.|||Refresh news manually if startup checking is disabled or no cached news is available.
+Приложение|||Application
+Прошивка AltMugen|||AltMugen firmware
+Предварительный релиз|||Pre-release
+Читать|||Read
+Свернуть|||Collapse
+Открыть на GitHub|||Open on GitHub
+Текст релиза отсутствует.|||No release notes provided.
+Язык оригинала|||Original language
+Текст сокращён. Полная запись доступна на GitHub.|||Text shortened. Read the full release on GitHub.
+Фоновая проверка релизов приложения и новостей прошивок. Файлы обновления не скачиваются и не устанавливаются автоматически.|||Background check for application releases and firmware news. Update files are not downloaded or installed automatically.
+
 Редактор кривых не поддерживает эту структуру XMUL v8. Не преобразовывайте профиль вручную.|||The curve editor does not support this XMUL v8 layout. Do not convert the profile manually.
 Подробности|||Details
 Бэкап SI сохранён и проверен. Возврат геймпада не подтверждён. Сохраните журнал и проверьте режим устройства. Не повторяйте операцию автоматически.|||SI backup saved and verified. Controller return is unconfirmed. Keep the log and check the device mode. Do not retry automatically.

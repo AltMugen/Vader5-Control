@@ -134,7 +134,7 @@ ScrollView {
                     ColumnLayout{
                         Layout.fillWidth:true;spacing:4
                         Label{text:tr("Проверять обновления при запуске");color:page.theme.textMain;font.pixelSize:14;Layout.fillWidth:true;wrapMode:Text.WordWrap}
-                        Label{text:tr("Запрос к GitHub Releases в фоне. Файлы обновления не скачиваются и не устанавливаются автоматически.");color:page.theme.textDim;font.pixelSize:11;Layout.fillWidth:true;wrapMode:Text.WordWrap}
+                        Label{text:tr("Фоновая проверка релизов приложения и новостей прошивок. Файлы обновления не скачиваются и не устанавливаются автоматически.");color:page.theme.textDim;font.pixelSize:11;Layout.fillWidth:true;wrapMode:Text.WordWrap}
                     }
                     Switch{
                         id:autoSwitch
