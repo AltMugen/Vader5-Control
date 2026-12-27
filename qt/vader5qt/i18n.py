@@ -652,6 +652,10 @@ GPA6: кривые XMUL v10. Запись только после явного �
 Разрешить экспериментальную запись (не переключать профиль)|||Enable experimental write (do not switch profiles)
 Кривые игрового отклика|||Game feedback curves
 Сила задаёт пик кривой отклика от игры. Форма кривой сохраняется; при увеличении из нуля создаётся линейный отклик. Режимы HAPT и предустановки триггеров не изменяются.|||Strength is the peak game feedback response. The curve shape is preserved; increasing from zero creates a linear response. HAPT modes and trigger presets are unchanged.
+Полная сила при…|||Full strength at…
+Полная сила при… недоступна для этой формы кривой.|||Full-strength threshold is unavailable for this curve shape.
+Полная сила при…: 100% — выбранная сила при максимальном сигнале игры, 50% — уже при половине сигнала. Максимальная мощность не повышается, но нагрузка может возрасти. Настройка не включает выключенные моторы и не меняет режимы HAPT.|||Full strength at…: 100% reaches the selected strength at maximum game input, 50% at half input. The output cap is unchanged, but load may increase. This does not enable disabled motors or change HAPT modes.
+Промежуточные точки кривой округляются; перед записью сохраняется точная резервная копия.|||Intermediate curve points are rounded; an exact backup is saved before writing.
 Считайте активный профиль для просмотра кривых.|||Read the active profile to view its curves.
 Включено|||Enabled
 Запись отсутствует или пуста; редактирование отключено.|||Record absent or empty; editing disabled.

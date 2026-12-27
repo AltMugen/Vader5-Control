@@ -2707,6 +2707,8 @@ class Bridge(QObject):
         curve = next((row for row in self._gpa6_motor[1].mapping.motors if row.tag == tag), None)
         if curve is None or not curve.available or (field == 'enabled' and tag not in (8, 9)):
             return
+        if field == 'saturation' and (not curve.can_saturate or not curve.saturation_min <= value <= 100):
+            return
         original = curve.view()[field]
         edit = self._gpa6_motor_changes.setdefault(tag, {})
         if value == original:
@@ -2721,6 +2723,10 @@ class Bridge(QObject):
     def setGpa6MotorStrength(self, tag, value):
         if 0 <= value <= 100:
             self._set_gpa6_motor_field(tag, 'strength', value)
+
+    @Slot(int, int)
+    def setGpa6MotorSaturation(self, tag, value):
+        self._set_gpa6_motor_field(tag, 'saturation', value)
 
     @Slot(int, bool)
     def setGpa6MotorEnabled(self, tag, enabled):

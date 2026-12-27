@@ -15,6 +15,7 @@ ColumnLayout {
 
     Dialog {
         id: confirmApply
+        objectName: "gpa6MotorApplyDialog"
         anchors.centerIn: Overlay.overlay
         modal: true
         width: 440
@@ -22,6 +23,7 @@ ColumnLayout {
         standardButtons: Dialog.Ok | Dialog.Cancel
         onAccepted: bridge.applyGpa6Motors()
         contentItem: Label {
+            width: confirmApply.availableWidth
             color: box.theme.textMain
             wrapMode: Text.WordWrap
             text: box.tr("Будут изменены только выбранные кривые с резервной копией и проверкой. НЕ переключайте профиль во время записи: прошивка допускает смену между последней проверкой и A4. При ошибке не повторяйте запись вслепую. A7 запрашивает сохранение всех ожидающих изменений; Flash отдельно не проверена.")
@@ -119,6 +121,17 @@ ColumnLayout {
             }
             Label {
                 Layout.fillWidth: true
+                color: box.theme.textDim
+                wrapMode: Text.WordWrap
+                text: box.tr("Полная сила при…: 100% — выбранная сила при максимальном сигнале игры, 50% — уже при половине сигнала. Максимальная мощность не повышается, но нагрузка может возрасти. Настройка не включает выключенные моторы и не меняет режимы HAPT.")
+            }
+            Label {
+                Layout.fillWidth: true
+                text: box.tr("Промежуточные точки кривой округляются; перед записью сохраняется точная резервная копия.")
+                color: box.theme.textDim; wrapMode: Text.WordWrap
+            }
+            Label {
+                Layout.fillWidth: true
                 visible: bridge.gpa6MotorRows.length !== 4
                 color: box.theme.warnColor
                 text: box.tr("Считайте активный профиль для просмотра кривых.")
@@ -172,9 +185,10 @@ ColumnLayout {
                 RowLayout {
                     visible: row && row.available
                     Layout.fillWidth: true
-                    Label { text: box.tr("Сила"); color: box.theme.textDim }
+                    Label { id: strengthLabel; text: box.tr("Сила"); color: box.theme.textDim; Layout.preferredWidth: Math.max(implicitWidth, saturationLabel.implicitWidth) }
                     ControlSlider {
                         id: strengthSlider
+                        objectName: "gpa6MotorStrengthSlider" + index
                         Layout.fillWidth: true
                         from: 0; to: 100; stepSize: 1
                         enabled: row && row.editable && !bridge.busy && !bridge.gpa6SourcePending
@@ -182,6 +196,28 @@ ColumnLayout {
                     }
                     Binding { target: strengthSlider; property: "value"; value: row ? row.strength : 0; restoreMode: Binding.RestoreNone }
                     Label { text: (row ? row.strength : 0) + "%"; color: box.theme.textMain; Layout.preferredWidth: 42; horizontalAlignment: Text.AlignRight }
+                }
+                RowLayout {
+                    visible: row && row.canSaturate
+                    Layout.fillWidth: true
+                    Label { id: saturationLabel; text: box.tr("Полная сила при…"); color: box.theme.textDim; Layout.preferredWidth: Math.max(implicitWidth, strengthLabel.implicitWidth) }
+                    ControlSlider {
+                        id: saturationSlider
+                        objectName: "gpa6MotorSaturationSlider" + index
+                        Layout.fillWidth: true
+                        from: row ? row.saturationMin : 25
+                        to: 100; stepSize: 1
+                        enabled: row && row.editable && !bridge.busy && !bridge.gpa6SourcePending
+                        onMoved: bridge.setGpa6MotorSaturation(row.tag, Math.round(value))
+                    }
+                    Binding { target: saturationSlider; property: "value"; value: row ? row.saturation : 100; restoreMode: Binding.RestoreNone }
+                    Label { text: (row ? row.saturation : 100) + "%"; color: box.theme.textMain; Layout.preferredWidth: 42; horizontalAlignment: Text.AlignRight }
+                }
+                Label {
+                    visible: row && row.available && !row.canSaturate
+                    Layout.fillWidth: true
+                    text: box.tr("Полная сила при… недоступна для этой формы кривой.")
+                    color: box.theme.textDim; font.pixelSize: 11; wrapMode: Text.WordWrap
                 }
                 Label {
                     Layout.fillWidth: true
@@ -210,7 +246,7 @@ ColumnLayout {
         visible: bridge.gpa6MotorRows.length === 4
         ActionButton { text: box.tr("Сбросить черновик"); enabled: bridge.gpa6MotorPending && !bridge.busy; onClicked: bridge.resetGpa6MotorDraft() }
         Item { Layout.fillWidth: true }
-        ActionButton { text: box.tr("Применить и запросить сохранение"); enabled: bridge.gpa6MotorPending && bridge.gpa6MotorWriteEnabled && !bridge.busy && !bridge.gpa6SourcePending; onClicked: confirmApply.open() }
+        ActionButton { objectName: "gpa6MotorApplyButton"; text: box.tr("Применить и запросить сохранение"); enabled: bridge.gpa6MotorPending && bridge.gpa6MotorWriteEnabled && !bridge.busy && !bridge.gpa6SourcePending; onClicked: confirmApply.open() }
     }
     Rectangle {
         Layout.fillWidth: true

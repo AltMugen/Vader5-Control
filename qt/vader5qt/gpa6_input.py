@@ -40,8 +40,30 @@ class MotorCurve:
     def strength(self):
         return (self.peak * 100 + 127) // 255
 
+    @property
+    def saturation(self):
+        return (self.nodes[-1][0] * 100 + 127) // 255 if self.available else 100
+
+    @property
+    def saturation_min(self):
+        # Keep at least a 25% input range and room for every active node.
+        if not self.available:
+            return 25
+        return max(25, ((self.nodes[0][0] + len(self.nodes) - 1) * 100 + 254) // 255)
+
+    @property
+    def can_saturate(self):
+        # Do not silently normalize a discontinuous, nonmonotone, or nonzero
+        # intercept curve. Keep these records inspectable with existing controls.
+        return (self.available and self.nodes[0][1] == 0 and
+                self.saturation >= self.saturation_min and
+                (self.peak == 0 or self.nodes[-2][1] < self.nodes[-1][1]) and
+                all(x0 < x1 and y0 <= y1 for (x0,y0),(x1,y1) in zip(self.nodes,self.nodes[1:])))
+
     def view(self):
         return {'tag': self.tag, 'available': self.available, 'strength': self.strength,
+                'saturation': self.saturation, 'saturationMin': self.saturation_min,
+                'canSaturate': self.can_saturate,
                 'enabled': bool(self.flags & 1) if self.tag in (8, 9) else True,
                 'canEnable': self.tag in (8, 9),
                 'nodes': [{'x': x, 'y': y} for x, y in self.nodes]}
@@ -157,10 +179,11 @@ def parse_xmul(raw):
 
 
 def edit_feedback(mapping, changes):
-    """Change only selected motor output ordinates and the two grip flag bits.
+    """Change selected motor output ordinates, optional saturation input coordinates,
+    and the two grip flag bits.
 
     No reconstruction of XMUL. Keep layer/macro/other curves, unused points,
-    X coordinates, reserved bytes and unknown tags byte-for-byte identical.
+    unselected coordinates, reserved bytes and unknown tags byte-for-byte identical.
     For a missing/empty record we cannot infer the stored curve, so refuse.
     """
     original = parse_xmul(mapping.raw)
@@ -173,7 +196,7 @@ def edit_feedback(mapping, changes):
         if type(tag) is not int or tag not in by_tag or not isinstance(edit, dict) or not edit:
             raise invalid()
         curve = by_tag[tag]
-        if not curve.available or set(edit) - {'strength', 'enabled'}:
+        if not curve.available or set(edit) - {'strength', 'enabled', 'saturation'}:
             raise invalid()
         off = curve.offset
         if 'enabled' in edit:
@@ -182,6 +205,27 @@ def edit_feedback(mapping, changes):
                 raise invalid()
             body[off] = (body[off] & ~1) | int(enabled)
             allowed.add(off)
+        if 'saturation' in edit:
+            saturation = edit['saturation']
+            if (not curve.can_saturate or type(saturation) is not int or
+                    not curve.saturation_min <= saturation <= 100):
+                raise invalid()
+            if saturation != curve.saturation:
+                start_x, old_end = curve.nodes[0][0], curve.nodes[-1][0]
+                end_x = (saturation * 255 + 50) // 100
+                old_span, new_span = old_end - start_x, end_x - start_x
+                previous = start_x
+                # Byte coordinates are quantized. Preserve the relative shape
+                # and order; leave unused points and reserved bytes untouched.
+                interior = curve.nodes[1:-1]
+                for i, (x, _) in enumerate(interior):
+                    candidate = start_x + ((x-start_x)*new_span + old_span//2)//old_span
+                    candidate = max(previous+1, min(end_x-len(interior)+i, candidate))
+                    body[off+6+2*i] = candidate
+                    allowed.add(off+6+2*i)
+                    previous = candidate
+                body[off+3] = end_x
+                allowed.add(off+3)
         if 'strength' in edit:
             strength = edit['strength']
             if type(strength) is not int or not 0 <= strength <= 100:
@@ -191,12 +235,17 @@ def edit_feedback(mapping, changes):
             if strength == curve.strength:
                 continue
             peak = (strength * 255 + 50) // 100
-            node_offsets = (off + 2,) + tuple(off + 7 + 2*i for i in range(len(curve.nodes) - 2)) + (off + 4,)
-            start_x, end_x = curve.nodes[0][0], curve.nodes[-1][0]
+            interior = range(len(curve.nodes) - 2)
+            node_offsets = (off + 2,) + tuple(off + 7 + 2*i for i in interior) + (off + 4,)
+            # Compute a formerly muted curve from its final X positions,
+            # including any saturation edit in this same transaction.
+            x_offsets = (off + 1,) + tuple(off + 6 + 2*i for i in interior) + (off + 3,)
+            start_x, end_x = body[off + 1], body[off + 3]
             span = end_x - start_x
-            for (x, y), index in zip(curve.nodes, node_offsets):
+            for (_, y), index, x_index in zip(curve.nodes, node_offsets, x_offsets):
                 # Preserve the shape when changing the maximum output; a
                 # previously muted curve becomes linear at the requested peak.
+                x = body[x_index]
                 value = ((y * peak + curve.peak // 2) // curve.peak if curve.peak else
                          ((x - start_x) * peak + span // 2) // span)
                 body[index] = value

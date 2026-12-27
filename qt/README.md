@@ -171,6 +171,37 @@ runs executables, writes firmware or reads a controller.
 The current version is recorded in `qt/APP-VERSION` and stamped with
 `VERSION` by `packaging/bundle.sh` on both supported platforms.
 
+### Game vibration response: full strength at…
+
+On a qualified custom GPA6 firmware the Vibration page can set each of
+its four XMUL feedback curves independently. **Strength** controls the
+selected output peak; **Full strength at…** controls the input point at
+which that peak is reached (100% uses the full game-input range, 50%
+reaches the same peak at half input). The latter does not raise an
+electrical output ceiling or enable a disabled motor. It can increase
+average motor load; compare 75% or 60% first. A trigger's native game
+feedback still requires its selected source and appropriate HAPT mode.
+
+The optional threshold slider appears only for compatible monotone
+zero-intercept curves, with a minimum 25% input range and room for active
+points. Only the selected curve's end X and active interior X values
+are adjusted; peak Y, deadzone, flags and every unselected byte remain
+unchanged. Interior points are scaled with 8-bit rounding, so two saved
+inverse edits of a complex curve need not recreate its exact original
+bytes; the pre-write backup includes the exact initial mapping. An
+unsaved draft can be reverted exactly. Raising a zero-strength curve
+creates a linear response on its final input coordinates. These edits
+reuse the existing scoped backup, guarded A4, RAM readback and A7 flush
+request. The A7 reply does not certify Flash. Stock/legacy and HCFG/HAPT
+formats and modes are unchanged.
+
+Offline checks: `python -m unittest discover -s qt/tests -p
+test_feedback_saturation.py`; `QT_QPA_PLATFORM=offscreen
+QT_QUICK_BACKEND=software python qt/tests/saturation_ui_smoke.py
+/tmp/feedback-ui` exercises real QML sliders and modal cancellation and
+confirmation against synthetic transport only. Physical game response
+is not inferred from these tests.
+
 ### Optional HCFG v1 vibration source (firmware extension)
 
 The existing Vibration page exposes the selector only after reading an exact
