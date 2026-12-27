@@ -1139,6 +1139,14 @@ LGHT v2 / черновик|||LGHT v2 / draft
 Линейная|||Linear
 Точнее у центра|||More precise near center
 Быстрый отклик|||Fast response
+Фильтр дрожания стиков (Debounce)|||Stick jitter filter (Debounce)
+Применить фильтр|||Apply filter
+Общая настройка всех профилей. Без фильтра возможны мелкие колебания. Автоцентрирование, подавление отскока и калибровка не изменяются.|||Global setting for all profiles. Minor stick fluctuations are possible with the filter off. Auto-centering, rebound suppression and calibration are unchanged.
+Подавлять мелкое дрожание стиков|||Suppress minor stick jitter
+Сохранение ещё не завершено. Считайте устройство повторно.|||Saving is not finished. Read the device again.
+Последнее сохранение не подтверждено.|||The last save was not verified.
+Фильтр стиков сохранён и проверен прошивкой.|||The stick filter was saved and verified by firmware.
+Сохранение фильтра стиков с резервной копией…|||Saving the stick filter with a backup…
 Применить настройки|||Apply settings
 Вернуть исходные|||Restore original
 В Linux кривые стиков только для чтения|||On Linux stick curves are read-only

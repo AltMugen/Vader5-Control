@@ -118,6 +118,11 @@ def collect_snapshot(receiver, probe_custom=True):
             raise lighting.LightingError('rgb_stale')
         if global_options.record_supported(snapshot):
             snapshot = replace(snapshot, global_raw=global_options.read_from_receiver(receiver, snapshot))
+    if probe_custom and dialect == 'gpa6':
+        from . import gpa6_debounce
+        snapshot = replace(snapshot, dbcf=gpa6_debounce.probe(receiver, snapshot))
+        if receiver.gpa6_state() != state_before:
+            raise lighting.LightingError('rgb_stale')
     return snapshot
 
 

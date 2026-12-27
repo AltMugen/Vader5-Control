@@ -17,7 +17,7 @@ from PySide6.QtCore import QObject, Property, QTimer, QUrl, Signal, Slot
 from . import mapping_ui, global_options, access_service, compat, input_service, model, service, gpa6_vibration
 from .i18n import translate as _translate
 from .gpa6_input import edit_axes
-from . import gpa6_stick_basic
+from . import gpa6_stick_basic, gpa6_debounce
 
 lighting = compat.lighting
 codec = compat.dynamic_lighting
@@ -39,6 +39,7 @@ class Bridge(QObject):
     statusChanged = Signal()
     advancedChanged = Signal()
     inputChanged = Signal()
+    debounceChanged = Signal()
     hardwareChanged = Signal()
     motorChanged = Signal()
     testerChanged = Signal()
@@ -65,6 +66,7 @@ class Bridge(QObject):
         self._mapping_listen_cancel = None
         self.snapshotChanged.connect(self.mappingChanged.emit)
         self.snapshotChanged.connect(self.globalChanged.emit)
+        self.snapshotChanged.connect(self.debounceChanged.emit)
         self._backup_dir = Path(backup_dir) if backup_dir is not None else None
         self._prefs_path = (Path(prefs_path) if prefs_path is not None
                             else self._default_prefs_path())
@@ -104,6 +106,7 @@ class Bridge(QObject):
 
         self._input_profiles = {}
         self._gpa6_input = None
+        self._dbcf_draft = None
         self._gpa6_axis_changes = {}
         self._gpa6_axis_write_section = ""
         self._input_originals = {}
@@ -208,6 +211,61 @@ class Bridge(QObject):
             views[i]['basic'] = gpa6_stick_basic.view(result.curves[i])
         return {'profile': snapshot.config.profile + 1,
                 'sticks': views[:2], 'triggers': views[2:]}
+
+    @Property('QVariantMap', notify=debounceChanged)
+    def gpa6Debounce(self):
+        snapshot = self.state.snapshot
+        before = snapshot.dbcf if self.inputReadAvailable and self.gpa6Input else None
+        if not isinstance(before, gpa6_debounce.DebounceConfig):
+            return {'available': False}
+        draft = self._dbcf_draft
+        changed = draft is not None and draft[0] == snapshot
+        checked = draft[1] if changed else before.enabled
+        return {'available': True, 'checked': checked, 'changed': changed,
+                'status': before.status, 'writable': before.status != gpa6_debounce.PENDING
+                and self._gpa6_access_ok()}
+
+    @Slot(bool)
+    def setGpa6Debounce(self, checked):
+        if self.busy or not self.gpa6Debounce.get('writable'):
+            return
+        snapshot = self.state.snapshot
+        self._dbcf_draft = None if snapshot.dbcf.enabled == checked else (snapshot, checked)
+        self.debounceChanged.emit()
+
+    @Slot()
+    def resetGpa6DebounceDraft(self):
+        if not self.busy:
+            self._dbcf_draft = None
+            self.debounceChanged.emit()
+
+    @Slot()
+    def applyGpa6Debounce(self):
+        state = self.gpa6Debounce
+        if self.busy or not state.get('writable') or not state.get('changed'):
+            return
+        snapshot, checked = self._dbcf_draft
+
+        def done(fresh):
+            if not self.state.snapshot_fresh or self.state.snapshot != snapshot:
+                raise input_service.protocol.DeviceError('rgb_stale')
+            self.state.apply_snapshot(fresh)
+            # The write only changes DBCF, which is not part of XMUL or global CRCs.
+            if self._gpa6_input and self._gpa6_input[0] == snapshot:
+                self._gpa6_input = (fresh, self._gpa6_input[1])
+            if self._gpa6_motor and self._gpa6_motor[0] == snapshot:
+                self._gpa6_motor = (fresh, self._gpa6_motor[1])
+            if self._mapping_source == snapshot:
+                self._mapping_source = fresh
+            if self._global_draft_source == snapshot:
+                self._global_draft_source = fresh
+            self._dbcf_draft = None
+            self._status = self._loc('Фильтр стиков сохранён и проверен прошивкой.')
+            self.snapshotChanged.emit(); self.inputChanged.emit(); self.motorChanged.emit()
+            self.draftChanged.emit(); self.tilesChanged.emit(); self._refresh_preview()
+
+        self._run_job('write_gpa6_dbcf', lambda: gpa6_debounce.apply(snapshot, checked, self._backup_dir),
+                      done, self._loc('Сохранение фильтра стиков с резервной копией…'))
 
     @Property(str, notify=inputChanged)
     def gpa6InputReason(self):
@@ -665,6 +723,7 @@ class Bridge(QObject):
         self.motorChanged.emit()
 
     def invalidate_snapshot(self):
+        self._dbcf_draft = None
         self.state.invalidate_snapshot()
         self._clear_legacy_settings()
         self.snapshotChanged.emit()
@@ -1629,6 +1688,7 @@ class Bridge(QObject):
         self._global_draft = {}
         fresh = self.state.apply_snapshot(payload['snapshot'])
         self._gpa6_input = self._gpa6_motor = None
+        self._dbcf_draft = None
         self._gpa6_axis_changes = {}
         self._gpa6_axis_write_section = ""
         self._gpa6_motor_changes = {}

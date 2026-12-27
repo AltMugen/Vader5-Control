@@ -127,6 +127,89 @@ ScrollView {
             translator: page.tr
         }
 
+        Rectangle {
+            objectName: "stickDebounceCard"
+            visible: bridge.gpa6Debounce.available === true
+            Layout.fillWidth: true
+            implicitHeight: debounceColumn.implicitHeight + 28
+            radius: 13
+            color: page.theme.surface
+            border.color: page.theme.border
+            ColumnLayout {
+                id: debounceColumn
+                x: 16; y: 14; width: parent.width - 32
+                spacing: 8
+                Label {
+                    text: tr("Фильтр дрожания стиков (Debounce)")
+                    color: page.theme.textMain; font.bold: true; font.pixelSize: 15
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: tr("Общая настройка всех профилей. Без фильтра возможны мелкие колебания. Автоцентрирование, подавление отскока и калибровка не изменяются.")
+                    color: page.theme.textDim; wrapMode: Text.WordWrap
+                }
+                Switch {
+                    id: debounceSwitch
+                    objectName: "stickDebounceToggle"
+                    Layout.fillWidth: true
+                    implicitHeight: 34
+                    spacing: 10
+                    text: tr("Подавлять мелкое дрожание стиков")
+                    Accessible.name: text
+                    checked: bridge.gpa6Debounce.checked === true
+                    enabled: bridge.gpa6Debounce.writable === true && !bridge.busy
+                    onToggled: bridge.setGpa6Debounce(checked)
+                    indicator: Rectangle {
+                        implicitWidth: 44; implicitHeight: 24
+                        x: debounceSwitch.leftPadding; y: (debounceSwitch.height-height)/2
+                        radius: 12
+                        color: debounceSwitch.checked ? page.theme.accent : page.theme.surfaceRaised
+                        border.color: debounceSwitch.visualFocus ? page.theme.accent : page.theme.border
+                        opacity: debounceSwitch.enabled ? 1 : 0.6
+                        Behavior on color { ColorAnimation { duration: page.theme.reducedMotion ? 0 : 150 } }
+                        Rectangle {
+                            width: 18; height: 18; radius: 9
+                            x: debounceSwitch.checked ? 23 : 3; y: 3
+                            color: debounceSwitch.checked ? "#111b30" : page.theme.textDim
+                            Behavior on x { NumberAnimation { duration: page.theme.reducedMotion ? 0 : 170; easing.type: Easing.OutCubic } }
+                        }
+                    }
+                    contentItem: Label {
+                        text: debounceSwitch.text
+                        color: debounceSwitch.enabled ? page.theme.textMain : page.theme.textDim
+                        leftPadding: debounceSwitch.indicator.width + debounceSwitch.spacing
+                        verticalAlignment: Text.AlignVCenter
+                        wrapMode: Text.WordWrap
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    visible: bridge.gpa6Debounce.status !== 1 && bridge.gpa6Debounce.writable === false
+                    text: tr("GPA6: для изменений разрешите сторонний доступ и освободите устройство.")
+                    color: page.theme.warnColor; wrapMode: Text.WordWrap
+                }
+                Label {
+                    Layout.fillWidth: true
+                    visible: bridge.gpa6Debounce.status === 1 || bridge.gpa6Debounce.status === 2
+                    text: bridge.gpa6Debounce.status === 1 ? tr("Сохранение ещё не завершено. Считайте устройство повторно.") : tr("Последнее сохранение не подтверждено.")
+                    color: page.theme.warnColor; wrapMode: Text.WordWrap
+                }
+                RowLayout {
+                    ActionButton {
+                        objectName: "stickDebounceApply"
+                        text: tr("Применить фильтр")
+                        enabled: bridge.gpa6Debounce.writable === true && bridge.gpa6Debounce.changed === true && !bridge.busy
+                        onClicked: bridge.applyGpa6Debounce()
+                    }
+                    ActionButton {
+                        text: tr("Вернуть исходные")
+                        enabled: bridge.gpa6Debounce.changed === true && !bridge.busy
+                        onClicked: bridge.resetGpa6DebounceDraft()
+                    }
+                }
+            }
+        }
+
         GridLayout {
             visible: !bridge.gpa6Input
             Layout.fillWidth: true
@@ -382,7 +465,7 @@ ScrollView {
         }
 
         Label {
-            visible: bridge.gpa6Input
+            visible: bridge.gpa6Input && (bridge.globalOptions.visible || bridge.gpa6Debounce.available !== true)
             Layout.fillWidth: true
             color: page.theme.textDim
             text: bridge.globalOptions.visible ? tr("Общие аппаратные настройки доступны в разделе «Обзор».") : tr("Аппаратные настройки GPA6 пока не поддерживаются.")
