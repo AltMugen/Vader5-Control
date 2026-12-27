@@ -12,6 +12,7 @@ except ImportError:  # pragma: no cover - offline tests may only have PyQt6
 
 
 _RAW = r'''
+Редактор кривых не поддерживает эту структуру XMUL v8. Не преобразовывайте профиль вручную.|||The curve editor does not support this XMUL v8 layout. Do not convert the profile manually.
 Подробности|||Details
 Бэкап SI сохранён и проверен. Возврат геймпада не подтверждён. Сохраните журнал и проверьте режим устройства. Не повторяйте операцию автоматически.|||SI backup saved and verified. Controller return is unconfirmed. Keep the log and check the device mode. Do not retry automatically.
 Файл уже существует. Выберите другое имя для резервной копии SI. Исходный файл не изменён.|||File already exists. Choose a different SI backup name. The original file is unchanged.

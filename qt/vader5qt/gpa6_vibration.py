@@ -113,8 +113,9 @@ def _verified_backup(snapshot, before, backup_dir, section="vibration"):
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = directory / ('mapping-before-%s-%d-profile%d.json' %
                         (section, time.time_ns(), snapshot.config.profile + 1))
+    version = struct.unpack_from('<I', before.raw, 8)[0]
     expected = {'device': snapshot.config.device, 'profile': snapshot.config.profile,
-                'format': 'gpa6-xmul-v10', 'raw': before.raw.hex()}
+                'format': f'gpa6-xmul-v{version}', 'raw': before.raw.hex()}
     path, stream = open_backup(path)
     with stream:
         json.dump(expected, stream, indent=2)

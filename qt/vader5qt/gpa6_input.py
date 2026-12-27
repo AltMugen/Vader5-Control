@@ -1,4 +1,4 @@
-"""XMUL v10 inspection and narrowly scoped feedback-curve edits."""
+"""XMUL v10 and qualified factory v8 curve inspection and bounded edits."""
 from dataclasses import dataclass
 import binascii
 import struct
@@ -75,6 +75,38 @@ class MappingCurves:
     curves: tuple
     motors: tuple = ()
 
+    @property
+    def version(self):
+        return struct.unpack_from('<I', self.raw, 8)[0]
+
+
+# Only the empty-layer, one-slot 182-byte factory v8 record from
+# main/profile/defaults.c has been qualified. In particular v8 lacks the
+# extended motion-mapping format and does not receive v10's strict firmware
+# validation. Do not silently interpret other layouts as v10.
+_V8_FACTORY_PREFIX = (b'XMUL\x08\0\0\0\x01\0\0\0' +
+                      struct.pack('<HH', 300, 400) + bytes(8) +
+                      bytes([1, 0, 0, 0]) + bytes(12))
+_V8_FACTORY_TAGS = ((1,12), (2,12), (3,11), (4,11), (5,24),
+                    (6,12), (7,12), (8,12), (9,12), (255,0))
+_V8_FACTORY_GYRO = bytes([0,0,255,255,0,0,0,0,0,0,0,0,0,0,4,
+                          0,255,0,255,0,255,1,2,32])
+
+
+def _qualified_v8(data):
+    if len(data) != 178 or data[:40] != _V8_FACTORY_PREFIX:
+        return False
+    pos = 40
+    for tag, size in _V8_FACTORY_TAGS:
+        if data[pos:pos+2] != bytes((tag,size)):
+            return False
+        pos += 2
+        if tag == 5 and data[pos:pos+size] != _V8_FACTORY_GYRO:
+            return False
+        pos += size
+    return pos == len(data)
+
+
 def parse_xmul(raw):
     """Validate the envelope and section boundaries; opaque records stay intact."""
     raw = bytes(raw)
@@ -84,7 +116,13 @@ def parse_xmul(raw):
     data = raw[4:]
     if total != len(raw) or binascii.crc_hqx(data, 0xffff) != checksum:
         raise invalid()
-    if data[:4] != b'XMUL' or struct.unpack_from('<I', data, 4)[0] != 10 or data[8] != 1:
+    if data[:4] != b'XMUL' or data[8] != 1:
+        raise invalid()
+    version = struct.unpack_from('<I', data, 4)[0]
+    if version == 8:
+        if not _qualified_v8(data):
+            raise compat.protocol.DeviceError('input_xmul8_layout')
+    elif version != 10:
         raise invalid()
     layers = data[24]
     if not 1 <= layers <= 4:
