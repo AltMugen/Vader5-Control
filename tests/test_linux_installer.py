@@ -75,9 +75,10 @@ Categories=Settings;HardwareSettings;
         self.package('test-2')
         self.invoke()
         self.assertEqual((self.root / 'current/BUILD-COMMIT').read_text(), 'test-2')
-        self.assertEqual(len(list(self.root.glob('build.*'))), 1)
+        self.assertEqual(len(list(self.root.glob('build.*'))), 2)
         self.invoke('--uninstall')
-        self.assertFalse(self.root.exists())
+        self.assertTrue(self.root.exists())
+        self.assertFalse(os.path.lexists(self.root / 'current'))
         self.assertFalse(os.path.lexists(self.launcher))
         self.assertFalse(self.desktop.exists())
 

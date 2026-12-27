@@ -11,13 +11,21 @@ if [[ $(uname -sm) != 'Linux x86_64' || $EUID == 0 ]]; then
 fi
 root="$HOME/.local/opt/vader5-control"
 bin="$HOME/.local/bin"
-apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+# XDG Base Directory Specification: ignore non-absolute values.
+data=${XDG_DATA_HOME:-}
+[[ $data == /* ]] || data="$HOME/.local/share"
+export XDG_DATA_HOME="$data"
+apps="$data/applications"
 launcher="$bin/vader5-control"
 desktop="$apps/vader5-control.desktop"
-data="${XDG_DATA_HOME:-$HOME/.local/share}"
 legacy="$data/vader5-control"
 legacy_desktop="$apps/io.github.AltMugen.Vader5Control.desktop"
 managed_root() { [[ -d $root && ! -L $root && -O $root ]] && owned_file "$root/.vader5-install"; }
+managed_current() {
+    current=$(readlink "$root/current" || :)
+    [[ $current == "$root"/build.???????? && -d $current && ! -L $current && -O $current ]] &&
+        owned_file "$current/run.py" && owned_file "$current/start" && [[ -x $current/start ]]
+}
 managed_desktop() { owned_file "$desktop" && grep -qs '^X-Vader5-Control=true$' "$desktop"; }
 legacy_launcher() {
     owned_file "$launcher" && [[ -x $launcher ]] && [[ -d $legacy && ! -L $legacy && -O $legacy ]] &&
@@ -52,17 +60,16 @@ if [[ ${1:-} == --uninstall ]]; then
         case $item in
             "$root/.vader5-install") ;;
             "$root/current")
-                current=$(readlink "$item" || :)
-                [[ $current == "$root"/build.???????? && -d $current && ! -L $current && -O $current ]] || collision "$item" ;;
+                managed_current || collision "$item" ;;
             "$root"/build.????????)
-                [[ -d $item && ! -L $item && -O $item ]] && owned_file "$item/run.py" || collision "$item" ;;
+                [[ -d $item && ! -L $item && -O $item ]] || collision "$item" ;;
             *) collision "$item" ;;
         esac
     done
     if [[ $(readlink "$launcher" || :) == "$root/current/start" ]]; then unlink "$launcher"; fi
     if managed_desktop; then unlink "$desktop"; fi
-    rm -rf -- "$root"
-    say 'Vader5 Control удалён. Пользовательские пресеты сохранены.' 'Vader5 Control uninstalled. User presets were kept.'
+    if exists "$root/current"; then unlink "$root/current"; fi
+    say "Ярлыки удалены. Сборки и пресеты сохранены; проверьте содержимое $root перед ручной очисткой." "Launchers removed. Builds and presets retained; inspect $root before manual cleanup."
     exit 0
 fi
 [[ $# == 0 ]] || fail 'Поддерживается только --uninstall' 'Only --uninstall is supported.'
@@ -75,8 +82,7 @@ done
 [[ -n ${py:-} ]] || fail 'Установите Python 3.11, 3.12 или 3.13.' 'Install Python 3.11, 3.12, or 3.13.'
 if exists "$root" && ! managed_root; then collision "$root"; fi
 if exists "$root/current"; then
-    current=$(readlink "$root/current" || :)
-    [[ $current == "$root"/build.???????? && -d $current && ! -L $current && -O $current ]] || collision "$root/current"
+    managed_current || collision "$root/current"
 fi
 if exists "$desktop" && ! managed_desktop; then collision "$desktop"; fi
 migrate=0
@@ -88,7 +94,8 @@ fi
 mkdir -p "$bin" "$apps" "$root"
 touch "$root/.vader5-install"
 new=$(mktemp -d "$root/build.XXXXXXXX")
-trap 'rm -rf -- "$new"' EXIT
+# Never recursively delete a build directory: it may contain user files.
+trap 'say "Незавершённая сборка сохранена: $new" "Incomplete build retained: $new" >&2' EXIT
 say 'Распаковка Vader5 Control…' 'Extracting Vader5 Control…'
 line=$(awk '/^__ARCHIVE__$/ { print NR+1; exit }' "$0")
 tail -n +"$line" "$0" | tar -xz -C "$new"
@@ -135,7 +142,9 @@ if (( migrate )) && exists "$legacy_desktop"; then
     # Remove only the unchanged known shortcut; all GTK app files remain intact.
     if legacy_shortcut && cmp -s "$legacy_desktop" "$backup/${legacy_desktop##*/}"; then unlink "$legacy_desktop"; fi
 fi
-if [[ $old == "$root"/build.???????? && $old != "$new" && -f $old/run.py && ! -d $old/factory/dist && ! -d $old/factory/cache ]]; then rm -rf -- "$old"; fi
+if [[ -n $old && $old != "$new" ]]; then
+    say "Предыдущая сборка сохранена: $old" "Previous build retained: $old"
+fi
 say 'Vader5 Control установлен. Запустите из меню приложений или ~/.local/bin/vader5-control.' 'Vader5 Control installed. Launch it from the application menu or ~/.local/bin/vader5-control.'
 exit 0
 __ARCHIVE__
