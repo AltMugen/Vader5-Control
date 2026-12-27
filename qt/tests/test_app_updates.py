@@ -52,6 +52,18 @@ class ApplicationUpdateTests(unittest.TestCase):
             with self.assertRaises(ValueError): updates.fetch_latest()
         self.assertIsNone(updates.NoRedirect().redirect_request(None,None,302,'',None,'https://other.example/'))
 
+    def test_local_stamp_compares_base_but_remote_local_tags_remain_invalid(self):
+        for stamp in ('2.2.2-local.040', '2.2.2-local.041', '2.2.2-local.999'):
+            with self.subTest(stamp=stamp), patch.object(Path,'read_text',return_value=stamp+'\n'):
+                self.assertEqual(updates.current_version(),'2.2.2')
+                self.assertEqual(updates.current_version(display=True),stamp)
+                self.assertIsNone(updates.version_key(stamp))
+                self.assertIsNone(updates.parse_release(payload('v'+stamp)))
+        for stamp in ('2.2.2-local.04', '2.2.2-local.0041', '2.2.2-local.abc', '2.2.2-local.041-extra'):
+            with self.subTest(stamp=stamp), patch.object(Path,'read_text',return_value=stamp+'\n'):
+                self.assertEqual(updates.current_version(),'')
+                self.assertEqual(updates.current_version(display=True),'')
+
     def test_version_packaging_source(self):
         self.assertIsNotNone(updates.version_key(updates.current_version()))
         script=Path(__file__).resolve().parents[2]/'packaging'/'bundle.sh'

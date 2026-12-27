@@ -8,7 +8,7 @@ mkdir -p "$2" "$3"
 stage=$(realpath "$2")
 out=$(realpath "$3")
 version=${VERSION:-$(cat qt/APP-VERSION)}
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-local\.040)?$ ]] || exit 2
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-local\.[0-9]{3})?$ ]] || exit 2
 name=Vader5-Control-$version
 dest=$stage/$name
 mkdir "$dest"

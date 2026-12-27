@@ -24,7 +24,7 @@ def current_version(*,display=False):
         return ''
     # Compare a locally stamped integration build against its stable base.
     # Remote release parsing stays strictly numeric.
-    key = version_key(version.removesuffix('-local.040'))
+    key = version_key(re.sub(r'-local\.[0-9]{3}$', '', version))
     if key is None:
         return ''
     return version if display else '.'.join(map(str,key))
