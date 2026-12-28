@@ -33,6 +33,9 @@ def main(output):
             click('siBackupAction');assert find('siBackupStart').isVisible();assert not find('nativeFirmwarePlan').isVisible();assert find('firmwareTabs').property('count')==3
             for lang in ('ru','en'):
                 bridge.setLanguage(lang);identity('7.1.5.4','3.5.1.8');assert find('siBackupStart').property('enabled');assert find('siBackupLoaderDownload').property('text')==('Download or verify loader' if lang=='en' else 'Скачать или проверить загрузчик');assert win.grabWindow().save(str(out/f'legacy-{lang}.png'))
+                identity('7.1.5.4','3.5.1.7');assert find('siBackupStart').property('enabled');assert win.grabWindow().save(str(out/f'3517-{lang}.png'))
+                identity('7.2.2.8','3.5.1.7');assert not find('siBackupStart').property('enabled')
+                identity('7.1.5.4','3.5.1.7');assert find('siBackupStart').property('enabled')
                 for error,ru,en in (
                     ('backup destination already exists or could not be checked','новое имя','new name'),
                     ('backup directory must support exclusive atomic publication: not supported','жёстких ссылок','hard links'),
