@@ -186,7 +186,7 @@ class Session:
     def request_gpa6_payload(self, command, payload=b'', size=0, timeout=2, v21=True):
         # The 7.2.2.8 controller suppresses consecutive identical requests.
         # Interleave a different read-only query; never retry a write command.
-        read_only = command in (0x01, 0x07, 0x10, 0xa1, 0xa3)
+        read_only = command in (0x01, 0x03, 0x07, 0x10, 0xa1, 0xa3)
         repeated = getattr(self, '_last_request', None) == (command, bytes(payload))
         if read_only and repeated:
             self._gpa6_read_barrier(command, timeout)

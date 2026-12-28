@@ -19,15 +19,16 @@ SETTLED, PENDING, FAILED = range(3)
 class DebounceConfig:
     slot: int
     raw: bytes
-    fingerprint: tuple
+    fingerprint: tuple | None
+    route: str = "private"
 
     @property
     def enabled(self):
-        return bool(self.raw[5])
+        return bool(self.raw[0] if self.route == "native-live" else self.raw[5])
 
     @property
     def status(self):
-        return self.raw[6]
+        return SETTLED if self.route == "native-live" else self.raw[6]
 
 
 def _scope(receiver, snapshot, require_access=False):
@@ -41,7 +42,7 @@ def _scope(receiver, snapshot, require_access=False):
             raise protocol.DeviceError('access_unsupported', 'Third-party access is disabled')
 
 
-def read(receiver, snapshot, *, require_access=False):
+def _private_read(receiver, snapshot, *, require_access=False):
     if not input_service.gpa6_input_available(snapshot):
         return None
     _scope(receiver, snapshot, require_access)
@@ -70,6 +71,15 @@ def read(receiver, snapshot, *, require_access=False):
     return DebounceConfig(slot, raw, fingerprint)
 
 
+def read(receiver, snapshot, *, require_access=False):
+    before = snapshot.dbcf
+    if before is not None and before.route != 'private':
+        from . import gpa6_stick_options
+        return gpa6_stick_options.read_config(receiver, snapshot, KIND, _private_read,
+                                               DebounceConfig, require_access=require_access)
+    return _private_read(receiver, snapshot, require_access=require_access)
+
+
 def probe(receiver, snapshot):
     """Unknown/older firmware stays hidden. No write/service command."""
     if not input_service.gpa6_input_available(snapshot):
@@ -80,7 +90,7 @@ def probe(receiver, snapshot):
         status, _slot, total, _crc = receiver.gpa6_record_digest(KIND)
         if status != 0 or total != 8:
             return None
-        return read(receiver, snapshot)
+        return _private_read(receiver, snapshot)
     except (protocol.DeviceError, OSError, ValueError):
         return None
 
@@ -101,6 +111,10 @@ def _backup(snapshot, before, directory):
 
 def apply(snapshot, enabled, backup_dir=None, receiver_factory=None, *, sleep=time.sleep):
     before = snapshot.dbcf
+    if isinstance(before, DebounceConfig) and before.route != 'private':
+        from . import gpa6_stick_options
+        return gpa6_stick_options.apply(snapshot, enabled, KIND, _private_read, DebounceConfig,
+                                        backup_dir, receiver_factory, sleep=sleep)
     if (not input_service.gpa6_input_available(snapshot) or not isinstance(before, DebounceConfig)
             or before.status == PENDING or type(enabled) is not bool
             or (before.enabled == enabled and before.status == SETTLED)):
@@ -108,6 +122,11 @@ def apply(snapshot, enabled, backup_dir=None, receiver_factory=None, *, sleep=ti
     raw = b'DBCF\x01' + bytes((enabled, 0, 0))
     factory = receiver_factory or compat.lighting.Receiver
     with factory(snapshot.config.device) as receiver:
+        from . import gpa6_stick_options
+        # A previous snapshot qualified the old private record. If firmware
+        # has since gained 03, re-read instead of choosing the old write route.
+        if gpa6_stick_options.probe(receiver, snapshot) is not None:
+            raise protocol.DeviceError('rgb_stale')
         if read(receiver, snapshot, require_access=True) != before:
             raise protocol.DeviceError('rgb_stale')
         _backup(snapshot, before, backup_dir)

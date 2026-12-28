@@ -18,11 +18,15 @@ from test_gpa6_rebound import setup,record
 from test_gpa6_debounce import record as dbcf_record
 from ux_smoke import OfflineReader,OfflineFirmware
 
-def main(output):
+def main(output, route="private"):
     out=Path(output);out.mkdir(parents=True,exist_ok=True)
     app=QGuiApplication([])
     with tempfile.TemporaryDirectory() as root:
-        t,f,s=setup()
+        if route == 'private':
+            t,f,s=setup()
+        else:
+            from test_gpa6_stock_stick_options import setup as native_setup
+            t,f,s=native_setup(private=route == 'native-verified')
         b=Bridge(prefs_path=Path(root)/'prefs.json',backup_dir=Path(root)/'backup',reader=OfflineReader())
         fw=OfflineFirmware(terminal_state_dir=Path(root)/'active');fw.bind_bridge(b)
         i18n=I18n(app);eng=QQmlApplicationEngine()
@@ -66,10 +70,16 @@ def main(output):
         actual=gpa6_sticks.apply
         with mock.patch.object(gpa6_sticks,'apply',side_effect=lambda s,m,c,j,r,d:actual(s,m,c,j,r,d,f,sleep=t.finish)):
             assert QMetaObject.invokeMethod(dialog,'accept');wait()
-        assert [x[0] for x in t.writes]==[5,13,14]
-        assert t.writes[1:]==[(13,dbcf_record(False)),(14,record(False))]
+        if route == 'private':
+            assert [x[0] for x in t.writes]==[5,13,14]
+            assert t.writes[1:]==[(13,dbcf_record(False)),(14,record(False))]
+        else:
+            assert [x[0] for x in t.writes]==[5]
+            assert t.native_writes==[b'\x05\0',b'\x07\0']
+            if route == 'native-live':
+                assert 'flash persistence is unconfirmed' in b.status.lower()
         assert len(t.saves)==1
         assert not b.gpa6StickSettings['changed'] and not a.property('enabled')
         w.close();b.shutdown();shiboken6.delete(eng)
     print('PASS one bottom Apply: axis + both filters, explicit modal cancel/accept, three scoped verified writes, no extra Apply.')
-if __name__=='__main__':main(sys.argv[1])
+if __name__=='__main__':main(sys.argv[1], sys.argv[2] if len(sys.argv)>2 else 'private')

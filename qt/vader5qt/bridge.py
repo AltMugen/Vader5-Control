@@ -280,7 +280,7 @@ class Bridge(QObject):
             if self._rbcf_draft and self._rbcf_draft[0] == snapshot:
                 self._rbcf_draft = (fresh, self._rbcf_draft[1])
             self._dbcf_draft = None
-            self._status = self._loc('Фильтр стиков сохранён и проверен прошивкой.')
+            self._status = self._loc('Текущее значение фильтра проверено; запись Flash не подтверждена.' if fresh.dbcf.route == 'native-live' else 'Фильтр стиков сохранён и проверен прошивкой.')
             self.snapshotChanged.emit(); self.inputChanged.emit(); self.motorChanged.emit()
             self.draftChanged.emit(); self.tilesChanged.emit(); self._refresh_preview()
 
@@ -338,7 +338,7 @@ class Bridge(QObject):
             if self._dbcf_draft and self._dbcf_draft[0] == snapshot:
                 self._dbcf_draft = (fresh, self._dbcf_draft[1])
             self._rbcf_draft = None
-            self._status = self._loc('Подавление отскока сохранено и проверено прошивкой.')
+            self._status = self._loc('Текущее значение фильтра проверено; запись Flash не подтверждена.' if fresh.rbcf.route == 'native-live' else 'Подавление отскока сохранено и проверено прошивкой.')
             self.snapshotChanged.emit(); self.inputChanged.emit(); self.motorChanged.emit()
             self.draftChanged.emit(); self.tilesChanged.emit(); self._refresh_preview()
 
@@ -429,6 +429,9 @@ class Bridge(QObject):
                 parts.append(self._loc('Проверено:') + ' ' + completed + '.')
             if 'axes' in result.completed:
                 parts.append(self._loc('Запрошено сохранение кривых; Flash не проверена.'))
+            if any(name in result.completed and getattr(snapshot, attr).route == 'native-live'
+                   for name, attr in (('jitter', 'dbcf'), ('rebound', 'rbcf'))):
+                parts.append(self._loc('Текущее значение фильтра проверено; запись Flash не подтверждена.'))
             if result.failed:
                 parts.append(self._loc('Не подтверждено:') + ' ' + self._loc(names[result.failed]) + '.')
                 if result.remaining:

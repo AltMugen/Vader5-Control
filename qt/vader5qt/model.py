@@ -300,6 +300,7 @@ class DeviceSnapshot:
     global_raw: bytes | None = None
     dbcf: object | None = None
     rbcf: object | None = None
+    stock_stick_options: bytes | None = None
 
 
 @dataclass(frozen=True)

@@ -1210,6 +1210,7 @@ LGHT v2 / черновик|||LGHT v2 / draft
 Сохранение ещё не завершено. Считайте устройство повторно.|||Saving is not finished. Read the device again.
 Последнее сохранение не подтверждено.|||The last save was not verified.
 Фильтр стиков сохранён и проверен прошивкой.|||The stick filter was saved and verified by firmware.
+Текущее значение фильтра проверено; запись Flash не подтверждена.|||Live filter state verified; flash persistence is unconfirmed.
 Сохранение фильтра стиков с резервной копией…|||Saving the stick filter with a backup…
 Применить настройки|||Apply settings
 Вернуть исходные|||Restore original

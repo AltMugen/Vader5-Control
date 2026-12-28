@@ -119,9 +119,20 @@ def collect_snapshot(receiver, probe_custom=True):
         if global_options.record_supported(snapshot):
             snapshot = replace(snapshot, global_raw=global_options.read_from_receiver(receiver, snapshot))
     if probe_custom and dialect == 'gpa6':
-        from . import gpa6_debounce, gpa6_rebound
-        snapshot = replace(snapshot, dbcf=gpa6_debounce.probe(receiver, snapshot),
-                           rbcf=gpa6_rebound.probe(receiver, snapshot))
+        from . import gpa6_debounce, gpa6_rebound, gpa6_stick_options
+        try:
+            native = gpa6_stick_options.probe(receiver, snapshot)
+        except (protocol.DeviceError, OSError, ValueError):
+            # A matching but malformed response is not evidence that the old
+            # private write route is safe. Hide only the optional controls.
+            native = False
+        if native is not False:
+            jitter = gpa6_debounce.probe(receiver, snapshot)
+            rebound = gpa6_rebound.probe(receiver, snapshot)
+            if native is not None:
+                jitter = gpa6_stick_options.qualify_config(receiver, snapshot, native, 13, jitter, gpa6_debounce.DebounceConfig)
+                rebound = gpa6_stick_options.qualify_config(receiver, snapshot, native, 14, rebound, gpa6_rebound.ReboundConfig)
+            snapshot = replace(snapshot, dbcf=jitter, rbcf=rebound, stock_stick_options=native)
         if receiver.gpa6_state() != state_before:
             raise lighting.LightingError('rgb_stale')
     return snapshot

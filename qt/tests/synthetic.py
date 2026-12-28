@@ -156,6 +156,9 @@ class FakeGpa6Transport:
             self._push(normal_reply(0x01, gpa6_info_payload(
                 connection=self.connection, features=self.features,
                 main=self.firmware)))
+        elif command == 0x03:
+            # Older firmware does not answer this formerly unsupported query.
+            return
         elif command == 0x07:
             self._push(normal_reply(0x07, struct.pack('<3H', *self.versions)))
         elif command == 0x10:
