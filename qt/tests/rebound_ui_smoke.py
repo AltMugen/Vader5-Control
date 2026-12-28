@@ -62,6 +62,12 @@ def main(output):
                     card = find('stickReboundCard'); switch = find('stickReboundToggle'); button = find('stickReboundApply')
                     assert card and card.isVisible() and switch and button
                     assert find("stickDebounceCard").isVisible()
+                    assert find("stickFiltersCard").isVisible()
+                    assert switch.property('text') == ('Фильтр отскока' if lang == 'ru' else 'Stick rebound filter')
+                    assert find('stickDebounceToggle').property('text') == ('Фильтр дребезга' if lang == 'ru' else 'Stick jitter filter')
+                    assert "CheckBox" in switch.metaObject().className()
+                    assert "CheckBox" in find('stickDebounceToggle').metaObject().className()
+                    assert find('stickFiltersCard').height() < 220
                     assert find("stickDebounceToggle").property("checked")
                     assert switch.property('checked') and not button.property('enabled')
                     assert card.mapToScene(QPointF(card.width(),0)).x() <= w - 12

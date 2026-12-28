@@ -1165,7 +1165,12 @@ LGHT v2 / черновик|||LGHT v2 / draft
 Линейная|||Linear
 Точнее у центра|||More precise near center
 Быстрый отклик|||Fast response
-Фильтр дрожания стиков|||Stick jitter filter
+Фильтры стиков|||Stick filters
+Общие настройки для всех профилей.|||Global settings for all profiles.
+Фильтр дребезга|||Stick jitter filter
+Сглаживает мелкое дрожание стика у центра.|||Reduces minor stick jitter near the center.
+Фильтр отскока|||Stick rebound filter
+Уменьшает отскок при резком отпускании стика от края.|||Reduces overshoot on rapid stick release from the edge.
 Подавление отскока|||Stick rebound suppression
 Подавлять отскок стиков|||Suppress stick rebound
 Общая настройка всех профилей. Уменьшает отскок в противоположную сторону при резком отпускании стика от края. Фильтр дрожания и калибровка не изменяются.|||Global setting for all profiles. Reduces opposite-direction overshoot when a stick is released rapidly from the edge. Stick jitter filtering and calibration are unchanged.
