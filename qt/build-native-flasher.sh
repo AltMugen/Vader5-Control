@@ -7,7 +7,7 @@ source_dir=$(cd "$1" && pwd)
 output=$2
 go_bin=${3:-go}
 case "$go_bin" in */*) go_bin=$(realpath "$go_bin");; esac
-commit=1deef72d8de2454a9c7033d42fae83e47ef11dc6
+commit=78a6dc1c88bf8de88ebd2236b9b540f6181d2bf4
 [ "$(git -C "$source_dir" rev-parse HEAD)" = "$commit" ] || { echo "Wrong Go source revision" >&2; exit 1; }
 [ "$(git -C "$source_dir" rev-parse refs/tags/v0.4.0^{commit})" = "5be23f25553b52cdd6e9ee50d4d7c80902e5d603" ] || { echo "Wrong upstream v0.4.0 base tag" >&2; exit 1; }
 [ -z "$(git -C "$source_dir" status --porcelain)" ] || { echo "Source must be clean" >&2; exit 1; }
@@ -17,12 +17,12 @@ output=$(cd "$output" && pwd)
 export GOWORK=off GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off CGO_ENABLED=0 GOARCH=amd64 GOAMD64=v1 GOFLAGS=
 "$go_bin" version | grep -q '^go version go1\.27\.3 ' || { echo "Go 1.27.3 required" >&2; exit 1; }
 (cd "$source_dir"
-  GOOS=linux "$go_bin" build -mod=readonly -trimpath -buildvcs=true -ldflags '-X main.buildVersion=0.4.0-altmugen.1' -o "$output/flydigi-vader-5-pro-flasher-1deef72" .
-  GOOS=windows "$go_bin" build -mod=readonly -trimpath -buildvcs=true -ldflags '-X main.buildVersion=0.4.0-altmugen.1' -o "$output/flydigi-vader-5-pro-flasher-1deef72.exe" .
+  GOOS=linux "$go_bin" build -mod=readonly -trimpath -buildvcs=true -ldflags '-X main.buildVersion=0.4.0-altmugen.2' -o "$output/flydigi-vader-5-pro-flasher-78a6dc1" .
+  GOOS=windows "$go_bin" build -mod=readonly -trimpath -buildvcs=true -ldflags '-X main.buildVersion=0.4.0-altmugen.2' -o "$output/flydigi-vader-5-pro-flasher-78a6dc1.exe" .
 )
 cat > "$output/SHA256SUMS.txt" <<'EOF'
-c86b4d15e548650a17bd5ac087dcfdd67c9863052c8b7c57832cb7830600aafd  flydigi-vader-5-pro-flasher-1deef72
-1644b497e69293fbeccddb00c9aa32218b0d8b14cb0315b1ca1bb458572fa56d  flydigi-vader-5-pro-flasher-1deef72.exe
+d0da477611c4a094f28dc1de78b6735bd27518a9776e31a38b4ca23a291c6033  flydigi-vader-5-pro-flasher-78a6dc1
+9c16339fbd01b45aca66190f3b4dc41016f7006937383a5078d24823b0901855  flydigi-vader-5-pro-flasher-78a6dc1.exe
 EOF
 (cd "$output" && sha256sum -c SHA256SUMS.txt)
 mkdir "$output/licenses"
@@ -37,9 +37,9 @@ cp "$modcache/golang.org/x/term@v0.49.0/LICENSE" "$output/licenses/x-term-LICENS
 cp "$goroot/LICENSE" "$output/licenses/go-LICENSE.txt"
 [ ! -e "$goroot/PATENTS" ] || cp "$goroot/PATENTS" "$output/licenses/go-PATENTS.txt"
 cat > "$output/NOTICE.txt" <<EOF
-Flydigi Vader 5 Pro native Go flasher v0.4.0-altmugen.1, commit $commit
+Flydigi Vader 5 Pro native Go flasher v0.4.0-altmugen.2, commit $commit
 Upstream: https://github.com/savely-krasovsky/flydigi-vader-5-pro-flasher
-Exact BR23 flash identities 0xcd7113 and 0xcd7013 only. Default exact factory source, including the additional pinned factory 3.5.1.8 marker variant; opt-in narrowly validated factory SI 3.6.0.5 palette changes with exact stock reference and all other bytes checked. Typed pre-write refusal may preserve backup and verify one guarded normal return; no blind retry.
+Exact BR23 flash identities 0xcd7113 and 0xcd7013 only. Default exact factory source, including the additional pinned factory 3.5.1.8 marker variant and one exact physical SI 3.5.1.7 source for upgrade to 3.6.0.5 only; opt-in narrowly validated factory SI 3.6.0.5 palette changes with exact stock reference and all other bytes checked. Typed pre-write refusal may preserve backup and verify one guarded normal return; no blind retry.
 Read-only SI backup requires two matching reads and unchanged controller return.
 See the upstream v0.4.0 documentation and application hardware validation notes.
 Hardware observations on earlier binaries do not certify this build.

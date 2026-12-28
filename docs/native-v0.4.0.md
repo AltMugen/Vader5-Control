@@ -4,7 +4,7 @@
 
 ## Сборка
 
-Прошивальщик собирается отдельным процессом из чистого [тега v0.4.0](https://github.com/savely-krasovsky/flydigi-vader-5-pro-flasher/tree/v0.4.0) (база `5be23f2`) с локальным исправлением `1deef72d8de2454a9c7033d42fae83e47ef11dc6`. Точный исходный Git bundle приложен к выпуску. Нужны Go 1.27.3 и зависимости из go.mod в кэше. Выполните `sh qt/build-native-flasher.sh /path/to/clean/flasher /path/to/new-output /path/to/go`. Для упаковки задайте `NATIVE_FLASHER_BUNDLE` равным пути созданного каталога. Сборка, упаковка и запуск группового плана независимо проверяют SHA-256. Закрытые образы, загрузчик и личные бэкапы не распространяются.
+Прошивальщик собирается отдельным процессом из чистого [тега v0.4.0](https://github.com/savely-krasovsky/flydigi-vader-5-pro-flasher/tree/v0.4.0) (база `5be23f2`) с локальным исправлением `78a6dc1c88bf8de88ebd2236b9b540f6181d2bf4`. Точный исходный Git bundle приложен к выпуску. Нужны Go 1.27.3 и зависимости из go.mod в кэше. Выполните `sh qt/build-native-flasher.sh /path/to/clean/flasher /path/to/new-output /path/to/go`. Для упаковки задайте `NATIVE_FLASHER_BUNDLE` равным пути созданного каталога. Сборка, упаковка и запуск группового плана независимо проверяют SHA-256. Закрытые образы, загрузчик и личные бэкапы не распространяются.
 
 ## Проверки
 

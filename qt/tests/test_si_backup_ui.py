@@ -26,6 +26,9 @@ class SIBackupTests(TestCase):
         self.fw._native_inspected_at=time.monotonic()
     def test_identity_gates_and_legacy_mismatch(self):
         self.assertTrue(self.fw.siBackup['ready'])
+        self.identity('7.1.5.4','3.5.1.7');self.assertTrue(self.fw.siBackup['ready'])
+        self.identity('7.2.2.8','3.5.1.7');self.assertFalse(self.fw.siBackup['ready'])
+        self.identity('7.1.5.4','3.5.1.7',rf='1.0.2.4');self.assertFalse(self.fw.siBackup['ready'])
         self.identity('7.2.2.8','3.5.1.8');self.assertFalse(self.fw.siBackup['ready'])
         f=native.FirmwareFile('si-target','/tmp/si','si','a'*64,10,'3.5.1.8','crc','legacy')
         stages,_,_=native.make_plan({'si-target':f},self.fw._native_identity)

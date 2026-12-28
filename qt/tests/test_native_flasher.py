@@ -66,6 +66,29 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(stages[1]["status"],"matched")
         self.assertIn("not byte-verified",stages[1]["reason"])
 
+    def test_3517_upgrade_only(self):
+        files=current_files()
+        stages,missing,_=native.make_plan(files,wired(si="3.5.1.7"))
+        self.assertEqual(native.next_stage(stages)["chip"],"rf")
+        ident=wired(si="3.5.1.7",rf="1.0.4.8",crc="24040e04")
+        stages,missing,warnings=native.make_plan(files,ident)
+        self.assertFalse(missing)
+        self.assertEqual(native.next_stage(stages)["chip"],"si")
+        self.assertTrue(any("exact known physical" in w for w in warnings))
+        only={k:v for k,v in files.items() if k in ("si-target","loader")}
+        stages,missing,_=native.make_plan(only,ident)
+        self.assertEqual(native.next_stage(stages)["chip"],"si")
+        stages,missing,_=native.make_plan(only,wired(si="3.5.1.7"))
+        self.assertIn("rf",missing)
+        self.assertIsNone(native.next_stage(stages))
+        stages,_,_=native.make_plan(only,wired(main="7.2.2.8",si="3.5.1.7",rf="1.0.4.8"))
+        self.assertEqual(stages[0]["status"],"blocked")
+        stages,_,_=native.make_plan({"si-target":artifact("si-target","3.5.1.8","legacy"),"loader":files["loader"]},ident)
+        self.assertEqual(stages[0]["status"],"blocked")
+        stages,_,_=native.make_plan(only,wired(si="0.0.0.1",rf="1.0.4.8"))
+        self.assertEqual(stages[0]["status"],"blocked")
+        self.assertIn("invalid version",stages[0]["reason"])
+
     def test_recovery_hints_do_not_suggest_reset_after_write(self):
         hint=firmware.FirmwareController._terminal_failure_hint
         before=hint("si","BR23 SCSI node unavailable; stop without flash write")

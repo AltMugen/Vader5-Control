@@ -539,10 +539,10 @@ class FirmwareController(QObject):
         first_unfinished = next((s for s in stages if s['status'] not in ('matched','done')), None)
         si_context = bool(supported and 'si-target' in self._native_files and first_unfinished
                           and first_unfinished['chip']=='si' and first_unfinished['status']!='blocked')
-        si_notice = ('Переход 3.5.1.8 → 3.6.0.5 на Windows пока не проверен.'
+        si_notice = ('Переход 3.5.1.7/3.5.1.8 → 3.6.0.5 на Windows пока не проверен.'
                      if _platform_name().startswith('win') else
                      'Если контроллер не переходит в режим прошивки, попробуйте другой USB-порт.')
-        si_confirmation = ('Переход 3.5.1.8 → 3.6.0.5 на Windows пока не проверен.'
+        si_confirmation = ('Переход 3.5.1.7/3.5.1.8 → 3.6.0.5 на Windows пока не проверен.'
                            if _platform_name().startswith('win') else
                            'Для SI требуется sudo и свободная USB-шина. Если контроллер не переходит в режим прошивки, попробуйте другой USB-порт.')
         admin_needed=bool(_platform_name().startswith('win') and not self._windows_si_admin() and
@@ -745,7 +745,7 @@ class FirmwareController(QObject):
     def siBackup(self):
         identity=self._native_fresh_identity()
         allowed=bool(identity and identity.kind=='rf' and identity.version=='1.0.4.8' and
-                     ((identity.main=='7.1.5.4' and identity.si in ('3.5.1.8','3.6.0.5')) or
+                     ((identity.main=='7.1.5.4' and identity.si in ('3.5.1.7','3.5.1.8','3.6.0.5')) or
                       (identity.main=='7.2.2.8' and identity.si=='3.6.0.5')))
         blocked=bool(self._busy or self._pad_busy() or self._loader_preparing or self._backup_loading or
                      self._native_postflight or self._native_uncertain or self._links_only or self._compatible_loading or self._admin_restarting)
