@@ -12,6 +12,42 @@ except ImportError:  # pragma: no cover - offline tests may only have PyQt6
 
 
 _RAW = r'''
+Исправление Steam SDL|||Steam SDL fix
+Временное исправление для Steam Input.|||Temporary Steam Input fix.
+Закройте Steam для изменений.|||Close Steam to make changes.
+Временное исправление до обновления Steam от Valve. Системные файлы не изменяются.|||Temporary fix until Valve updates Steam. System files are not changed.
+Обновить фикс|||Update fix
+Установить фикс|||Install fix
+Вернуть штатную SDL|||Restore stock SDL
+Неожиданный формат файла Steam SDL.|||Unexpected Steam SDL file format.
+Пользовательский ярлык Steam изменён; ничего не перезаписано.|||The custom Steam launcher has changed; nothing was overwritten.
+Пользовательский ярлык Steam не поддерживается; ничего не перезаписано.|||The custom Steam launcher is unsupported; nothing was overwritten.
+Не найден обычный ярлык запуска Steam.|||No standard Steam launcher was found.
+Каталог пользовательских данных Steam не поддерживается.|||The Steam user data directory is unsupported.
+Не удалось проверить запуск Steam.|||Could not determine whether Steam is running.
+Flatpak Steam не поддерживается этой кнопкой.|||Flatpak Steam is not supported by this button.
+Обычная установка Steam не найдена.|||Native Steam installation not found.
+Найдено несколько установок Steam; автоматический выбор отключён.|||Multiple Steam installations found; automatic selection disabled.
+Пакет исправления Steam SDL недоступен.|||The Steam SDL fix package is unavailable.
+Пакет исправления Steam SDL не прошёл проверку.|||The Steam SDL fix package failed verification.
+Запись установки Steam SDL повреждена; изменения отключены.|||The Steam SDL installation record is damaged; changes are disabled.
+Обычная установка Steam не найдена. Можно восстановить ярлык.|||Native Steam installation not found. The launcher can be restored.
+Незавершённая установка. Можно восстановить ярлык.|||Incomplete installation. The launcher can be restored.
+Steam обновил SDL. При следующем полном запуске фикс не загрузится.|||Steam updated SDL. The fix will not load on the next fresh launch.
+Исправление установлено.|||The fix is installed.
+Доступно обновление исправления Steam SDL.|||A Steam SDL fix update is available.
+Настроен предыдущий фикс Vader5.|||An earlier Vader5 fix is configured.
+Для этой версии доступно временное исправление.|||A temporary fix is available for this version.
+Эта версия SDL не проверена; исправление не предлагается.|||This SDL version has not been verified; no fix is offered.
+Эта сборка SDL уже совместима; исправление не требуется.|||This SDL build is already compatible; no fix is needed.
+Не удалось прочитать данные Steam SDL.|||Could not read Steam SDL information.
+Исправление Steam SDL уже изменяется.|||The Steam SDL fix is already being changed.
+Резервная копия ярлыка Steam слишком велика.|||The Steam launcher backup is too large.
+Сначала полностью закройте Steam.|||Exit Steam completely first.
+Исправление Steam SDL не установлено этой программой.|||The Steam SDL fix was not installed by this application.
+Состояние Steam изменилось; проверьте его заново.|||Steam state has changed; check it again.
+Не удалось изменить ярлык Steam.|||Could not change the Steam launcher.
+Фикс Vader5 отключён; его SDL больше не загружается.|||The Vader5 fix is disabled; its SDL will no longer be loaded.
 Что нового|||What's new
 Непрочитанные новости|||Unread news
 Релизы приложения и прошивок|||Application and firmware releases

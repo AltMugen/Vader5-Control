@@ -42,6 +42,12 @@ windows)
     (cd "$stage" && zip -q -r "$out/$name-Windows-x64.zip" "$name")
     ;;
 linux)
+    # The optional Steam-only SDL build is pinned independently of the
+    # tester library. Do not fetch or compile anything during install.
+    steam_sdl=$(realpath "${STEAM_SDL_BUNDLE:?missing pinned Steam SDL fix bundle}")
+    PYTHONPATH="$PWD/qt" python3 -B -c 'from pathlib import Path; import sys; from vader5qt.steam_sdl_fix import SteamFix; SteamFix(artifact_dir=Path(sys.argv[1]))._bundle()' "$steam_sdl"
+    mkdir "$dest/qt/steam-sdl"
+    cp "$steam_sdl"/{manifest.json,libSDL3.so.0,steam-sdl-loader.so,steam-sdl-loader.c,SDL-LICENSE.txt,BUILD-SOURCE.txt} "$dest/qt/steam-sdl/"
     mkdir "$dest/runtime"
     for wh in "$5"/*manylinux*x86_64.whl; do unzip -oq "$wh" -d "$dest/runtime"; done
     cp "$4" "$dest/gui/libSDL3.so.0"

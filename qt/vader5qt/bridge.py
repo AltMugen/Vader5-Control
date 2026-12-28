@@ -17,7 +17,7 @@ from PySide6.QtCore import QObject, Property, QTimer, QUrl, Signal, Slot
 from . import mapping_ui, global_options, access_service, compat, input_service, model, service, gpa6_vibration
 from .i18n import translate as _translate
 from .gpa6_input import edit_axes
-from . import gpa6_stick_basic, gpa6_debounce, gpa6_rebound, gpa6_sticks
+from . import gpa6_stick_basic, gpa6_debounce, gpa6_rebound, gpa6_sticks, steam_sdl_fix
 
 lighting = compat.lighting
 codec = compat.dynamic_lighting
@@ -52,6 +52,8 @@ class Bridge(QObject):
     experimentalChanged = Signal()
     languageChanged = Signal()
     reducedMotionChanged = Signal()
+    steamFixChanged = Signal()
+    _steamFixResult = Signal(object)
 
     _readResult = Signal(object)
     _applyResult = Signal(object)
@@ -61,7 +63,7 @@ class Bridge(QObject):
     TESTER_PAGE = 4
     LIGHTING_PAGE = 1
 
-    def __init__(self, parent=None, *, prefs_path=None, backup_dir=None, reader=None):
+    def __init__(self, parent=None, *, prefs_path=None, backup_dir=None, reader=None, steam_fix=None):
         super().__init__(parent)
         self.state = model.AppState()
         self._global_draft_source = None
@@ -82,6 +84,10 @@ class Bridge(QObject):
         self._prefs_path = (Path(prefs_path) if prefs_path is not None
                             else self._default_prefs_path())
         self._linux_mode = ''
+        self._steam_fix = steam_fix or steam_sdl_fix.SteamFix()
+        self._steam_fix_busy = False
+        self._steam_fix_state = {'state':'check','revision':'','running':False,'install':False,'restore':False,'message':''}
+        self._steamFixResult.connect(self._steam_fix_done)
         self._library_dir = self._prefs_path.parent / 'lighting'
         self.state.saved_presets, self._invalid_presets = model.advanced_store.read_library(self._library_dir)
         self._prefs = {}
@@ -175,7 +181,7 @@ class Bridge(QObject):
     # -- properties -------------------------------------------------------
     @Property(bool, notify=statusChanged)
     def busy(self):
-        return self._busy or self._firmware_busy or self._access_refreshing
+        return self._busy or self._firmware_busy or self._access_refreshing or self._steam_fix_busy
 
     @Property(bool, notify=statusChanged)
     def deviceOperationBusy(self):
@@ -926,7 +932,7 @@ class Bridge(QObject):
 
     @Slot(bool, result=bool)
     def requestClose(self, detached=False):
-        if self._busy or (self._firmware_busy and not detached):
+        if self._busy or self._steam_fix_busy or (self._firmware_busy and not detached):
             self._set_status('Дождитесь завершения операции перед закрытием окна.')
             return False
         self.shutdown()
@@ -1516,6 +1522,41 @@ class Bridge(QObject):
             return
         self._stop_tester(refresh=False)
         self.startTester()
+
+    @Property('QVariantMap', notify=steamFixChanged)
+    def steamFix(self):
+        return {**self._steam_fix_state, 'linux': sys.platform.startswith('linux'), 'busy': self._steam_fix_busy}
+
+    @Slot()
+    def refreshSteamFix(self):
+        self._steam_fix_job('check')
+
+    @Slot(str)
+    def applySteamFix(self, action):
+        if action in ('install', 'restore') and self._steam_fix_state.get(action):
+            self._steam_fix_job(action)
+
+    def _steam_fix_job(self, action):
+        if not sys.platform.startswith('linux') or self.busy:
+            return
+        self._steam_fix_busy = True
+        self.steamFixChanged.emit();self.statusChanged.emit()
+        def worker():
+            try:
+                value = self._steam_fix.inspect() if action == 'check' else self._steam_fix.apply(action)
+                if action == 'restore':
+                    value = {**value, 'message': 'Фикс Vader5 отключён; его SDL больше не загружается.'}
+            except (OSError, ValueError, RuntimeError) as error:
+                value = self._steam_fix.inspect()
+                value = {**value, 'message': str(error) if isinstance(error,steam_sdl_fix.FixError) else 'Не удалось изменить ярлык Steam.'}
+            self._steamFixResult.emit(value)
+        threading.Thread(target=worker, name='vader5-steam-sdl', daemon=True).start()
+
+    @Slot(object)
+    def _steam_fix_done(self, state):
+        self._steam_fix_busy = False
+        self._steam_fix_state = state
+        self.steamFixChanged.emit();self.statusChanged.emit()
 
     @Property(str, notify=statusChanged)
     def linuxMode(self):
