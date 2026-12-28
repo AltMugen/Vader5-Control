@@ -55,6 +55,14 @@ def main(output):
 
         with mock.patch.object(rebound, 'apply', side_effect=lambda s, v, d: actual(s, v, d, f, sleep=t.finish)):
             assert QMetaObject.invokeMethod(window, 'navigate', Q_ARG('QVariant', 5)); wait()
+            axis_apply = find('gpa6AxisApplyButton_sticks')
+            assert axis_apply and not axis_apply.property('enabled')
+            bridge.setGpa6StickPercent(1, 'compensation', 5); wait()
+            if not bridge.gpa6AxisState['section']:
+                bridge.setGpa6AxisFlag(1, 'invertX', not bridge.gpa6InputData['sticks'][0]['invertX']); wait()
+            assert axis_apply.property('enabled') and not t.writes
+            bridge.resetGpa6Axes('sticks'); wait()
+            assert not axis_apply.property('enabled')
             for w, h in [(1000, 660), (1280, 840), (1920, 1080)]:
                 window.setWidth(w);window.setHeight(h)
                 for lang in ('ru', 'en'):

@@ -97,8 +97,6 @@ class ModeCompatibility(unittest.TestCase):
             self.assertEqual(bridge.gpa6InputData['sticks'][1]['basic']['preset'],'gentle')
             self.assertFalse(bridge.gpa6InputData['sticks'][1]['basic']['round'])
             with patch.object(writer,'apply_axes') as gp_write:
-                bridge.applyGpa6Axes('sticks');gp_write.assert_not_called()
-                bridge.armGpa6Axes('sticks',True)
                 bridge._on_read_finished({'ok':True,'snapshot':legacy})
                 self.assertFalse(bridge.gpa6Input)
                 self.assertTrue(bridge.betaReadAvailable)

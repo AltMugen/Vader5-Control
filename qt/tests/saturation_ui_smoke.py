@@ -77,9 +77,7 @@ def main(output):
             assert not bridge.gpa6MotorPending and not t.writes
             move('Saturation',2,50);move('Strength',3,75)
             button=visual_find(window.contentItem(),'gpa6MotorApplyButton')
-            assert button and not button.property('enabled')
-            bridge.applyGpa6Motors();assert not t.writes
-            bridge.setGpa6MotorWriteEnabled(True);wait();assert button.property('enabled')
+            assert button and button.property('enabled') and not t.writes
             assert QMetaObject.invokeMethod(button,'clicked');wait()
             dialog=window.findChild(QObject,'gpa6MotorApplyDialog')
             assert dialog.property('visible') and not t.writes

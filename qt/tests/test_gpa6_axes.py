@@ -111,11 +111,8 @@ class AxisWrites(unittest.TestCase):
             self.assertEqual(len(bridge.gpa6InputData['triggers'][1]['nodes']),2)
             actual=writer.apply_axes
             with patch.object(writer,'apply_axes',side_effect=lambda s,b,e,d:actual(s,b,e,d,factory,sleep=lambda _:None)) as apply:
-                bridge.applyGpa6Axes('sticks')
-                bridge.armGpa6Axes('triggers',True)
                 bridge.applyGpa6Axes('triggers')
                 apply.assert_not_called()
-                bridge.armGpa6Axes('sticks',True)
                 bridge.applyGpa6Axes('sticks')
                 deadline=time.monotonic()+5
                 while bridge.busy and time.monotonic()<deadline:
@@ -126,7 +123,6 @@ class AxisWrites(unittest.TestCase):
                 self.assertEqual(bridge.gpa6AxisState['section'],'')
                 self.assertEqual(len(bridge.gpa6InputData['sticks'][1]['nodes']),3)
                 bridge.setGpa6AxisFlag(2,'clamp',True)
-                bridge.armGpa6Axes('sticks',True)
                 bridge.invalidate_snapshot()
                 bridge.applyGpa6Axes('sticks')
                 apply.assert_called_once()

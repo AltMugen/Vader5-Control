@@ -133,6 +133,7 @@ class Bridge(QObject):
         self._gpa6_motor = None
         self._gpa6_motor_changes = {}
         self._gpa6_hcfg_draft = None
+        self._gpa6_hapt_draft = None
         self._gpa6_motor_write_enabled = False
         self._motor_gains = [0, 0, 0, 0]
         self._motor_enabled = [False, False]
@@ -465,7 +466,7 @@ class Bridge(QObject):
 
     @Slot(str)
     def applyGpa6Axes(self, section):
-        if not self._axis_editable(section) or self.gpa6AxisState['section'] != section or self._gpa6_axis_write_section != section:
+        if not self._axis_editable(section) or self.gpa6AxisState['section'] != section:
             return
         self._gpa6_axis_write_section = ''
         self.inputChanged.emit()
@@ -480,6 +481,7 @@ class Bridge(QObject):
             self._gpa6_motor = None
             self._gpa6_motor_changes = {}
             self._gpa6_hcfg_draft = None
+            self._gpa6_hapt_draft = None
             self._gpa6_motor_write_enabled = False
             self._status = 'Кривые записаны и проверены. A7 запрошен; Flash не проверена.'
             self.snapshotChanged.emit()
@@ -745,7 +747,7 @@ class Bridge(QObject):
     @Slot()
     def applyMapping(self):
         state=self.mappingState
-        if self.busy or not state['writable'] or not state['pending'] or not state['armed']:
+        if self.busy or not state['writable'] or not state['pending']:
             return
         snapshot,before,after=self._mapping_source,self._mapping_original,self._mapping_draft
         self._mapping_armed=False
@@ -780,6 +782,7 @@ class Bridge(QObject):
         self._gpa6_motor = None
         self._gpa6_motor_changes = {}
         self._gpa6_hcfg_draft = None
+        self._gpa6_hapt_draft = None
         self._gpa6_motor_write_enabled = False
         self._motor_gains = [0, 0, 0, 0]
         self._motor_enabled = [False, False]
@@ -1788,6 +1791,7 @@ class Bridge(QObject):
         self._gpa6_axis_write_section = ""
         self._gpa6_motor_changes = {}
         self._gpa6_hcfg_draft = None
+        self._gpa6_hapt_draft = None
         self._gpa6_motor_write_enabled = False
         self.inputChanged.emit()
         self.motorChanged.emit()
@@ -2308,6 +2312,7 @@ class Bridge(QObject):
         self._gpa6_axis_write_section = ""
         self._gpa6_motor_changes = {}
         self._gpa6_hcfg_draft = None
+        self._gpa6_hapt_draft = None
         self._gpa6_motor_write_enabled = False
         self.inputChanged.emit()
         self.motorChanged.emit()
@@ -2838,7 +2843,7 @@ class Bridge(QObject):
             return self._loc('GPA6: только чтение. Для записи нужна подтверждённая кастомная прошивка и чистая LSTA.')
         if not self._gpa6_access_ok():
             return self._loc('GPA6: для изменений разрешите сторонний доступ и освободите устройство.')
-        return self._loc('GPA6: кривые игрового отклика XMUL. Режимы HAPT показаны только для чтения.')
+        return self._loc('GPA6: кривые XMUL и режимы триггерной вибрации HAPT.')
 
     @Property('QVariantList', notify=motorChanged)
     def gpa6MotorRows(self):
@@ -2854,11 +2859,76 @@ class Bridge(QObject):
             row['hapticMode'] = result.haptics[i][0] if result.haptics is not None else -1
             row['preset'] = result.haptics[i][1] if result.haptics and result.haptics[i][1] is not None else -1
             row['overrideMode'] = result.haptics[i][2] if result.haptics is not None else -1
+            record = result.haptic_record
+            names = ('Off', 'Program', 'Wave', 'Stream', 'Effect') if i < 2 else ('Off', 'Wave', 'Stream')
+            def name(value):
+                return names[value] if 0 <= value < len(names) else self._loc('Неизвестный режим') + f' ({value})'
+            row['storedModeName'] = name(row['hapticMode']) if record else ''
+            row['effectiveModeName'] = name(record.effective(i)) if record else ''
+            row['hapticEditable'] = bool(i < 2 and self.gpa6MotorWritable and not self.gpa6MotorPending
+                and not self.gpa6SourcePending and not self.gpa6HapticPending
+                and gpa6_vibration.haptic_mode_editable(self.state.snapshot, result, i))
             rows.append(row)
         return rows
 
+    @Property(bool, notify=motorChanged)
+    def gpa6HapticPending(self):
+        return bool(self._gpa6_hapt_draft and self._gpa6_hapt_draft[0] == self.state.snapshot
+                    and self.state.snapshot_fresh)
+
+    @Slot(int, int, result=bool)
+    def selectGpa6HapticMode(self, side, mode):
+        if self.busy or not self.gpa6MotorWritable or self.gpa6SourcePending or self.gpa6MotorPending or self.gpa6HapticPending:
+            return False
+        snapshot, before = self._gpa6_motor
+        if mode not in (0, 2) or not gpa6_vibration.haptic_mode_editable(snapshot, before, side) or before.haptic_record.modes[side][0] == mode:
+            return False
+        self._gpa6_hapt_draft = (snapshot, side, mode)
+        self.motorChanged.emit()
+        return True
+
+    @Slot()
+    def cancelGpa6HapticMode(self):
+        if not self.busy:
+            self._gpa6_hapt_draft = None
+            self.motorChanged.emit()
+
+    @Slot()
+    def applyGpa6HapticMode(self):
+        if self.busy or not self.gpa6MotorWritable or not self.gpa6HapticPending:
+            return
+        snapshot, side, mode = self._gpa6_hapt_draft
+        before = self._gpa6_motor[1]
+        self._gpa6_hapt_draft = None
+        self.motorChanged.emit()
+
+        def done(written):
+            if not self.state.snapshot_fresh or self.state.snapshot != snapshot:
+                self.invalidate_snapshot()
+                raise input_service.protocol.DeviceError('rgb_stale')
+            self.state.apply_snapshot(written.snapshot)
+            if self._gpa6_input and self._gpa6_input[0] == snapshot:
+                self._gpa6_input = (written.snapshot, self._gpa6_input[1])
+            if self._mapping_source == snapshot:
+                self._mapping_source = written.snapshot
+            if self._global_draft_source == snapshot:
+                self._global_draft_source = written.snapshot
+            if self._dbcf_draft and self._dbcf_draft[0] == snapshot:
+                self._dbcf_draft = (written.snapshot, self._dbcf_draft[1])
+            if self._rbcf_draft and self._rbcf_draft[0] == snapshot:
+                self._rbcf_draft = (written.snapshot, self._rbcf_draft[1])
+            self._gpa6_motor = (written.snapshot, written.result)
+            self._status = self._loc('Режим триггера проверен в RAM. Прошивка сохраняет его через 30 секунд; Flash не проверена.')
+            self.snapshotChanged.emit(); self.motorChanged.emit(); self.inputChanged.emit()
+            self.mappingChanged.emit(); self.hardwareChanged.emit(); self.draftChanged.emit(); self.tilesChanged.emit()
+            self._refresh_preview()
+
+        self._run_job('write_gpa6_haptic_mode',
+            lambda: gpa6_vibration.apply_haptic_mode(snapshot, before, side, mode, self._backup_dir),
+            done, self._loc('Запись режима триггера с резервной копией…'))
+
     def _set_gpa6_motor_field(self, tag, field, value):
-        if self.busy or not self.gpa6MotorWritable or self.gpa6SourcePending:
+        if self.busy or not self.gpa6MotorWritable or self.gpa6SourcePending or self.gpa6HapticPending:
             return
         curve = next((row for row in self._gpa6_motor[1].mapping.motors if row.tag == tag), None)
         if curve is None or not curve.available or (field == 'enabled' and tag not in (8, 9)):
@@ -2893,11 +2963,12 @@ class Bridge(QObject):
         if not self.busy:
             self._gpa6_motor_changes.clear()
             self._gpa6_hcfg_draft = None
+            self._gpa6_hapt_draft = None
             self.motorChanged.emit()
 
     @Slot()
     def applyGpa6Motors(self):
-        if self.busy or not self.gpa6MotorPending or not self._gpa6_motor_write_enabled or self.gpa6SourcePending:
+        if self.busy or not self.gpa6MotorPending or self.gpa6SourcePending or self.gpa6HapticPending:
             return
         self._gpa6_motor_write_enabled = False
         self.motorChanged.emit()
@@ -2912,6 +2983,7 @@ class Bridge(QObject):
             self._gpa6_motor = (written.snapshot, written.result)
             self._gpa6_motor_changes = {}
             self._gpa6_hcfg_draft = None
+            self._gpa6_hapt_draft = None
             self._gpa6_motor_write_enabled = False
             self._status = 'Кривые вибрации записаны и проверены. A7 запрошен; Flash не проверена.'
             self.snapshotChanged.emit()
@@ -2948,7 +3020,7 @@ class Bridge(QObject):
 
     @Property(bool, notify=motorChanged)
     def gpa6SourceWritable(self):
-        return bool(self.gpa6SourceAvailable and self.gpa6MotorWritable and not self._gpa6_motor_changes)
+        return bool(self.gpa6SourceAvailable and self.gpa6MotorWritable and not self._gpa6_motor_changes and not self.gpa6HapticPending)
 
     @Property(bool, notify=motorChanged)
     def gpa6FourTestAvailable(self):
@@ -2966,6 +3038,7 @@ class Bridge(QObject):
         if self.busy:
             return
         self._gpa6_hcfg_draft = None
+        self._gpa6_hapt_draft = None
         self.motorChanged.emit()
 
     @Slot()
@@ -2989,6 +3062,7 @@ class Bridge(QObject):
                 self._global_draft_source = written.snapshot
             self._gpa6_motor = (written.snapshot, written.result)
             self._gpa6_hcfg_draft = None
+            self._gpa6_hapt_draft = None
             self._status = self._loc('Источник вибрации сохранён прошивкой; активный профиль проверен. Flash отдельно не проверена.')
             self.snapshotChanged.emit(); self.motorChanged.emit(); self.inputChanged.emit(); self.mappingChanged.emit(); self.hardwareChanged.emit(); self.draftChanged.emit(); self.tilesChanged.emit()
             self._refresh_preview()
@@ -2998,7 +3072,7 @@ class Bridge(QObject):
 
     @Slot()
     def testGpa6Vibration(self):
-        if self.busy or not self.gpa6TestAvailable or self.gpa6SourcePending:
+        if self.busy or not self.gpa6TestAvailable or self.gpa6SourcePending or self.gpa6HapticPending:
             return
         try:
             blocked = input_service.backend.active('padctl') or input_service.backend.steam_running()
@@ -3027,6 +3101,7 @@ class Bridge(QObject):
             self._gpa6_motor = None
             self._gpa6_motor_changes.clear()
             self._gpa6_hcfg_draft = None
+            self._gpa6_hapt_draft = None
             self._gpa6_motor_write_enabled = False
             self.motorChanged.emit()
 

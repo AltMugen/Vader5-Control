@@ -47,6 +47,24 @@ ColumnLayout {
         }
     }
 
+    Dialog {
+        id: confirmHaptic
+        objectName: "hapticConfirmDialog"
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        width: 440
+        title: box.tr("Изменить режим триггера?")
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onAccepted: bridge.applyGpa6HapticMode()
+        onRejected: bridge.cancelGpa6HapticMode()
+        contentItem: Label {
+            width: confirmHaptic.availableWidth
+            color: box.theme.textMain
+            wrapMode: Text.WordWrap
+            text: box.tr("Изменится режим только выбранного триггера. Не переключайте профиль и не отключайте геймпад в течение 30 секунд: прошивка сохраняет профиль с задержкой. Будут сделаны резервная копия и проверка RAM.")
+        }
+    }
+
     Rectangle {
         objectName: "hcfgSourceCard"
         visible: bridge.gpa6SourceAvailable
@@ -148,6 +166,7 @@ ColumnLayout {
         Repeater {
         model: bridge.gpa6MotorRows.length === 4 ? 4 : 0
         delegate: Rectangle {
+            id: motorCard
             required property int index
             readonly property var row: box.rowAt(index)
             Layout.fillWidth: true
@@ -169,7 +188,7 @@ ColumnLayout {
                     Label { text: box.titles[index]; color: box.theme.textMain; font.bold: true; Layout.fillWidth: true }
                     CheckBox {
                         visible: row && row.canEnable
-                        enabled: row && row.editable && !bridge.busy && !bridge.gpa6SourcePending
+                        enabled: row && row.editable && !bridge.busy && !bridge.gpa6SourcePending && !bridge.gpa6HapticPending
                         checked: row && row.enabled
                         text: box.tr("Включено")
                         onClicked: bridge.setGpa6MotorEnabled(row.tag, checked)
@@ -191,7 +210,7 @@ ColumnLayout {
                         objectName: "gpa6MotorStrengthSlider" + index
                         Layout.fillWidth: true
                         from: 0; to: 100; stepSize: 1
-                        enabled: row && row.editable && !bridge.busy && !bridge.gpa6SourcePending
+                        enabled: row && row.editable && !bridge.busy && !bridge.gpa6SourcePending && !bridge.gpa6HapticPending
                         onMoved: bridge.setGpa6MotorStrength(row.tag, Math.round(value))
                     }
                     Binding { target: strengthSlider; property: "value"; value: row ? row.strength : 0; restoreMode: Binding.RestoreNone }
@@ -207,7 +226,7 @@ ColumnLayout {
                         Layout.fillWidth: true
                         from: row ? row.saturationMin : 25
                         to: 100; stepSize: 1
-                        enabled: row && row.editable && !bridge.busy && !bridge.gpa6SourcePending
+                        enabled: row && row.editable && !bridge.busy && !bridge.gpa6SourcePending && !bridge.gpa6HapticPending
                         onMoved: bridge.setGpa6MotorSaturation(row.tag, Math.round(value))
                     }
                     Binding { target: saturationSlider; property: "value"; value: row ? row.saturation : 100; restoreMode: Binding.RestoreNone }
@@ -220,33 +239,48 @@ ColumnLayout {
                     color: box.theme.textDim; font.pixelSize: 11; wrapMode: Text.WordWrap
                 }
                 Label {
+                    objectName: "hapticModeLabel" + index
                     Layout.fillWidth: true
-                    text: row && row.hapticMode >= 0
-                          ? box.tr("Режим HAPT:") + " " + row.hapticMode
-                            + (row.preset >= 0 ? " · " + box.tr("Пресет:") + " " + row.preset : "")
-                            + " · " + box.tr("Override:") + " " + row.overrideMode + " · " + box.tr("только чтение")
+                    text: row && row.storedModeName
+                          ? box.tr("Режим профиля:") + " " + row.storedModeName
+                            + " · " + box.tr("Действующий режим:") + " " + row.effectiveModeName
+                            + (row.preset > 0 ? " · " + box.tr("Пресет:") + " " + row.preset : "")
+                            + (row.overrideMode > 0 ? " · " + box.tr("Override:") + " " + row.overrideMode : "")
                           : box.tr("Режим HAPT не считан.")
-                    color: box.theme.textDim
-                    font.pixelSize: 11
-                    wrapMode: Text.WordWrap
+                    color: box.theme.textDim; font.pixelSize: 11; wrapMode: Text.WordWrap
+                }
+                ComboBox {
+                    id: hapticCombo
+                    objectName: "hapticModeSelector" + index
+                    visible: index < 2 && row && row.hapticEditable
+                    Layout.fillWidth: true
+                    enabled: visible && !bridge.busy
+                    model: ["Off", "Wave"]
+                    onActivated: function(choice) {
+                        const desired = choice === 1 ? 2 : 0
+                        const stored = row.hapticMode === 2 ? 1 : 0
+                        currentIndex = stored
+                        if (bridge.selectGpa6HapticMode(motorCard.index, desired))
+                            confirmHaptic.open()
+                    }
+                    Binding { target: hapticCombo; property: "currentIndex"; value: row && row.hapticMode === 2 ? 1 : 0; restoreMode: Binding.RestoreNone }
+                }
+                Label {
+                    visible: index < 2 && row && row.storedModeName && !row.hapticEditable && !bridge.gpa6HapticPending
+                    Layout.fillWidth: true
+                    text: box.tr("Режим доступен только для чтения: требуется совместимая прошивка, свежий профиль без предустановки или override и доступ к устройству.")
+                    color: box.theme.textDim; font.pixelSize: 11; wrapMode: Text.WordWrap
                 }
             }
         }
         }
-    }
-    CheckBox {
-        visible: bridge.gpa6MotorRows.length === 4
-        enabled: bridge.gpa6MotorWritable && !bridge.busy
-        checked: bridge.gpa6MotorWriteEnabled
-        text: box.tr("Разрешить экспериментальную запись (не переключать профиль)")
-        onClicked: bridge.setGpa6MotorWriteEnabled(checked)
     }
     RowLayout {
         Layout.fillWidth: true
         visible: bridge.gpa6MotorRows.length === 4
         ActionButton { text: box.tr("Сбросить черновик"); enabled: bridge.gpa6MotorPending && !bridge.busy; onClicked: bridge.resetGpa6MotorDraft() }
         Item { Layout.fillWidth: true }
-        ActionButton { objectName: "gpa6MotorApplyButton"; text: box.tr("Применить и запросить сохранение"); enabled: bridge.gpa6MotorPending && bridge.gpa6MotorWriteEnabled && !bridge.busy && !bridge.gpa6SourcePending; onClicked: confirmApply.open() }
+        ActionButton { objectName: "gpa6MotorApplyButton"; text: box.tr("Применить"); enabled: bridge.gpa6MotorPending && !bridge.busy && !bridge.gpa6SourcePending && !bridge.gpa6HapticPending; onClicked: confirmApply.open() }
     }
     Rectangle {
         Layout.fillWidth: true
@@ -292,7 +326,7 @@ ColumnLayout {
                         objectName: "gpa6PulseSlider" + index
                         Layout.fillWidth: true
                         from: 0; to: 100; stepSize: 1
-                        enabled: bridge.gpa6TestAvailable && !bridge.busy && !bridge.gpa6SourcePending
+                        enabled: bridge.gpa6TestAvailable && !bridge.busy && !bridge.gpa6SourcePending && !bridge.gpa6HapticPending
                         onMoved: bridge.setRumbleLevel(index, Math.round(value))
                     }
                     Binding { target: pulseSlider; property: "value"; value: bridge.rumbleLevels[index]; restoreMode: Binding.RestoreNone }
@@ -302,7 +336,7 @@ ColumnLayout {
             ActionButton {
                 objectName: "gpa6PulseButton"
                 text: bridge.gpa6SourceAvailable ? box.tr("Тест четырёх каналов") : box.tr("Тест игрового отклика L/R")
-                enabled: bridge.gpa6TestAvailable && !bridge.busy && !bridge.gpa6SourcePending
+                enabled: bridge.gpa6TestAvailable && !bridge.busy && !bridge.gpa6SourcePending && !bridge.gpa6HapticPending
                 onClicked: bridge.testGpa6Vibration()
             }
         }

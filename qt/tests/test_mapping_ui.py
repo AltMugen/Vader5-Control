@@ -52,11 +52,10 @@ class MappingUiTests(unittest.TestCase):
         self.assertTrue(b.mappingState['pending']);self.assertFalse(b.mappingState['armed']);self.assertFalse(self.t.writes)
         actual=mapping_service.apply_mapping
         with patch.object(mapping_service,'apply_mapping',side_effect=lambda s,o,n,d,**kw:actual(s,o,n,d,self.factory,sleep=lambda _:None,**kw)) as apply:
-            b.applyMapping();apply.assert_not_called()
-            b.armMapping(True);b.applyMapping();self.wait()
+            b.applyMapping();self.wait()
             apply.assert_called_once();self.assertTrue(apply.call_args.kwargs['allow_unpatched'])
             self.assertFalse(b.mappingState['pending']);self.assertFalse(b.mappingState['armed']);self.assertEqual(len(self.t.writes),1)
-            b.editMapping({'op':'set_profile_name','name':'New draft'});b.armMapping(True)
+            b.editMapping({'op':'set_profile_name','name':'New draft'})
             legacy=replace(self.snapshot,dialect='legacy',info={**self.snapshot.info,'dialect':'legacy','firmware_value':0x7154},probes={},capabilities=None,lsta=None,state_token=None,global_raw=None)
             b._on_read_finished({'ok':True,'snapshot':legacy});self.assertTrue(b.betaReadAvailable)
             self.assertFalse(b.mappingState['visible']);self.assertEqual(b.mappingData,{})

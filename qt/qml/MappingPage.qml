@@ -99,16 +99,11 @@ ScrollView {
         MappingBindings { visible:page.mappingStatus.ready&&page.tabIndex<2;theme:page.theme;host:page;basic:page.tabIndex===0 }
         MappingMacros { visible:page.mappingStatus.ready&&page.tabIndex===2;theme:page.theme;host:page }
         MappingZones { visible:page.mappingStatus.ready&&page.tabIndex===3;theme:page.theme;host:page }
-        CheckBox {
-            visible:page.mappingStatus.ready;enabled:page.writable;checked:page.mappingStatus.armed
-            text:page.tr("Разрешить экспериментальную запись (не переключать профиль)")
-            onClicked:bridge.armMapping(checked)
-        }
         RowLayout {
             visible:page.mappingStatus.ready;Layout.fillWidth:true
             ActionButton {text:page.tr("Сбросить черновик");enabled:page.mappingStatus.pending&&!bridge.busy;onClicked:bridge.resetMappingDraft()}
             Item{Layout.fillWidth:true}
-            ActionButton {objectName:"applyMappingButton";text:page.tr("Применить и запросить сохранение");enabled:page.writable&&page.mappingStatus.pending&&page.mappingStatus.armed;onClicked:applyDialog.open()}
+            ActionButton {objectName:"applyMappingButton";text:page.tr("Применить");enabled:page.writable&&page.mappingStatus.pending;onClicked:applyDialog.open()}
         }
     }
 }

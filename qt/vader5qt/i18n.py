@@ -700,7 +700,15 @@ Override:|||Override:
 Тест игрового отклика L/R|||Test L/R game feedback
 GPA6: только чтение. Для записи нужна подтверждённая кастомная прошивка и чистая LSTA.|||GPA6: read-only. Writing requires qualified custom firmware and clean LSTA.
 GPA6: для изменений разрешите сторонний доступ и освободите устройство.|||GPA6: enable third-party access and release other controller owners before changes.
-GPA6: кривые игрового отклика XMUL. Режимы HAPT показаны только для чтения.|||GPA6: XMUL game feedback curves. HAPT modes are read-only.
+GPA6: кривые XMUL и режимы триггерной вибрации HAPT.|||GPA6: XMUL feedback curves and HAPT trigger modes.
+Неизвестный режим|||Unknown mode
+Изменить режим триггера?|||Change trigger mode?
+Изменится режим только выбранного триггера. Не переключайте профиль и не отключайте геймпад в течение 30 секунд: прошивка сохраняет профиль с задержкой. Будут сделаны резервная копия и проверка RAM.|||Only the selected trigger mode changes. Do not switch profiles or disconnect for 30 seconds; firmware saves the profile after a delay. A backup and RAM verification are performed.
+Режим профиля:|||Stored mode:
+Действующий режим:|||Selected effective mode:
+Режим доступен только для чтения: требуется совместимая прошивка, свежий профиль без предустановки или override и доступ к устройству.|||Read-only mode: requires compatible firmware, a fresh profile without a preset or override, and device access.
+Режим триггера проверен в RAM. Прошивка сохраняет его через 30 секунд; Flash не проверена.|||Trigger mode verified in RAM. Firmware saves it after 30 seconds; flash was not verified.
+Запись режима триггера с резервной копией…|||Writing trigger mode with a backup…
 Кривые вибрации записаны и проверены. A7 запрошен; Flash не проверена.|||Vibration curves written and read back. A7 requested; flash persistence not verified.
 Запись кривых вибрации с резервной копией и проверкой…|||Writing vibration curves with backup and verification…
 Кривые вибрации XMUL считаны.|||XMUL vibration curves read.

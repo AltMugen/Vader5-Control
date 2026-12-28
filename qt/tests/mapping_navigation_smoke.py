@@ -111,8 +111,9 @@ def main(output):
             wait()
             assert window.grabWindow().save(str(output/f'macros-{language}.png'))
             assert not window.findChild(QQuickItem,'applyMappingButton').isEnabled()
-            bridge.armMapping(True)
-            assert bridge.mappingState['armed']
+            bridge.editMapping({'op':'set_profile_name','name':'No arm draft'})
+            wait();assert window.findChild(QQuickItem,'applyMappingButton').isEnabled()
+            bridge.resetMappingDraft();wait();assert not window.findChild(QQuickItem,'applyMappingButton').isEnabled()
             bridge.setExperimental(False)
             wait()
             assert not nav.isVisible() and not page.isVisible()
