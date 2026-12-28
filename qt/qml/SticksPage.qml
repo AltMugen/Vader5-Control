@@ -140,7 +140,7 @@ ScrollView {
                 x: 16; y: 14; width: parent.width - 32
                 spacing: 8
                 Label {
-                    text: tr("Фильтр дрожания стиков (Debounce)")
+                    text: tr("Фильтр дрожания стиков")
                     color: page.theme.textMain; font.bold: true; font.pixelSize: 15
                 }
                 Label {
@@ -205,6 +205,90 @@ ScrollView {
                         text: tr("Вернуть исходные")
                         enabled: bridge.gpa6Debounce.changed === true && !bridge.busy
                         onClicked: bridge.resetGpa6DebounceDraft()
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            objectName: "stickReboundCard"
+            visible: bridge.gpa6Rebound.available === true
+            Layout.fillWidth: true
+            implicitHeight: reboundColumn.implicitHeight + 28
+            radius: 13
+            color: page.theme.surface
+            border.color: page.theme.border
+            ColumnLayout {
+                id: reboundColumn
+                x: 16; y: 14; width: parent.width - 32
+                spacing: 8
+                Label {
+                    text: tr("Подавление отскока")
+                    color: page.theme.textMain; font.bold: true; font.pixelSize: 15
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: tr("Общая настройка всех профилей. Уменьшает отскок в противоположную сторону при резком отпускании стика от края. Фильтр дрожания и калибровка не изменяются.")
+                    color: page.theme.textDim; wrapMode: Text.WordWrap
+                }
+                Switch {
+                    id: reboundSwitch
+                    objectName: "stickReboundToggle"
+                    Layout.fillWidth: true
+                    implicitHeight: 34
+                    spacing: 10
+                    text: tr("Подавлять отскок стиков")
+                    Accessible.name: text
+                    checked: bridge.gpa6Rebound.checked === true
+                    enabled: bridge.gpa6Rebound.writable === true && !bridge.busy
+                    onToggled: bridge.setGpa6Rebound(checked)
+                    indicator: Rectangle {
+                        implicitWidth: 44; implicitHeight: 24
+                        x: reboundSwitch.leftPadding; y: (reboundSwitch.height-height)/2
+                        radius: 12
+                        color: reboundSwitch.checked ? page.theme.accent : page.theme.surfaceRaised
+                        border.color: reboundSwitch.visualFocus ? page.theme.accent : page.theme.border
+                        opacity: reboundSwitch.enabled ? 1 : 0.6
+                        Behavior on color { ColorAnimation { duration: page.theme.reducedMotion ? 0 : 150 } }
+                        Rectangle {
+                            width: 18; height: 18; radius: 9
+                            x: reboundSwitch.checked ? 23 : 3; y: 3
+                            color: reboundSwitch.checked ? "#111b30" : page.theme.textDim
+                            Behavior on x { NumberAnimation { duration: page.theme.reducedMotion ? 0 : 170; easing.type: Easing.OutCubic } }
+                        }
+                    }
+                    contentItem: Label {
+                        text: reboundSwitch.text
+                        color: reboundSwitch.enabled ? page.theme.textMain : page.theme.textDim
+                        leftPadding: reboundSwitch.indicator.width + reboundSwitch.spacing
+                        verticalAlignment: Text.AlignVCenter
+                        wrapMode: Text.WordWrap
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    visible: bridge.gpa6Rebound.status !== 1 && bridge.gpa6Rebound.writable === false
+                    text: tr("GPA6: для изменений разрешите сторонний доступ и освободите устройство.")
+                    color: page.theme.warnColor; wrapMode: Text.WordWrap
+                }
+                Label {
+                    Layout.fillWidth: true
+                    objectName: "stickReboundStatus"
+                    visible: bridge.gpa6Rebound.status === 1 || bridge.gpa6Rebound.status === 2
+                    text: bridge.gpa6Rebound.status === 1 ? tr("Сохранение ещё не завершено. Считайте устройство повторно.") : tr("Последнее сохранение не подтверждено.")
+                    color: page.theme.warnColor; wrapMode: Text.WordWrap
+                }
+                RowLayout {
+                    ActionButton {
+                        objectName: "stickReboundApply"
+                        text: tr("Применить")
+                        enabled: bridge.gpa6Rebound.writable === true && bridge.gpa6Rebound.changed === true && !bridge.busy
+                        onClicked: bridge.applyGpa6Rebound()
+                    }
+                    ActionButton {
+                        text: tr("Вернуть исходные")
+                        enabled: bridge.gpa6Rebound.changed === true && !bridge.busy
+                        onClicked: bridge.resetGpa6ReboundDraft()
                     }
                 }
             }

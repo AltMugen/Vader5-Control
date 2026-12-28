@@ -17,7 +17,7 @@ from PySide6.QtCore import QObject, Property, QTimer, QUrl, Signal, Slot
 from . import mapping_ui, global_options, access_service, compat, input_service, model, service, gpa6_vibration
 from .i18n import translate as _translate
 from .gpa6_input import edit_axes
-from . import gpa6_stick_basic, gpa6_debounce
+from . import gpa6_stick_basic, gpa6_debounce, gpa6_rebound
 
 lighting = compat.lighting
 codec = compat.dynamic_lighting
@@ -40,6 +40,7 @@ class Bridge(QObject):
     advancedChanged = Signal()
     inputChanged = Signal()
     debounceChanged = Signal()
+    reboundChanged = Signal()
     hardwareChanged = Signal()
     motorChanged = Signal()
     testerChanged = Signal()  # full invalidation for lifecycle/language changes
@@ -72,6 +73,7 @@ class Bridge(QObject):
         self.snapshotChanged.connect(self.mappingChanged.emit)
         self.snapshotChanged.connect(self.globalChanged.emit)
         self.snapshotChanged.connect(self.debounceChanged.emit)
+        self.snapshotChanged.connect(self.reboundChanged.emit)
         self._backup_dir = Path(backup_dir) if backup_dir is not None else None
         self._prefs_path = (Path(prefs_path) if prefs_path is not None
                             else self._default_prefs_path())
@@ -114,7 +116,7 @@ class Bridge(QObject):
 
         self._input_profiles = {}
         self._gpa6_input = None
-        self._dbcf_draft = None
+        self._dbcf_draft = self._rbcf_draft = None
         self._gpa6_axis_changes = {}
         self._gpa6_axis_write_section = ""
         self._input_originals = {}
@@ -267,6 +269,8 @@ class Bridge(QObject):
                 self._mapping_source = fresh
             if self._global_draft_source == snapshot:
                 self._global_draft_source = fresh
+            if self._rbcf_draft and self._rbcf_draft[0] == snapshot:
+                self._rbcf_draft = (fresh, self._rbcf_draft[1])
             self._dbcf_draft = None
             self._status = self._loc('Фильтр стиков сохранён и проверен прошивкой.')
             self.snapshotChanged.emit(); self.inputChanged.emit(); self.motorChanged.emit()
@@ -274,6 +278,64 @@ class Bridge(QObject):
 
         self._run_job('write_gpa6_dbcf', lambda: gpa6_debounce.apply(snapshot, checked, self._backup_dir),
                       done, self._loc('Сохранение фильтра стиков с резервной копией…'))
+
+    @Property('QVariantMap', notify=reboundChanged)
+    def gpa6Rebound(self):
+        snapshot = self.state.snapshot
+        before = snapshot.rbcf if self.inputReadAvailable and self.gpa6Input else None
+        if not isinstance(before, gpa6_rebound.ReboundConfig):
+            return {'available': False}
+        draft = self._rbcf_draft
+        changed = draft is not None and draft[0] == snapshot
+        checked = draft[1] if changed else before.enabled
+        return {'available': True, 'checked': checked, 'changed': changed,
+                'status': before.status, 'writable': before.status != gpa6_rebound.PENDING
+                and self._gpa6_access_ok()}
+
+    @Slot(bool)
+    def setGpa6Rebound(self, checked):
+        if self.busy or not self.gpa6Rebound.get('writable'):
+            return
+        snapshot = self.state.snapshot
+        self._rbcf_draft = None if snapshot.rbcf.enabled == checked else (snapshot, checked)
+        self.reboundChanged.emit()
+
+    @Slot()
+    def resetGpa6ReboundDraft(self):
+        if not self.busy:
+            self._rbcf_draft = None
+            self.reboundChanged.emit()
+
+    @Slot()
+    def applyGpa6Rebound(self):
+        state = self.gpa6Rebound
+        if self.busy or not state.get('writable') or not state.get('changed'):
+            return
+        snapshot, checked = self._rbcf_draft
+
+        def done(fresh):
+            if not self.state.snapshot_fresh or self.state.snapshot != snapshot:
+                self.invalidate_snapshot()
+                raise input_service.protocol.DeviceError('rgb_stale')
+            self.state.apply_snapshot(fresh)
+            # The write only changes RBCF, which is not part of XMUL or global CRCs.
+            if self._gpa6_input and self._gpa6_input[0] == snapshot:
+                self._gpa6_input = (fresh, self._gpa6_input[1])
+            if self._gpa6_motor and self._gpa6_motor[0] == snapshot:
+                self._gpa6_motor = (fresh, self._gpa6_motor[1])
+            if self._mapping_source == snapshot:
+                self._mapping_source = fresh
+            if self._global_draft_source == snapshot:
+                self._global_draft_source = fresh
+            if self._dbcf_draft and self._dbcf_draft[0] == snapshot:
+                self._dbcf_draft = (fresh, self._dbcf_draft[1])
+            self._rbcf_draft = None
+            self._status = self._loc('Подавление отскока сохранено и проверено прошивкой.')
+            self.snapshotChanged.emit(); self.inputChanged.emit(); self.motorChanged.emit()
+            self.draftChanged.emit(); self.tilesChanged.emit(); self._refresh_preview()
+
+        self._run_job('write_gpa6_rbcf', lambda: gpa6_rebound.apply(snapshot, checked, self._backup_dir),
+                      done, self._loc('Сохранение подавления отскока с резервной копией…'))
 
     @Property(str, notify=inputChanged)
     def gpa6InputReason(self):
@@ -731,7 +793,7 @@ class Bridge(QObject):
         self.motorChanged.emit()
 
     def invalidate_snapshot(self):
-        self._dbcf_draft = None
+        self._dbcf_draft = self._rbcf_draft = None
         self.state.invalidate_snapshot()
         self._clear_legacy_settings()
         self.snapshotChanged.emit()
@@ -1721,7 +1783,7 @@ class Bridge(QObject):
         self._global_draft = {}
         fresh = self.state.apply_snapshot(payload['snapshot'])
         self._gpa6_input = self._gpa6_motor = None
-        self._dbcf_draft = None
+        self._dbcf_draft = self._rbcf_draft = None
         self._gpa6_axis_changes = {}
         self._gpa6_axis_write_section = ""
         self._gpa6_motor_changes = {}

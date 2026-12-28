@@ -1,6 +1,6 @@
 # Optional global stick filter in Vader5 Control
 
-The Sticks page offers one global DBCF toggle only after an explicit device
+The Sticks page offers a global DBCF jitter-filter toggle only after an explicit device
 snapshot finds a qualified GPA6 Main and exact DBCF v1 record (kind 13). There
 is no write or implicit navigation probe. Unknown, unsupported, or old stock
 firmware hides the card. The 7.1 legacy hardware-settings panel stays unchanged.

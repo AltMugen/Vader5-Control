@@ -299,6 +299,7 @@ class DeviceSnapshot:
     state_token: tuple | None = None
     global_raw: bytes | None = None
     dbcf: object | None = None
+    rbcf: object | None = None
 
 
 @dataclass(frozen=True)

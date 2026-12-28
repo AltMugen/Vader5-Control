@@ -1,4 +1,4 @@
-"""Optional global stick Debounce: exact independent DBCF v1 capability.
+"""Optional global stick jitter filter: exact independent DBCF v1 capability.
 
 A4 acknowledges staging only. Poll a bounded read-only A3 status until Main
 has persisted and read back its separate key; never send A7 or retry writes.
@@ -7,7 +7,6 @@ from dataclasses import dataclass
 import json
 import os
 import time
-import zlib
 from . import compat, input_service, model, service
 from backup_files import open_backup
 
@@ -143,7 +142,7 @@ def apply(snapshot, enabled, backup_dir=None, receiver_factory=None, *, sleep=ti
         if (model.snapshot_key(fresh) != model.snapshot_key(snapshot)
                 or fresh.state_token != snapshot.state_token
                 or fresh.probes != snapshot.probes or fresh.global_raw != snapshot.global_raw
-                or fresh.dbcf != current):
+                or fresh.dbcf != current or fresh.rbcf != snapshot.rbcf):
             raise protocol.DeviceError('rgb_stale')
         _scope(receiver, fresh, True)
         return fresh
