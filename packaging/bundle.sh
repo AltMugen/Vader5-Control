@@ -38,6 +38,14 @@ printf '%s  %s\n' "$tester_hash" "$tester" | sha256sum -c -
 install -m 755 "$tester" "$dest/gui/$tester_name"
 case $platform in
 windows)
+    # Optional temporary Steam client fix, separate from the tester SDL.
+    if [[ -n "${STEAM_SDL_WINDOWS_BUNDLE:-}" ]]; then
+        win_sdl=$(realpath "$STEAM_SDL_WINDOWS_BUNDLE")
+        PYTHONPATH="$PWD/qt" python3 -B -c 'from pathlib import Path; import sys; from vader5qt.steam_sdl_windows import WindowsSteamFix; WindowsSteamFix(artifact_dir=Path(sys.argv[1]))._bundle()' "$win_sdl"
+        mkdir "$dest/qt/steam-sdl-windows"
+        cp "$win_sdl"/{steam-sdl-fix.exe,SDL3-experimental.dll,SDL3-merged.dll,SDL-LICENSE.txt,README-RU.txt} "$dest/qt/steam-sdl-windows/"
+        cp -a "$win_sdl/sources" "$dest/qt/steam-sdl-windows/"
+    fi
     bash packaging/build-win.sh "$dest" "$6" "$5" "$4"
     (cd "$stage" && zip -q -r "$out/$name-Windows-x64.zip" "$name")
     ;;

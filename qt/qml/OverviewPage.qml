@@ -265,7 +265,7 @@ ScrollView {
         }
         Rectangle {
             objectName: "steamSdlFixCard"
-            visible: Qt.platform.os === "linux" && bridge.steamFix.linux
+            visible: bridge.steamFix.linux || bridge.steamFix.windows
             Layout.fillWidth: true
             implicitHeight: steamFixRow.implicitHeight + 24
             radius: 12; color: theme.surface; border.color: theme.border
@@ -283,20 +283,26 @@ ScrollView {
                           + (bridge.steamFix.activeRevision ? " · " + bridge.steamFix.activeRevision : "")
                           + (bridge.steamFix.running ? " · " + tr("Закройте Steam для изменений.") : "")
                 }
+                Label {
+                    visible: bridge.steamFix.windows && !!bridge.steamFix.detail
+                    Layout.fillWidth: true; wrapMode: Text.WrapAnywhere
+                    font.pixelSize: 10; color: theme.textDim
+                    text: bridge.steamFix.detail || ""
+                }
                 RowLayout {
                     Layout.fillWidth: true; spacing: 8
                     ActionButton {
                         objectName: "steamSdlCheck"; text: tr("Проверить")
                         enabled: !bridge.busy; onClicked: bridge.refreshSteamFix()
                         ToolTip.visible: hovered || visualFocus
-                        ToolTip.text: tr("Временное исправление до обновления Steam от Valve. Системные файлы не изменяются.")
+                        ToolTip.text: tr(bridge.steamFix.windows ? "Временное исправление до обновления Steam от Valve. SDL заменяется с резервной копией." : "Временное исправление до обновления Steam от Valve. Системные файлы не изменяются.")
                     }
                     ActionButton {
                         objectName: "steamSdlInstall"; visible: bridge.steamFix.install === true
                         text: tr(bridge.steamFix.restore ? "Обновить фикс" : "Установить фикс")
                         enabled: !bridge.busy && !bridge.steamFix.running; onClicked: bridge.applySteamFix("install")
                         ToolTip.visible: hovered || visualFocus
-                        ToolTip.text: tr("Временное исправление до обновления Steam от Valve. Системные файлы не изменяются.")
+                        ToolTip.text: tr(bridge.steamFix.windows ? "Временное исправление до обновления Steam от Valve. SDL заменяется с резервной копией." : "Временное исправление до обновления Steam от Valve. Системные файлы не изменяются.")
                     }
                     ActionButton {
                         objectName: "steamSdlRestore"; visible: bridge.steamFix.restore === true
