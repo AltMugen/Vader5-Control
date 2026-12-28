@@ -93,6 +93,12 @@ class PlannerTests(unittest.TestCase):
         hint=firmware.FirmwareController._terminal_failure_hint
         before=hint("si","BR23 SCSI node unavailable; stop without flash write")
         self.assertIn("Start 8 секунд",before);self.assertIn("Запись не началась",before)
+        self.assertIn("0.0.0.1",before);self.assertIn("прекратите попытки",before)
+        from vader5qt.i18n import translate
+        for error in ("BR23 SCSI node unavailable; stop without flash write","pre-write si storage not ready; public ram loader not established; no flash erase/program, automatic reset not attempted","cancelled before update mode"):
+            en=translate(hint("si",error),"en")
+            self.assertIn("0.0.0.1",en);self.assertIn("stop and save the log",en)
+            self.assertIn("Do not retry flashing until normal communication is restored.",en)
         after=hint("si","Starting native Go SI update; state uncertain")
         self.assertNotIn("Start",after);self.assertIn("Не отключайте",after)
         self.assertNotIn("Start",hint("si","unknown error"))
