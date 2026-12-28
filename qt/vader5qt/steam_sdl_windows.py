@@ -11,7 +11,7 @@ import sys
 from .steam_sdl_fix import FixError
 
 PINS = {
-    'steam-sdl-fix.exe': '032f7b085280147f4ea8cedf2934df468234b9f613572c3ef672da68b585e53b',
+    'steam-sdl-fix.exe': 'c1c5818b411b64102f261f98c69c315c8a47664bb2790b84b69188639c934a08',
     'SDL3-experimental.dll': '96310e484a8ee01f724433c2bd9c0bfea71ecde799082b8c98939cff123e1078',
     'SDL3-merged.dll': 'f72f92ecb5e4e7a2ef0c15778948c58857f146adb87abd2978936cf82d28c431',
 }
@@ -100,20 +100,20 @@ class WindowsSteamFix:
             except (OSError, subprocess.SubprocessError):
                 state.update(running=True, message='Не удалось проверить запуск Steam.')
                 return state
-            if result.returncode or fields.get('Known Win64 SDL family qualified') != 'true':
-                state['message'] = 'Эта версия SDL Steam для Windows не проверена; исправление не предлагается.'
+            if result.returncode or fields.get('Win64 SDL export ABI qualified') != 'true':
+                state['message'] = 'SDL Steam несовместима с этим исправлением.'
                 return state
             current = fields.get('State')
-            if current == 'stock':
+            if current in ('stock','stock-compatible'):
                 state.update(state='available', install=True,
-                             message='Для этой версии доступно временное исправление.')
+                             message=('Совместимые экспорты SDL; доступен экспериментальный фикс.' if current == 'stock-compatible' else 'Для этой версии доступно временное исправление.'))
             elif current == 'experimental':
                 state.update(state='installed', restore=True, message='Исправление установлено.')
             elif current in ('merged','experimental-v1'):
                 state.update(state='legacy', restore=True,
                              message='Для обновления сначала верните штатную SDL.')
             else:
-                state['message'] = 'Эта версия SDL Steam для Windows не проверена; исправление не предлагается.'
+                state['message'] = 'SDL Steam несовместима с этим исправлением.'
             return state
         except FixError as e:
             state['message'] = str(e)
