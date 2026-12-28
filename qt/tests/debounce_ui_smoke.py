@@ -14,7 +14,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 import shiboken6
 from vader5qt.bridge import Bridge
 from vader5qt.i18n import I18n
-from vader5qt import gpa6_debounce as debounce, service, input_service
+from vader5qt import gpa6_debounce as debounce, gpa6_sticks, service, input_service
 from ux_smoke import OfflineReader, OfflineFirmware
 from test_gpa6_debounce import setup, record
 
@@ -33,7 +33,7 @@ def main(output):
         assert eng.rootObjects()
         window = eng.rootObjects()[0]; assert isinstance(window, QQuickWindow); window.show()
         t, f, s = setup(); bridge._on_read_finished({'ok': True, 'snapshot': s}); bridge.setExperimental(True)
-        actual = debounce.apply
+        actual = gpa6_sticks.apply
         original_read = input_service.read_gpa6_input
         with mock.patch.object(input_service, 'read_gpa6_input', side_effect=lambda s: original_read(s, f)):
             bridge.readSticks()
@@ -51,13 +51,13 @@ def main(output):
 
         def find(name): return window.findChild(QQuickItem, name)
 
-        with mock.patch.object(debounce, 'apply', side_effect=lambda s, v, d: actual(s, v, d, f, sleep=t.finish)):
+        with mock.patch.object(gpa6_sticks, 'apply', side_effect=lambda s,m,c,j,r,d: actual(s,m,c,j,r,d,f,sleep=t.finish)):
             assert QMetaObject.invokeMethod(window, 'navigate', Q_ARG('QVariant', 5)); wait()
             for w, h in [(1000, 660), (1280, 840), (1920, 1080)]:
                 window.setWidth(w);window.setHeight(h)
                 for lang in ('ru', 'en'):
                     bridge.setLanguage(lang);wait()
-                    card = find('stickDebounceCard'); switch = find('stickDebounceToggle'); button = find('stickDebounceApply')
+                    card = find('stickDebounceCard'); switch = find('stickDebounceToggle'); button = find('stickSettingsApply')
                     assert card and card.isVisible() and switch and button
                     assert switch.property('checked') and not button.property('enabled')
                     assert card.mapToScene(QPointF(card.width(),0)).x() <= w - 12
@@ -70,9 +70,9 @@ def main(output):
                     bridge.resetGpa6DebounceDraft();wait();assert switch.property('checked') and not button.property('enabled')
             switch = find('stickDebounceToggle'); switch.setProperty('checked', False)
             assert QMetaObject.invokeMethod(switch,'toggled');wait()
-            assert QMetaObject.invokeMethod(find('stickDebounceApply'),'clicked');wait()
+            assert QMetaObject.invokeMethod(find('stickSettingsApply'),'clicked');wait()
             assert t.writes == [(13, record(False))] and not t.saves
-            assert not bridge.gpa6Debounce['checked'] and not find('stickDebounceApply').property('enabled')
+            assert not bridge.gpa6Debounce['checked'] and not find('stickSettingsApply').property('enabled')
             del t.blocks[13]
             old = service.read_device_snapshot(receiver_factory=f)
             bridge._on_read_finished({'ok': True, 'snapshot': old});wait()

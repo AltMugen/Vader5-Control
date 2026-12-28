@@ -295,7 +295,7 @@ ColumnLayout {
     }
     RowLayout {
         Layout.fillWidth: true
-        visible: box.rows && box.rows.length === 2
+        visible: !box.sticks && box.rows && box.rows.length === 2
         ActionButton { text: box.translator("Сбросить черновик"); enabled: box.state.section === box.section && !bridge.busy; onClicked: bridge.resetGpa6Axes(box.section) }
         Item { Layout.fillWidth: true }
         ActionButton { objectName: "gpa6AxisApplyButton_" + box.section; text: box.translator("Применить"); enabled: box.editable && box.state.section === box.section; onClicked: confirmApply.open() }

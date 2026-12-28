@@ -14,7 +14,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 import shiboken6
 from vader5qt.bridge import Bridge
 from vader5qt.i18n import I18n
-from vader5qt import gpa6_rebound as rebound, service, input_service
+from vader5qt import gpa6_rebound as rebound, gpa6_sticks, service, input_service
 from ux_smoke import OfflineReader, OfflineFirmware
 from test_gpa6_rebound import setup, record
 
@@ -35,7 +35,7 @@ def main(output):
         t, f, s = setup(); bridge._on_read_finished({'ok': True, 'snapshot': s}); bridge.setExperimental(True)
         bridge.setReducedMotion(True)
         assert bridge.reducedMotion
-        actual = rebound.apply
+        actual = gpa6_sticks.apply
         original_read = input_service.read_gpa6_input
         with mock.patch.object(input_service, 'read_gpa6_input', side_effect=lambda s: original_read(s, f)):
             bridge.readSticks()
@@ -53,9 +53,10 @@ def main(output):
 
         def find(name): return window.findChild(QQuickItem, name)
 
-        with mock.patch.object(rebound, 'apply', side_effect=lambda s, v, d: actual(s, v, d, f, sleep=t.finish)):
+        with mock.patch.object(gpa6_sticks, 'apply', side_effect=lambda s,m,c,j,r,d: actual(s,m,c,j,r,d,f,sleep=t.finish)):
             assert QMetaObject.invokeMethod(window, 'navigate', Q_ARG('QVariant', 5)); wait()
-            axis_apply = find('gpa6AxisApplyButton_sticks')
+            axis_apply = find('stickSettingsApply')
+            assert not find('gpa6AxisApplyButton_sticks').isVisible()
             assert axis_apply and not axis_apply.property('enabled')
             bridge.setGpa6StickPercent(1, 'compensation', 5); wait()
             if not bridge.gpa6AxisState['section']:
@@ -67,7 +68,7 @@ def main(output):
                 window.setWidth(w);window.setHeight(h)
                 for lang in ('ru', 'en'):
                     bridge.setLanguage(lang);wait()
-                    card = find('stickReboundCard'); switch = find('stickReboundToggle'); button = find('stickReboundApply')
+                    card = find('stickReboundCard'); switch = find('stickReboundToggle'); button = find('stickSettingsApply')
                     assert card and card.isVisible() and switch and button
                     assert find("stickDebounceCard").isVisible()
                     assert find("stickFiltersCard").isVisible()
@@ -88,16 +89,16 @@ def main(output):
                     bridge.resetGpa6ReboundDraft();wait();assert switch.property('checked') and not button.property('enabled')
             switch = find('stickReboundToggle'); switch.setProperty('checked', False)
             assert QMetaObject.invokeMethod(switch,'toggled');wait()
-            assert QMetaObject.invokeMethod(find('stickReboundApply'),'clicked');wait()
+            assert QMetaObject.invokeMethod(find('stickSettingsApply'),'clicked');wait()
             assert t.writes == [(14, record(False))] and not t.saves
-            assert not bridge.gpa6Rebound['checked'] and not find('stickReboundApply').property('enabled')
+            assert not bridge.gpa6Rebound['checked'] and not find('stickSettingsApply').property('enabled')
             for status in (1, 2):
                 t.blocks[14] = record(False, status)
                 bridge._on_read_finished({'ok': True, 'snapshot': service.read_device_snapshot(receiver_factory=f)}); wait()
                 assert find('stickReboundStatus').isVisible()
                 assert not find('stickReboundToggle').property('checked')
                 assert find('stickReboundToggle').property('enabled') == (status == 2)
-                assert not find('stickReboundApply').property('enabled')
+                assert not find('stickSettingsApply').property('enabled')
                 assert not bridge.gpa6Rebound['changed']
                 assert t.commits == 1
             del t.blocks[14]

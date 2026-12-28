@@ -1180,6 +1180,19 @@ LGHT v2 / черновик|||LGHT v2 / draft
 Линейная|||Linear
 Точнее у центра|||More precise near center
 Быстрый отклик|||Fast response
+Применить настройки стиков?|||Apply stick settings?
+Сначала примените или сбросьте черновик маппингов или вибрации.|||Apply or discard the mapping or vibration draft first.
+Кривые относятся к активному профилю, фильтры — ко всем профилям. Будут записаны только изменения, с резервными копиями и проверкой. Не переключайте профиль до завершения.|||Curves belong to the active profile; filters apply to all profiles. Only changes will be written, with backups and verification. Do not switch profiles until completion.
+Применение настроек стиков с резервными копиями…|||Applying stick settings with backups…
+Кривые стиков|||Stick curves
+Предварительная проверка|||Preflight
+Проверка профиля|||Profile verification
+Проверено:|||Verified:
+Запрошено сохранение кривых; Flash не проверена.|||Curve save requested; flash not verified.
+Не подтверждено:|||Unconfirmed:
+Не начато:|||Not started:
+Черновики сохранены. Повторите только после проверки.|||Drafts retained. Retry only after checking.
+Считайте устройство заново. Не повторяйте запись вслепую.|||Read the device again. Do not retry blindly.
 Фильтры стиков|||Stick filters
 Общие настройки для всех профилей.|||Global settings for all profiles.
 Фильтр дребезга|||Stick jitter filter

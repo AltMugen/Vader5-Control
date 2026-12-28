@@ -17,7 +17,7 @@ from PySide6.QtCore import QObject, Property, QTimer, QUrl, Signal, Slot
 from . import mapping_ui, global_options, access_service, compat, input_service, model, service, gpa6_vibration
 from .i18n import translate as _translate
 from .gpa6_input import edit_axes
-from . import gpa6_stick_basic, gpa6_debounce, gpa6_rebound
+from . import gpa6_stick_basic, gpa6_debounce, gpa6_rebound, gpa6_sticks
 
 lighting = compat.lighting
 codec = compat.dynamic_lighting
@@ -41,6 +41,7 @@ class Bridge(QObject):
     inputChanged = Signal()
     debounceChanged = Signal()
     reboundChanged = Signal()
+    stickSettingsChanged = Signal()
     hardwareChanged = Signal()
     motorChanged = Signal()
     testerChanged = Signal()  # full invalidation for lifecycle/language changes
@@ -75,6 +76,8 @@ class Bridge(QObject):
         self.snapshotChanged.connect(self.globalChanged.emit)
         self.snapshotChanged.connect(self.debounceChanged.emit)
         self.snapshotChanged.connect(self.reboundChanged.emit)
+        for signal in (self.inputChanged, self.debounceChanged, self.reboundChanged, self.statusChanged, self.mappingChanged, self.motorChanged):
+            signal.connect(self.stickSettingsChanged.emit)
         self._backup_dir = Path(backup_dir) if backup_dir is not None else None
         self._prefs_path = (Path(prefs_path) if prefs_path is not None
                             else self._default_prefs_path())
@@ -119,6 +122,7 @@ class Bridge(QObject):
         self._input_profiles = {}
         self._gpa6_input = None
         self._dbcf_draft = self._rbcf_draft = None
+        self._stick_settings_failure = ""
         self._gpa6_axis_changes = {}
         self._gpa6_axis_write_section = ""
         self._input_originals = {}
@@ -340,6 +344,106 @@ class Bridge(QObject):
 
         self._run_job('write_gpa6_rbcf', lambda: gpa6_rebound.apply(snapshot, checked, self._backup_dir),
                       done, self._loc('Сохранение подавления отскока с резервной копией…'))
+
+    @Property('QVariantMap', notify=stickSettingsChanged)
+    def gpa6StickSettings(self):
+        axis = self.gpa6AxisState
+        jitter, rebound = self.gpa6Debounce, self.gpa6Rebound
+        axes_changed = axis['section'] == 'sticks'
+        jitter_changed = bool(jitter.get('changed'))
+        rebound_changed = bool(rebound.get('changed'))
+        changed = axes_changed or jitter_changed or rebound_changed
+        # Other XMUL-based drafts cannot be safely rebased automatically
+        # once axis writes replace the envelope. Ask to finish them first.
+        other_pending = bool(axes_changed and (self.mappingState['pending'] or self.gpa6MotorPending
+                             or self.gpa6SourcePending or self.gpa6HapticPending))
+        writable = bool(changed and not self.busy and not other_pending
+                        and (not axes_changed or axis['writable'])
+                        and (not jitter_changed or jitter.get('writable'))
+                        and (not rebound_changed or rebound.get('writable')))
+        return {'changed': changed, 'writable': writable, 'axesChanged': axes_changed,
+                'otherPending': other_pending, 'failureMessage': self._stick_settings_failure}
+
+    @Slot()
+    def resetGpa6StickSettings(self):
+        if self.busy:
+            return
+        self._stick_settings_failure = ''
+        self.resetGpa6Axes('sticks')
+        self.resetGpa6DebounceDraft()
+        self.resetGpa6ReboundDraft()
+
+    @Slot()
+    def applyGpa6StickSettings(self):
+        state = self.gpa6StickSettings
+        if not state['writable']:
+            return
+        self._stick_settings_failure = ''
+        snapshot = self.state.snapshot
+        mapping = self._gpa6_input[1] if self._gpa6_input and self._gpa6_input[0] == snapshot else None
+        changes = {tag: dict(edit) for tag, edit in self._gpa6_axis_changes.items()} if state['axesChanged'] else {}
+        jitter = self._dbcf_draft[1] if self.gpa6Debounce.get('changed') else None
+        rebound = self._rbcf_draft[1] if self.gpa6Rebound.get('changed') else None
+
+        def done(result):
+            if not self.state.snapshot_fresh or self.state.snapshot != snapshot:
+                self.invalidate_snapshot()
+                raise input_service.protocol.DeviceError('rgb_stale')
+            fresh = result.snapshot
+            if fresh is None:
+                self.invalidate_snapshot()
+            else:
+                self.state.apply_snapshot(fresh)
+                if self._gpa6_input and self._gpa6_input[0] == snapshot:
+                    self._gpa6_input = (fresh, result.mapping if 'axes' in result.completed else self._gpa6_input[1])
+                if 'axes' in result.completed:
+                    self._gpa6_axis_changes = {}
+                    self._gpa6_axis_write_section = ''
+                    # Other XMUL drafts were based on the old whole blob.
+                    self._gpa6_motor = None
+                    self._gpa6_motor_changes = {}
+                    self._gpa6_hcfg_draft = self._gpa6_hapt_draft = None
+                    self._gpa6_motor_write_enabled = False
+                    self._clear_mapping()
+                else:
+                    if self._gpa6_motor and self._gpa6_motor[0] == snapshot:
+                        self._gpa6_motor = (fresh, self._gpa6_motor[1])
+                    if self._mapping_source == snapshot:
+                        self._mapping_source = fresh
+                    if self._gpa6_hapt_draft and self._gpa6_hapt_draft[0] == snapshot:
+                        self._gpa6_hapt_draft = (fresh, *self._gpa6_hapt_draft[1:])
+                if self._global_draft_source == snapshot:
+                    self._global_draft_source = fresh
+                for name, attr in (('jitter', '_dbcf_draft'), ('rebound', '_rbcf_draft')):
+                    draft = getattr(self, attr)
+                    if name in result.completed:
+                        setattr(self, attr, None)
+                    elif draft and draft[0] == snapshot:
+                        setattr(self, attr, (fresh, draft[1]))
+
+            names = {'axes': 'Кривые стиков', 'jitter': 'Фильтр дребезга',
+                     'rebound': 'Фильтр отскока', 'preflight': 'Предварительная проверка', 'scope': 'Проверка профиля'}
+            completed = ', '.join(self._loc(names[x]) for x in result.completed)
+            parts = []
+            if completed:
+                parts.append(self._loc('Проверено:') + ' ' + completed + '.')
+            if 'axes' in result.completed:
+                parts.append(self._loc('Запрошено сохранение кривых; Flash не проверена.'))
+            if result.failed:
+                parts.append(self._loc('Не подтверждено:') + ' ' + self._loc(names[result.failed]) + '.')
+                if result.remaining:
+                    parts.append(self._loc('Не начато:') + ' ' + ', '.join(self._loc(names[x]) for x in result.remaining) + '.')
+                parts.append(self._loc('Черновики сохранены. Повторите только после проверки.') if fresh is not None else
+                             self._loc('Считайте устройство заново. Не повторяйте запись вслепую.'))
+            self._status = ' '.join(parts)
+            self._stick_settings_failure = self._status if result.failed else ''
+            self._error = result.error
+            self.snapshotChanged.emit(); self.inputChanged.emit(); self.motorChanged.emit()
+            self.mappingChanged.emit(); self.draftChanged.emit(); self.tilesChanged.emit()
+            self._refresh_preview()
+
+        self._run_job('write_gpa6_sticks', lambda: gpa6_sticks.apply(snapshot, mapping, changes, jitter, rebound, self._backup_dir),
+                      done, self._loc('Применение настроек стиков с резервными копиями…'))
 
     @Property(str, notify=inputChanged)
     def gpa6InputReason(self):
@@ -1837,6 +1941,7 @@ class Bridge(QObject):
                              payload.get('error', ''))
             return
         self._battery_preview = None
+        self._stick_settings_failure = ''
         old_key = self.state.draft_key
         self._clear_mapping()
         self._global_draft_source = None

@@ -190,17 +190,6 @@ ScrollView {
                                 wrapMode: Text.WordWrap
                             }
                         }
-                        ActionButton {
-                            objectName: "stickDebounceApply"
-                            text: tr("Применить")
-                            enabled: bridge.gpa6Debounce.writable === true && bridge.gpa6Debounce.changed === true && !bridge.busy
-                            onClicked: bridge.applyGpa6Debounce()
-                        }
-                        ActionButton {
-                            text: tr("Отмена")
-                            enabled: bridge.gpa6Debounce.changed === true && !bridge.busy
-                            onClicked: bridge.resetGpa6DebounceDraft()
-                        }
                     }
                     Label {
                         Layout.fillWidth: true
@@ -263,17 +252,6 @@ ScrollView {
                                 verticalAlignment: Text.AlignVCenter
                                 wrapMode: Text.WordWrap
                             }
-                        }
-                        ActionButton {
-                            objectName: "stickReboundApply"
-                            text: tr("Применить")
-                            enabled: bridge.gpa6Rebound.writable === true && bridge.gpa6Rebound.changed === true && !bridge.busy
-                            onClicked: bridge.applyGpa6Rebound()
-                        }
-                        ActionButton {
-                            text: tr("Отмена")
-                            enabled: bridge.gpa6Rebound.changed === true && !bridge.busy
-                            onClicked: bridge.resetGpa6ReboundDraft()
                         }
                     }
                     Label {
@@ -657,6 +635,57 @@ ScrollView {
                     text: tr("Применить")
                     enabled: bridge.hardwareAvailable && !bridge.busy
                     onClicked: bridge.applyHardware()
+                }
+            }
+        }
+
+        Dialog {
+            id: stickApplyConfirm
+            objectName: "stickSettingsConfirm"
+            anchors.centerIn: Overlay.overlay
+            modal: true
+            width: 440
+            title: tr("Применить настройки стиков?")
+            standardButtons: Dialog.Ok | Dialog.Cancel
+            contentItem: Label {
+                width: stickApplyConfirm.availableWidth
+                text: tr("Кривые относятся к активному профилю, фильтры — ко всем профилям. Будут записаны только изменения, с резервными копиями и проверкой. Не переключайте профиль до завершения.")
+                color: page.theme.textMain; wrapMode: Text.WordWrap
+            }
+            onAccepted: bridge.applyGpa6StickSettings()
+        }
+        Label {
+            visible: bridge.gpa6Input && bridge.gpa6StickSettings.otherPending
+            Layout.fillWidth: true
+            text: tr("Сначала примените или сбросьте черновик маппингов или вибрации.")
+            color: page.theme.warnColor; wrapMode: Text.WordWrap
+        }
+        Label {
+            objectName: "stickSettingsFailure"
+            visible: bridge.gpa6Input && !!bridge.gpa6StickSettings.failureMessage
+            Layout.fillWidth: true
+            text: bridge.gpa6StickSettings.failureMessage || ""
+            color: page.theme.warnColor; wrapMode: Text.WordWrap
+        }
+        RowLayout {
+            objectName: "stickSettingsActions"
+            visible: bridge.gpa6Input && ((bridge.gpa6InputData.sticks || []).length === 2 || bridge.gpa6Debounce.available || bridge.gpa6Rebound.available)
+            Layout.fillWidth: true
+            ActionButton {
+                text: tr("Сбросить черновик")
+                enabled: bridge.gpa6StickSettings.changed && !bridge.busy
+                onClicked: bridge.resetGpa6StickSettings()
+            }
+            Item { Layout.fillWidth: true }
+            ActionButton {
+                objectName: "stickSettingsApply"
+                text: tr("Применить")
+                enabled: bridge.gpa6StickSettings.writable && !bridge.busy
+                onClicked: {
+                    if (bridge.gpa6StickSettings.axesChanged)
+                        stickApplyConfirm.open()
+                    else
+                        bridge.applyGpa6StickSettings()
                 }
             }
         }

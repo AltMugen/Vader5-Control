@@ -13,7 +13,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 import shiboken6
 from vader5qt.bridge import Bridge
 from vader5qt.i18n import I18n
-from vader5qt import gpa6_rebound,service
+from vader5qt import gpa6_rebound,gpa6_sticks,service
 from ux_smoke import OfflineFirmware
 from test_tester_settings import FakeReader
 from test_tester_access_refresh import setup
@@ -51,9 +51,9 @@ def main(output):
         switch=find('stickReboundToggle');assert switch.property('enabled')
         assert w.grabWindow().save(str(out/'after-release.png'))
         switch.setProperty('checked',False);assert QMetaObject.invokeMethod(switch,'toggled');wait()
-        button=find('stickReboundApply');assert button.property('enabled') and not t.writes
-        actual=gpa6_rebound.apply
-        with mock.patch.object(gpa6_rebound,'apply',side_effect=lambda s,v,d:actual(s,v,d,f,sleep=t.finish)):
+        button=find('stickSettingsApply');assert button.property('enabled') and not t.writes
+        actual=gpa6_sticks.apply
+        with mock.patch.object(gpa6_sticks,'apply',side_effect=lambda s,m,c,j,r,d:actual(s,m,c,j,r,d,f,sleep=t.finish)):
             assert QMetaObject.invokeMethod(button,'clicked');wait()
         assert t.writes==[(14,record(False))] and not t.saves
         assert not switch.property('checked')
