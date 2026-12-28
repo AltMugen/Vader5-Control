@@ -16,13 +16,13 @@ import tempfile
 import time
 
 SOURCE = 'c53ff74f24a450f4e6526499673426ab78b2f15d'
-PATCHES = ('07ac0417f0625f28f575a52aec9ace384ac50695', '5f269607a0a73209bad2f4b4e41ae1420e3fc865')
+PATCHES = ('07ac0417f0625f28f575a52aec9ace384ac50695', '5f269607a0a73209bad2f4b4e41ae1420e3fc865', '1a0cc863136050602040545e97221d94ee5de62f', 'f7c68c057e8165d3aece59ae26b98c6112ccc03a', 'local-status-fallback-sha256:ec3a2c8290fda43aaa73746934132b212edebc5ab5a9fc177dd2425651c2ecc0')
 AFFECTED = 'SDL-release-3.4.0-2139-gc53ff74f2'
-PATCHED_REVISION = 'Vader5-SDL-3.5.0-c53ff74f2-07ac0417-5f269607'
+PATCHED_REVISION = 'Vader5-SDL-3.5.0-c53ff74f2-status-fallback-audit'
 # Populated after the independently verified portable build. Never trust
 # arbitrary hashes declared by a downloaded manifest.
-PINS = {'BUILD-SOURCE.txt': '9a006fc1905928d829dc5d50eb39ca6da35b03bffcbaff7ae37c4f375c9776a1', 'SDL-LICENSE.txt': '1c040b8271b37e5076359f8fd54240e371114112924d2df81ef87c7d6a1dfdfd', 'libSDL3.so.0': '2888c65aa8bced0aa4b4db3ed9cfada73e3d62757c1769dd6d5e8eab137c73d4', 'steam-sdl-loader.c': '1a025b26292b005f00b32bf2cfc567ffe247ddd0797538284930a9ee249640d8', 'steam-sdl-loader.so': 'a0086f075ea7c27d9d0659e469aedb7420632e5c14436bb21a6c45c65d8bffb0'}
-MANIFEST_SHA = 'e48d1b551294b58180f79cd4294189f70d56fc7c7b6309097dc9a93f6cb54467'
+PINS = {'libSDL3.so.0': 'cd213cdb6bd0298af98e4ead02b3023fba7a9a736a20122755c0ca9e3e077309', 'steam-sdl-loader.so': 'a0086f075ea7c27d9d0659e469aedb7420632e5c14436bb21a6c45c65d8bffb0', 'steam-sdl-loader.c': '1a025b26292b005f00b32bf2cfc567ffe247ddd0797538284930a9ee249640d8', 'SDL-LICENSE.txt': '1c040b8271b37e5076359f8fd54240e371114112924d2df81ef87c7d6a1dfdfd', 'BUILD-SOURCE.txt': '57b3853070f2a4d18aa3677ac9537ec506fbc37f1e19a55b5a57dc1aa87cf0ca'}
+MANIFEST_SHA = 'c19ab2d9933f60d64f35d69df70687b79c46d23102a6dc11ca6b33df024799fb'
 MAX_FILE = 64 * 1024 * 1024
 MAX_TEXT = 256 * 1024
 REVISION = re.compile(rb'(?<=\x00)(?:SDL-(?:release-)?\d+\.\d+\.\d+-[A-Za-z0-9.\-]+|Vader5-SDL-[A-Za-z0-9.\-]+)(?=\x00)')

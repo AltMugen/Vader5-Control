@@ -1,0 +1,22 @@
+From 1a0cc863136050602040545e97221d94ee5de62f Mon Sep 17 00:00:00 2001
+From: Owen Bates <batesowe@gmail.com>
+Date: Wed, 23 Dec 2026 13:04:58 -0600
+Subject: [PATCH] Increase Flydigi reply timeout
+
+---
+ src/joystick/hidapi/SDL_hidapi_flydigi.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/joystick/hidapi/SDL_hidapi_flydigi.c b/src/joystick/hidapi/SDL_hidapi_flydigi.c
+index 438d038986ec2..55d9ae226cdaa 100644
+--- a/src/joystick/hidapi/SDL_hidapi_flydigi.c
++++ b/src/joystick/hidapi/SDL_hidapi_flydigi.c
+@@ -474,7 +474,7 @@ static bool HIDAPI_DriverFlydigi_InitControllerV1(SDL_HIDAPI_Device *device)
+ 
+ static bool GetReply(SDL_HIDAPI_Device* device, Uint8 command, Uint8* data, size_t length)
+ {
+-    for (int i = 0; i < 100; ++i) {
++    for (int i = 0; i < 300; ++i) {
+         SDL_Delay(1);
+ 
+         int size = SDL_hid_read_timeout(device->dev, data, length, 0);

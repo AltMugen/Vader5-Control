@@ -11,7 +11,7 @@ work=${1:-"$here/work"}
 mkdir -p "$work"
 work=$(CDPATH= cd -- "$work" && pwd)
 base=c53ff74f24a450f4e6526499673426ab78b2f15d
-revision=Vader5-SDL-3.5.0-c53ff74f2-07ac0417-5f269607
+revision=Vader5-SDL-3.5.0-c53ff74f2-status-fallback-audit
 [ "$(zig version)" = 0.16.0 ] || { echo 'Zig 0.16.0 required' >&2; exit 1; }
 [ ! -e "$work/source" ] || { echo 'Use a fresh build directory' >&2; exit 1; }
 mkdir "$work/source"
@@ -19,7 +19,7 @@ git -C "$work/source" init -q
 git -C "$work/source" fetch --no-tags --depth=1 https://github.com/libsdl-org/SDL.git "$base"
 git -C "$work/source" checkout --detach FETCH_HEAD
 [ "$(git -C "$work/source" rev-parse HEAD)" = "$base" ]
-for patch in 07ac0417f0625f28f575a52aec9ace384ac50695.patch 5f269607a0a73209bad2f4b4e41ae1420e3fc865.patch; do
+for patch in 07ac0417f0625f28f575a52aec9ace384ac50695.patch 5f269607a0a73209bad2f4b4e41ae1420e3fc865.patch 17038.patch 17053-backport.patch status-fallback.patch; do
   git -C "$work/source" apply --check "$here/$patch"
   git -C "$work/source" apply "$here/$patch"
 done
