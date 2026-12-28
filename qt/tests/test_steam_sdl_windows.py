@@ -30,7 +30,7 @@ class WindowsFixture:
         self.calls.append(args)
         if args[0]=='inspect':
             return SimpleNamespace(returncode=0 if self.qualified else 1, stderr='unknown' if not self.qualified else '',
-                stdout=f'Revision: test\nState: {self.current}\nExact stable Win64 build qualified: {str(self.qualified).lower()}\n')
+                stdout=f'Revision: test\nState: {self.current}\nKnown Win64 SDL family qualified: {str(self.qualified).lower()}\n')
         if self.fail:
             return SimpleNamespace(returncode=1, stderr='replace failed', stdout='')
         if args[0]=='apply':

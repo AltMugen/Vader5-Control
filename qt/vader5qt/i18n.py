@@ -20,7 +20,7 @@ _RAW = r'''
 Установить фикс|||Install fix
 Вернуть штатную SDL|||Restore stock SDL
 Временное исправление до обновления Steam от Valve. SDL заменяется с резервной копией.|||Temporary fix until Valve updates Steam. SDL is replaced with a verified backup.
-Эта версия Steam для Windows не проверена; исправление не предлагается.|||This Windows Steam build has not been verified; no fix is offered.
+Эта версия SDL Steam для Windows не проверена; исправление не предлагается.|||This Windows Steam SDL build has not been verified; no fix is offered.
 Для обновления сначала верните штатную SDL.|||Restore stock SDL before updating the fix.
 Не удалось изменить SDL Steam. Ничего не повторяйте вслепую.|||Could not change Steam SDL. Do not retry blindly.
 Штатная SDL Steam восстановлена.|||Stock Steam SDL restored.

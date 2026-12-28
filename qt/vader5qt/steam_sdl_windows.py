@@ -11,11 +11,11 @@ import sys
 from .steam_sdl_fix import FixError
 
 PINS = {
-    'steam-sdl-fix.exe': '5a0f6533b0e61a5398d308f3cc82d01fcbe842babf9a8672dfb5c47c82e575bb',
-    'SDL3-experimental.dll': '1dee871229d82fc7916fe138aad619c6c5b45bae9fb4ee4a073ed6d6b8d2f955',
-    'SDL3-merged.dll': 'd23b6d2a6980dff9736ce15270bcf7df2c8aab8eb1ceb3b46b8c08318a172f9f',
+    'steam-sdl-fix.exe': '032f7b085280147f4ea8cedf2934df468234b9f613572c3ef672da68b585e53b',
+    'SDL3-experimental.dll': '96310e484a8ee01f724433c2bd9c0bfea71ecde799082b8c98939cff123e1078',
+    'SDL3-merged.dll': 'f72f92ecb5e4e7a2ef0c15778948c58857f146adb87abd2978936cf82d28c431',
 }
-BUILD = '1797911173'
+SDL_FAMILY = 'c53ff74f2'
 PROCESSES = (b'steam.exe', b'steamwebhelper.exe', b'steamerrorreporter.exe',
              b'steamerrorreporter64.exe', b'gameoverlayui.exe', b'gameoverlayui64.exe')
 
@@ -24,6 +24,7 @@ def steam_roots():
     candidates = []
     for hive, key, value, view in (
         (winreg.HKEY_CURRENT_USER, r'Software\Valve\Steam', 'SteamPath', 0),
+        (winreg.HKEY_CURRENT_USER, r'Software\Valve\Steam', 'SteamExe', 0),
         (winreg.HKEY_LOCAL_MACHINE, r'Software\Valve\Steam', 'InstallPath', winreg.KEY_WOW64_32KEY),
         (winreg.HKEY_LOCAL_MACHINE, r'Software\Valve\Steam', 'InstallPath', winreg.KEY_WOW64_64KEY),
     ):
@@ -31,7 +32,8 @@ def steam_roots():
             with winreg.OpenKey(hive, key, 0, winreg.KEY_READ | view) as k:
                 p, typ = winreg.QueryValueEx(k, value)
                 if typ in (winreg.REG_SZ, winreg.REG_EXPAND_SZ) and isinstance(p, str):
-                    candidates.append(Path(os.path.expandvars(p)))
+                    path = Path(os.path.expandvars(p))
+                    candidates.append(path.parent if value == "SteamExe" else path)
         except OSError:
             pass
     for v in ('ProgramFiles(x86)', 'ProgramFiles'):
@@ -98,8 +100,8 @@ class WindowsSteamFix:
             except (OSError, subprocess.SubprocessError):
                 state.update(running=True, message='Не удалось проверить запуск Steam.')
                 return state
-            if result.returncode or fields.get('Exact stable Win64 build qualified') != 'true':
-                state['message'] = 'Эта версия Steam для Windows не проверена; исправление не предлагается.'
+            if result.returncode or fields.get('Known Win64 SDL family qualified') != 'true':
+                state['message'] = 'Эта версия SDL Steam для Windows не проверена; исправление не предлагается.'
                 return state
             current = fields.get('State')
             if current == 'stock':
@@ -111,7 +113,7 @@ class WindowsSteamFix:
                 state.update(state='legacy', restore=True,
                              message='Для обновления сначала верните штатную SDL.')
             else:
-                state['message'] = 'Эта версия Steam для Windows не проверена; исправление не предлагается.'
+                state['message'] = 'Эта версия SDL Steam для Windows не проверена; исправление не предлагается.'
             return state
         except FixError as e:
             state['message'] = str(e)
