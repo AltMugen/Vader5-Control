@@ -55,6 +55,7 @@ class Bridge(QObject):
     _readResult = Signal(object)
     _applyResult = Signal(object)
     _jobResult = Signal(object)
+    _accessRefreshResult = Signal(object)
 
     TESTER_PAGE = 4
     LIGHTING_PAGE = 1
@@ -96,6 +97,7 @@ class Bridge(QObject):
         # SDL tester: only an explicit start opens the reader.  Polling is
         # driven by a Python QTimer, never by QML timers or page construction.
         self.reader = reader if reader is not None else input_service.backend.InputReader()
+        self._access_refreshing = False
         self._tester_active = False
         self._tester_connecting = False
         self._tester_buttons = []
@@ -161,6 +163,7 @@ class Bridge(QObject):
         self._readResult.connect(self._on_read_finished)
         self._applyResult.connect(self._on_apply_finished)
         self._jobResult.connect(self._on_job_finished)
+        self._accessRefreshResult.connect(self._on_access_refresh_finished)
         self._preview_timer = QTimer(self)
         self._preview_timer.setInterval(50)
         self._preview_timer.timeout.connect(self._on_preview_tick)
@@ -168,11 +171,11 @@ class Bridge(QObject):
     # -- properties -------------------------------------------------------
     @Property(bool, notify=statusChanged)
     def busy(self):
-        return self._busy or self._firmware_busy
+        return self._busy or self._firmware_busy or self._access_refreshing
 
     @Property(bool, notify=statusChanged)
     def deviceOperationBusy(self):
-        return self._busy
+        return self._busy or self._access_refreshing
 
     @Property(bool, notify=snapshotChanged)
     def snapshotFresh(self):
@@ -1297,7 +1300,7 @@ class Bridge(QObject):
     def startTester(self):
         if self.busy:
             return
-        self._stop_tester()
+        self._stop_tester(refresh=False)
         self._tester_error = ''
         self._tester_last = 'Подключение…'
         self._tester_connecting = True
@@ -1321,7 +1324,7 @@ class Bridge(QObject):
         self._stop_tester()
         self.statusChanged.emit()
 
-    def _stop_tester(self):
+    def _stop_tester(self, *, refresh=True):
         was_active = self._tester_active or self._tester_connecting
         if getattr(self, '_tester_timer', None) is not None:
             self._tester_timer.stop()
@@ -1331,8 +1334,8 @@ class Bridge(QObject):
         if should_close and getattr(self, 'reader', None) is not None:
             try:
                 self.reader.close()
-            except Exception:
-                pass
+            except Exception as error:
+                self._tester_error = model.describe_error(error)
         self._tester_active = False
         self._tester_connecting = False
         self._tester_buttons = []
@@ -1345,12 +1348,66 @@ class Bridge(QObject):
         self._tester_axis_summary = 'LS —   RS —   LT —   RT —'
         if was_active:
             self.testerChanged.emit()
+        if should_close and refresh:
+            self._refresh_access_after_tester()
+
+    def _refresh_access_after_tester(self):
+        snapshot = self.state.snapshot
+        if self.busy or not self.state.snapshot_fresh or not access_service.available(snapshot):
+            return
+        self._access_refreshing = True
+        self._status = self._loc('Проверка доступа после тестера…')
+        self.statusChanged.emit()
+        self.snapshotChanged.emit(); self.inputChanged.emit(); self.motorChanged.emit()
+        def work():
+            try:
+                result = service.refresh_volatile_access(snapshot)
+                payload = {'before': snapshot, 'snapshot': result}
+            except Exception as error:
+                payload = {'before': snapshot, 'error': model.describe_error(error)}
+            self._accessRefreshResult.emit(payload)
+        threading.Thread(target=work, name='vader5-tester-access-refresh', daemon=True).start()
+
+    @Slot(object)
+    def _on_access_refresh_finished(self, payload):
+        self._access_refreshing = False
+        before = payload['before']
+        if not self.state.snapshot_fresh or self.state.snapshot is not before:
+            self.statusChanged.emit()
+            return
+        if 'error' in payload:
+            self.invalidate_snapshot()
+            self._set_status(self._loc('Не удалось проверить доступ после тестера. Считайте устройство заново.'), payload['error'])
+            return
+        fresh = payload['snapshot']
+        # Service proved the same identity/profile/A1/LSTA. Rebind the exact
+        # snapshot-scoped drafts without reconstructing or dropping them.
+        self.state.snapshot = fresh
+        for attribute in ('_gpa6_input', '_gpa6_motor', '_dbcf_draft', '_rbcf_draft', '_gpa6_hapt_draft'):
+            draft = getattr(self, attribute)
+            if draft and draft[0] is before:
+                setattr(self, attribute, (fresh, *draft[1:]))
+        if self._mapping_source is before:
+            self._mapping_source = fresh
+        if self._global_draft_source is before:
+            self._global_draft_source = fresh
+        access = fresh.info.get('access')
+        if access and access.owner:
+            self._status = self._loc('Устройство ещё занято внешней программой. После освобождения обновите доступ.')
+        elif access and not access.enabled:
+            self._status = self._loc('Сторонний доступ выключен.')
+        else:
+            self._status = self._loc('Тестер остановлен. Настройки снова доступны.')
+        self._error = ''
+        self.snapshotChanged.emit(); self.inputChanged.emit(); self.motorChanged.emit()
+        self.hardwareChanged.emit(); self.draftChanged.emit(); self.tilesChanged.emit()
+        self.statusChanged.emit()
 
     @Slot()
     def reconnectTester(self):
         if self.busy:
             return
-        self.stopTester()
+        self._stop_tester(refresh=False)
         self.startTester()
 
     @Property(str, notify=statusChanged)
@@ -1390,7 +1447,7 @@ class Bridge(QObject):
                         if shutil.which('ghostty') else find_linux_terminal())
             if not terminal:
                 raise RuntimeError('Не найден терминал. Введите vader5 ' + mode)
-            self._stop_tester()
+            self._stop_tester(refresh=False)
             if self._firmware_controller is None:
                 raise RuntimeError('Не подключён координатор операций.')
             self._firmware_controller._launch_external(tuple([*terminal, str(cli), mode]), False, len(terminal))
@@ -1496,7 +1553,7 @@ class Bridge(QObject):
             self._mapping_listen_cancel.set()
         if self._mapping_record_cancel is not None:
             self._mapping_record_cancel.set()
-        self._stop_tester()
+        self._stop_tester(refresh=False)
         self._preview_timer.stop()
 
     # -- input / hardware / motor settings properties ------------------------
@@ -1746,7 +1803,7 @@ class Bridge(QObject):
 
     @Slot()
     def readDevice(self):
-        self._stop_tester()
+        self._stop_tester(refresh=False)
         if self.busy:
             return
         self.invalidate_snapshot()
@@ -2333,6 +2390,8 @@ class Bridge(QObject):
         if self.busy:
             return False
         self._stop_tester()
+        if self.busy:  # an access refresh is running; never queue a blind write
+            return False
         self._busy = True
         self._error = ''
         if message:
@@ -2806,7 +2865,7 @@ class Bridge(QObject):
     def _gpa6_access_ok(self):
         snapshot = self.state.snapshot
         access = (snapshot.info or {}).get('access') if snapshot else None
-        return bool(access and access.enabled and not access.owner)
+        return bool(access and access.enabled and not access.owner and not self._tester_active and not self._access_refreshing)
 
     @Property(bool, notify=motorChanged)
     def gpa6MotorWritable(self):

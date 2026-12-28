@@ -98,7 +98,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 color: box.theme.textDim
-                text: [box.tr("При обычном XInput триггерные моторы повторяют вибрацию рукояток при нажатии; при четырёхканальном сигнале Flydigi HID получают независимую вибрацию."),
+                text: [box.tr("Авто: раздельная вибрация при 4-канальной команде, иначе зеркалирование рукояток."),
                        box.tr("Триггерные моторы реагируют только на отдельные каналы вибрации игры. При обычном XInput они не срабатывают."),
                        box.tr("Триггерные моторы повторяют вибрацию соответствующих рукояток при нажатии, игнорируя отдельные сигналы для триггеров."),
                        box.tr("Триггерные моторы выключены. Вибрация рукояток и работа самих триггеров сохраняются.")][bridge.gpa6SourcePolicy] || ""
@@ -249,6 +249,7 @@ ColumnLayout {
                           : box.tr("Режим HAPT не считан.")
                     color: box.theme.textDim; font.pixelSize: 11; wrapMode: Text.WordWrap
                 }
+                Label { visible: index < 2 && row && row.hapticEditable; text: box.tr("Режим триггера"); color: box.theme.textMain; font.bold: true }
                 ComboBox {
                     id: hapticCombo
                     objectName: "hapticModeSelector" + index

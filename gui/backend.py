@@ -4,6 +4,7 @@ import ctypes.util
 import hashlib
 import os
 import re
+import secrets
 from pathlib import Path
 import shutil
 import socket
@@ -186,6 +187,33 @@ def windows_xinput_path(path):
     return bool(re.fullmatch(r'XInput#[0-9]+', path, re.IGNORECASE))
 
 
+TESTER_OWNER_HINT = b'SDL_VADER5_TESTER_OWNER'
+PRIVATE_TESTER_LIBRARIES = {
+    False: ('libSDL3-vader5-tester.so', '6a30157aca9d5800f751a9800a4f62f7eb4fbcfef65d5afc596fc3dd7a751479'),
+    True: ('SDL3-vader5-tester.dll', '5937d0edeae83907f82e712eff0940c6b9f58522980bf05536a55764c8ab1d1e'),
+}
+
+
+def tester_library(*, native, directory=None):
+    """Private, exact app library before driver/Steam SDL for native tester only."""
+    directory = Path(directory) if directory is not None else Path(__file__).resolve().parent
+    if native:
+        name, digest = PRIVATE_TESTER_LIBRARIES[WINDOWS]
+        candidate = directory / name
+        if candidate.exists():
+            if hashlib.sha256(candidate.read_bytes()).hexdigest() != digest:
+                raise RuntimeError('Private tester SDL integrity check failed')
+            return str(candidate), True
+    lib = DATA / 'vader5-driver/sdl/steam64/libSDL3.so.0'
+    if not lib.exists():
+        lib = DATA / 'vader5-driver/sdl/libSDL3-64.so.0'
+    if WINDOWS:
+        lib = directory / 'SDL3.dll'
+    elif not lib.exists():
+        lib = directory / 'libSDL3.so.0'
+    return (str(lib) if lib.exists() else ctypes.util.find_library('SDL3') or 'libSDL3.so.0'), False
+
+
 class InputReader:
     """SDL is opened only on an explicit tester request and closed on mode changes."""
     raw_keys = ['a', 'b', 'x', 'y', 'select', 'home', 'start', 'ls', 'rs', 'lb', 'rb',
@@ -193,6 +221,8 @@ class InputReader:
 
     def __init__(self):
         self.sdl = None
+        self._sdl_initialized = False
+        self._tester_owner = None
         self.pad = None
         self.joy = None
         self.sensors = set()
@@ -212,14 +242,8 @@ class InputReader:
         self.virtual = not WINDOWS and not bluetooth and active('padctl')
         if steam_running():
             raise DeviceError('tester_steam')
-        lib = DATA / 'vader5-driver/sdl/steam64/libSDL3.so.0'
-        if not lib.exists():
-            lib = DATA / 'vader5-driver/sdl/libSDL3-64.so.0'
-        if WINDOWS:
-            lib = Path(__file__).resolve().parent / 'SDL3.dll'
-        elif not lib.exists():
-            lib = Path(__file__).resolve().parent / 'libSDL3.so.0'
-        self.sdl = C.CDLL(str(lib) if lib.exists() else ctypes.util.find_library('SDL3') or 'libSDL3.so.0')
+        library, private = tester_library(native=not self.virtual and not bluetooth)
+        self.sdl = C.CDLL(library)
         self.bind('SDL_Init', C.c_bool, C.c_uint32)
         self.bind('SDL_GetError', C.c_char_p)
         self.bind('SDL_QuitSubSystem', None, C.c_uint32)
@@ -246,6 +270,13 @@ class InputReader:
         self.bind('SDL_GamepadHasSensor', C.c_bool, C.c_void_p, C.c_int)
         self.bind('SDL_SetGamepadSensorEnabled', C.c_bool, C.c_void_p, C.c_int, C.c_bool)
         self.bind('SDL_GetGamepadSensorData', C.c_bool, C.c_void_p, C.c_int, C.POINTER(C.c_float), C.c_int)
+        if private:
+            self.bind('SDL_SetHintWithPriority', C.c_bool, C.c_char_p, C.c_char_p, C.c_int)
+            self.bind('SDL_ResetHint', C.c_bool, C.c_char_p)
+            # Unique exact 20-byte owner, never the default shared "SDL" tag.
+            self._tester_owner = ('V5T-' + secrets.token_hex(8)).encode('ascii')
+            if not self.sdl.SDL_SetHintWithPriority(TESTER_OWNER_HINT, self._tester_owner, 2):
+                raise RuntimeError('Could not set private tester owner')
         if bluetooth:
             self.bind('SDL_SetHintWithPriority', C.c_bool, C.c_char_p, C.c_char_p, C.c_int)
             for key, value in (('SDL_FLYDIGI_BT_ADDRESS', bluetooth['address']),
@@ -254,6 +285,7 @@ class InputReader:
                     raise DeviceError('bt_failed')
         if not self.sdl.SDL_Init(0x2000):
             raise RuntimeError(self.sdl.SDL_GetError().decode(errors='replace'))
+        self._sdl_initialized = True
         self.waiting = True
         self.connect_deadline = time.monotonic() + 15
         if not wait:
@@ -358,13 +390,24 @@ class InputReader:
     def close(self):
         self.waiting = False
         self.bluetooth_address = None
-        if self.sdl:
-            if self.pad:
-                self.sdl.SDL_CloseGamepad(self.pad)
-            self.sdl.SDL_QuitSubSystem(0x2000)
-        self.sensors.clear()
-        self.semantic_xinput = False
-        self.pad = self.joy = None
+        try:
+            if self.sdl:
+                try:
+                    if self.pad:
+                        # Private SDL sends exactly its captured owner token
+                        # to this opened HID handle before closing.
+                        self.sdl.SDL_CloseGamepad(self.pad)
+                finally:
+                    if self._sdl_initialized:
+                        self.sdl.SDL_QuitSubSystem(0x2000)
+        finally:
+            if self.sdl and self._tester_owner is not None:
+                self.sdl.SDL_ResetHint(TESTER_OWNER_HINT)
+            self._tester_owner = None
+            self._sdl_initialized = False
+            self.sensors.clear()
+            self.semantic_xinput = False
+            self.pad = self.joy = None
 
 
 def steam_running():

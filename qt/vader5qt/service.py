@@ -187,6 +187,43 @@ def _validate_current_scope(receiver, snapshot):
             raise lighting.LightingError('rgb_stale')
 
 
+def refresh_volatile_access(snapshot, receiver_factory=None, *, sleep=time.sleep):
+    """Only GET_CONTROL and identity/scope reads; preserve all configuration drafts."""
+    if snapshot is None or snapshot.config is None:
+        raise protocol.DeviceError('rgb_stale')
+    from . import access_service
+    if not access_service.available(snapshot):
+        return snapshot
+    factory = receiver_factory or lighting.Receiver
+    with factory(snapshot.config.device) as receiver:
+        def scope():
+            if snapshot.dialect == 'gpa6':
+                receiver.gpa6_identity()
+                _validate_current_scope(receiver, snapshot)
+            else:
+                info = receiver.information()
+                if (receiver.device != snapshot.config.device
+                        or not compat.device.legacy_access_qualified(info)
+                        or compat.device.legacy_access_identity(info) != compat.device.legacy_access_identity(snapshot.info)
+                        or receiver.current_profile() != snapshot.config.profile):
+                    raise protocol.DeviceError('rgb_stale')
+        scope()
+        # A request queued by SDL close may settle just after the HID handle
+        # closes. Read-only bounded polling, never releasing a shared owner.
+        for attempt in range(5):
+            access = receiver.access_status()
+            if not access.owner or not access.enabled or attempt == 4:
+                break
+            sleep(.12)
+        scope()
+        access = receiver.access_status()
+        if snapshot.dialect == 'gpa6' and receiver.gpa6_state() != snapshot.state_token:
+            raise protocol.DeviceError('rgb_stale')
+        if snapshot.dialect == 'legacy' and receiver.current_profile() != snapshot.config.profile:
+            raise protocol.DeviceError('rgb_stale')
+        return replace(snapshot, info={**snapshot.info, 'access': access})
+
+
 def _read_verified_result(receiver, snapshot, result):
     """After A7, validate the actual fresh snapshot, not an optimistic cache."""
     records = result if isinstance(result, tuple) else (result,)

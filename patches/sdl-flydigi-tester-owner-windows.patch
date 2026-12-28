@@ -1,0 +1,91 @@
+--- a/src/joystick/hidapi/SDL_hidapi_flydigi.c
++++ b/src/joystick/hidapi/SDL_hidapi_flydigi.c
+@@ -108,6 +108,8 @@
+     float accelScale;
+     float gyroScale;
+     Uint64 next_heartbeat;
++    char tester_owner[21]; // private, per-OpenJoystick app claim
++    bool tester_claim_attempted;
+     Uint64 last_packet;
+     Uint8 last_state[USB_PACKET_LENGTH];
+ } SDL_DriverFlydigi_Context;
+@@ -533,7 +535,8 @@
+ 
+ static bool SDL_HIDAPI_Flydigi_SendAcquireRequest(SDL_HIDAPI_Device *device, bool acquire)
+ {
+-    const Uint8 cmd[32] = {
++    SDL_DriverFlydigi_Context *ctx = (SDL_DriverFlydigi_Context *)device->context;
++    Uint8 cmd[32] = {
+         FLYDIGI_V2_CMD_REPORT_ID,
+         FLYDIGI_V2_MAGIC1,
+         FLYDIGI_V2_MAGIC2,
+@@ -543,6 +546,15 @@
+         'S', 'D', 'L', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+     };
+ 
++    if (ctx->tester_owner[0]) {
++        SDL_memcpy(&cmd[6], ctx->tester_owner, 20);
++        // Even a lost acknowledgement may have created our claim. Releasing
++        // this unique name can never release another claimant on qualified Main.
++        if (acquire) {
++            ctx->tester_claim_attempted = true;
++        }
++    }
++
+     if (SDL_HIDAPI_Flydigi_WritePacket(device, cmd, sizeof(cmd)) < 0) {
+         return SDL_SetError("Couldn't send acquire command");
+     }
+@@ -659,6 +671,26 @@
+     SDL_AssertJoysticksLocked();
+ 
+     SDL_zeroa(ctx->last_state);
++    SDL_zeroa(ctx->tester_owner);
++    ctx->tester_claim_attempted = false;
++    const char *owner = SDL_GetHint("SDL_VADER5_TESTER_OWNER");
++    if (device->vendor_id == USB_VENDOR_FLYDIGI_V2 &&
++        device->product_id == USB_PRODUCT_FLYDIGI_V2_VADER &&
++        ctx->firmware_version == 0x7228 && owner &&
++        SDL_strlen(owner) == 20 && SDL_memcmp(owner, "V5T-", 4) == 0) {
++        bool valid = true;
++        for (int i = 4; i < 20; ++i) {
++            if (!((owner[i] >= '0' && owner[i] <= '9') ||
++                  (owner[i] >= 'a' && owner[i] <= 'f'))) {
++                valid = false;
++                break;
++            }
++        }
++        if (valid) {
++            SDL_memcpy(ctx->tester_owner, owner, 20);
++            ctx->next_heartbeat = 0;
++        }
++    }
+ 
+     // Initialize the joystick capabilities
+     joystick->nbuttons = SDL_GAMEPAD_NUM_BASE_FLYDIGI_BUTTONS;
+@@ -1151,9 +1183,23 @@
+ 
+ static void HIDAPI_DriverFlydigi_CloseJoystick(SDL_HIDAPI_Device *device, SDL_Joystick *joystick)
+ {
+-    // Don't unacquire the controller, someone else might be using it too.
+-    // The controller will automatically unacquire itself after a little while
+-    //SDL_HIDAPI_Flydigi_SendAcquireRequest(device, false);
++    SDL_DriverFlydigi_Context *ctx = (SDL_DriverFlydigi_Context *)device->context;
++    SDL_AssertJoysticksLocked();
++    // Never release the default shared "SDL" claim. Only the exact random
++    // name used by this opened native Vader handle is safe to release.
++    if (ctx->tester_owner[0] && ctx->tester_claim_attempted && device->dev) {
++        Uint8 reply[USB_PACKET_LENGTH];
++        if (SDL_HIDAPI_Flydigi_SendAcquireRequest(device, false)) {
++            // Complete the HID exchange before closing. The app separately
++            // reads GET_CONTROL; this reply alone is not proof of release.
++            (void)GetReply(device, FLYDIGI_V2_ACQUIRE_CONTROLLER_COMMAND, reply, sizeof(reply));
++        }
++    }
++    if (ctx->tester_owner[0]) {
++        SDL_zeroa(ctx->tester_owner);
++        ctx->tester_claim_attempted = false;
++        ctx->next_heartbeat = 0;
++    }
+ }
+ 
+ static void HIDAPI_DriverFlydigi_FreeDevice(SDL_HIDAPI_Device *device)

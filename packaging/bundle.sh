@@ -12,7 +12,7 @@ version=${VERSION:-$(cat qt/APP-VERSION)}
 name=Vader5-Control-$version
 dest=$stage/$name
 mkdir "$dest"
-git archive HEAD qt gui factory Gamepad.json START-RU.md README.md docs release-notes 60-vader5-sdl.rules | tar -xf - -C "$dest"
+git archive HEAD qt gui factory Gamepad.json START-RU.md README.md docs release-notes patches 60-vader5-sdl.rules | tar -xf - -C "$dest"
 mkdir "$dest/licenses"
 native=$(realpath "${NATIVE_FLASHER_BUNDLE:?missing pinned native flasher bundle}")
 (cd "$native" && printf '%s\n' \
@@ -27,6 +27,15 @@ printf '%s\n' "$version" > "$dest/qt/APP-VERSION"
 cp /usr/share/licenses/qt6-qtbase/{LGPL,GPL}-3.0-only.txt "$dest/licenses/"
 
 cp "$SDL_SOURCE_DIR/LICENSE.txt" "$dest/licenses/SDL.txt"
+# Private tester library; do not replace the ordinary SDL shipped for fallback.
+tester=$(realpath "${TESTER_SDL_LIBRARY:?missing app-private tester SDL library}")
+case $platform in
+linux)  tester_hash=6a30157aca9d5800f751a9800a4f62f7eb4fbcfef65d5afc596fc3dd7a751479; tester_name=libSDL3-vader5-tester.so ;;
+windows) tester_hash=5937d0edeae83907f82e712eff0940c6b9f58522980bf05536a55764c8ab1d1e; tester_name=SDL3-vader5-tester.dll ;;
+*) exit 2 ;;
+esac
+printf '%s  %s\n' "$tester_hash" "$tester" | sha256sum -c -
+install -m 755 "$tester" "$dest/gui/$tester_name"
 case $platform in
 windows)
     bash packaging/build-win.sh "$dest" "$6" "$5" "$4"
