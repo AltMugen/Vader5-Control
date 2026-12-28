@@ -1,0 +1,201 @@
+diff --git a/src/joystick/hidapi/SDL_hidapi_flydigi.c b/src/joystick/hidapi/SDL_hidapi_flydigi.c
+index 854565b..f5aedc1 100644
+--- a/src/joystick/hidapi/SDL_hidapi_flydigi.c
++++ b/src/joystick/hidapi/SDL_hidapi_flydigi.c
+@@ -93,6 +93,9 @@ typedef struct
+     bool wireless;
+     bool sensors_supported;
+     bool sensors_enabled;
++    bool identified;
++    bool new_architecture;
++    Uint64 next_identity_request;
+     Uint16 firmware_version;
+     Uint64 sensor_timestamp_ns; // Simulate onboard clock. Advance by known time step. Nanoseconds.
+     Uint64 sensor_timestamp_step_ns; // Based on observed rate of receipt of IMU sensor packets.
+@@ -423,7 +426,7 @@ static bool HIDAPI_DriverFlydigi_InitControllerV1(SDL_HIDAPI_Device *device)
+ 
+ static bool GetReply(SDL_HIDAPI_Device* device, Uint8 command, Uint8* data, size_t length)
+ {
+-    for (int i = 0; i < 100; ++i) {
++    for (int i = 0; i < 300; ++i) {
+         SDL_Delay(1);
+ 
+         int size = SDL_hid_read_timeout(device->dev, data, length, 0);
+@@ -459,7 +462,7 @@ static bool SDL_HIDAPI_Flydigi_CheckNewArchitectureRequest(SDL_HIDAPI_Device *de
+         FLYDIGI_V2_MAGIC1,
+         FLYDIGI_V2_MAGIC2,
+         FLYDIGI_V2_CHECK_ARCHITECTURE_COMMAND,
+-        0,
++        2,
+         0
+     };
+ 
+@@ -552,7 +555,9 @@ static bool SDL_HIDAPI_Flydigi_SendStatusRequest(SDL_HIDAPI_Device *device)
+         FLYDIGI_V2_CMD_REPORT_ID,
+         FLYDIGI_V2_MAGIC1,
+         FLYDIGI_V2_MAGIC2,
+-        FLYDIGI_V2_GET_STATUS_COMMAND
++        FLYDIGI_V2_GET_STATUS_COMMAND,
++        2,
++        0
+     };
+ 
+     if (HIDAPI_DriverFlydigi_WritePacket(device, cmd, sizeof(cmd)) < 0) {
+@@ -571,32 +576,14 @@ static void HIDAPI_DriverFlydigi_HandleStatusResponse(SDL_HIDAPI_Device *device,
+     }
+ }
+ 
+-static bool HIDAPI_DriverFlydigi_InitControllerV2(SDL_HIDAPI_Device *device)
++static void HIDAPI_DriverFlydigi_HandleArchitectureResponse(SDL_DriverFlydigi_Context *ctx, const Uint8 *data)
+ {
+-    SDL_DriverFlydigi_Context *ctx = (SDL_DriverFlydigi_Context *)device->context;
+-
+-    // Check whether is the new architecture
+-    Uint8 versionData[USB_PACKET_LENGTH];
+-    bool isNewArchitecture = false;
+-    if (!SDL_HIDAPI_Flydigi_CheckNewArchitectureRequest(device)) {
+-        return false;
+-    }
+-    if (!GetReply(device, FLYDIGI_V2_CHECK_ARCHITECTURE_COMMAND, versionData, sizeof(versionData))) {
+-        return SDL_SetError("Couldn't get controller info");
+-    }
+-
+-    if (versionData[3] == 1 && versionData[4] == 0) {
+-        isNewArchitecture = true;
+-    }
+-
+-    Uint8 data[USB_PACKET_LENGTH];
++    ctx->new_architecture = (data[3] == 1 && data[4] == 0);
++}
+ 
+-    if (!SDL_HIDAPI_Flydigi_SendInfoRequest(device)) {
+-        return false;
+-    }
+-    if (!GetReply(device, FLYDIGI_V2_GET_INFO_COMMAND, data, sizeof(data))) {
+-        return SDL_SetError("Couldn't get controller info");
+-    }
++static bool HIDAPI_DriverFlydigi_HandleIdentityResponse(SDL_HIDAPI_Device *device, const Uint8 *data)
++{
++    SDL_DriverFlydigi_Context *ctx = (SDL_DriverFlydigi_Context *)device->context;
+ 
+     // Check the firmware version
+     Uint16 min_firmware_version;
+@@ -619,7 +606,7 @@ static bool HIDAPI_DriverFlydigi_InitControllerV2(SDL_HIDAPI_Device *device)
+         return SDL_SetError("Unsupported firmware version");
+     }
+ 
+-    if (isNewArchitecture) {
++    if (ctx->new_architecture) {
+         switch (data[6]) {
+         case 0:
+             // Wired connection
+@@ -650,6 +637,35 @@ static bool HIDAPI_DriverFlydigi_InitControllerV2(SDL_HIDAPI_Device *device)
+ 
+     HIDAPI_DriverFlydigi_UpdateDeviceIdentity(device);
+ 
++    ctx->identified = true;
++    return true;
++}
++
++static bool HIDAPI_DriverFlydigi_InitControllerV2(SDL_HIDAPI_Device *device)
++{
++    SDL_DriverFlydigi_Context *ctx = (SDL_DriverFlydigi_Context *)device->context;
++    Uint8 data[USB_PACKET_LENGTH];
++
++    if (!SDL_HIDAPI_Flydigi_CheckNewArchitectureRequest(device)) {
++        return false;
++    }
++    if (GetReply(device, FLYDIGI_V2_CHECK_ARCHITECTURE_COMMAND, data, sizeof(data))) {
++        HIDAPI_DriverFlydigi_HandleArchitectureResponse(ctx, data);
++
++        if (!SDL_HIDAPI_Flydigi_SendInfoRequest(device)) {
++            return false;
++        }
++        if (GetReply(device, FLYDIGI_V2_GET_INFO_COMMAND, data, sizeof(data)) &&
++            !HIDAPI_DriverFlydigi_HandleIdentityResponse(device, data)) {
++            return false;
++        }
++    }
++
++    if (!ctx->identified) {
++        HIDAPI_DriverFlydigi_SetAvailable(device, false);
++        return true;
++    }
++
+     // See whether we can acquire the controller
+     if (SDL_HIDAPI_Flydigi_SendStatusRequest(device) &&
+         GetReply(device, FLYDIGI_V2_GET_STATUS_COMMAND, data, sizeof(data))) {
+@@ -1080,6 +1096,17 @@ static void HIDAPI_DriverFlydigi_HandleStatusUpdate(SDL_HIDAPI_Device *device, U
+     SDL_HIDAPI_Flydigi_SendStatusRequest(device);
+ }
+ 
++static bool VerifyChecksum(const Uint8 *data)
++{
++    Uint8 checksum = 0;
++
++    // Sum the command and payload, skipping the two magic bytes.
++    for (int i = 2; i < 31; ++i) {
++        checksum += data[i];
++    }
++    return (checksum == data[31]);
++}
++
+ static void HIDAPI_DriverFlydigi_HandlePacketV2(SDL_Joystick *joystick, SDL_DriverFlydigi_Context *ctx, Uint8 *data, int size, Uint64 now)
+ {
+     if (size > 0 && data[0] != 0x5A) {
+@@ -1093,8 +1120,19 @@ static void HIDAPI_DriverFlydigi_HandlePacketV2(SDL_Joystick *joystick, SDL_Driv
+     }
+ 
+     switch (data[2]) {
++    case FLYDIGI_V2_CHECK_ARCHITECTURE_COMMAND:
++        if (!ctx->identified) {
++            HIDAPI_DriverFlydigi_HandleArchitectureResponse(ctx, data);
++            SDL_HIDAPI_Flydigi_SendInfoRequest(ctx->device);
++        }
++        break;
+     case FLYDIGI_V2_GET_INFO_COMMAND:
+-        if (joystick) {
++        if (!ctx->identified) {
++            if (HIDAPI_DriverFlydigi_HandleIdentityResponse(ctx->device, data)) {
++                // UpdateDevice() will ask for the status
++                ctx->device->unavailable = false;
++            }
++        } else if (joystick) {
+             HIDAPI_DriverFlydigi_HandleInfoResponse(joystick, ctx, data, size);
+         }
+         break;
+@@ -1102,12 +1140,18 @@ static void HIDAPI_DriverFlydigi_HandlePacketV2(SDL_Joystick *joystick, SDL_Driv
+         HIDAPI_DriverFlydigi_HandleStatusUpdate(ctx->device, data, size);
+         break;
+     case FLYDIGI_V2_GET_STATUS_COMMAND:
+-        HIDAPI_DriverFlydigi_HandleStatusResponse(ctx->device, data, size);
++        if (ctx->identified) {
++            HIDAPI_DriverFlydigi_HandleStatusResponse(ctx->device, data, size);
++        }
+         break;
+     case FLYDIGI_V2_ACQUIRE_CONTROLLER_COMMAND:
+         HIDAPI_DriverFlydigi_HandleAcquireResponse(ctx->device, data, size);
+         break;
+     case FLYDIGI_V2_INPUT_REPORT:
++        // The shorter 31-byte reports don't include a checksum.
++        if (size >= 32 && !VerifyChecksum(data)) {
++            return;
++        }
+         if (joystick) {
+             HIDAPI_DriverFlydigi_HandleStatePacketV2(joystick, ctx, data, size);
+         }
+@@ -1132,7 +1176,13 @@ static bool HIDAPI_DriverFlydigi_UpdateDevice(SDL_HIDAPI_Device *device)
+     }
+ 
+     if (device->vendor_id == USB_VENDOR_FLYDIGI_V2) {
+-        if (joystick) {
++        if (!ctx->identified) {
++            const int IDENTITY_RETRY_MS = 1000;
++            if (now >= ctx->next_identity_request) {
++                SDL_HIDAPI_Flydigi_CheckNewArchitectureRequest(device);
++                ctx->next_identity_request = now + IDENTITY_RETRY_MS;
++            }
++        } else if (joystick) {
+             if (!ctx->next_heartbeat || now >= ctx->next_heartbeat) {
+                 SDL_HIDAPI_Flydigi_SendAcquireRequest(device, true);
+                 SDL_HIDAPI_Flydigi_SendInfoRequest(device);

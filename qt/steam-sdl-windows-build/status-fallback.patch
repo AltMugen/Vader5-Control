@@ -1,0 +1,62 @@
+--- a/src/joystick/hidapi/SDL_hidapi_flydigi.c
++++ b/src/joystick/hidapi/SDL_hidapi_flydigi.c
+@@ -94,6 +94,7 @@
+     bool sensors_supported;
+     bool sensors_enabled;
+     bool identified;
++    bool status_pending;
+     bool new_architecture;
+     Uint64 next_identity_request;
+     Uint16 firmware_version;
+@@ -568,6 +569,8 @@
+ 
+ static void HIDAPI_DriverFlydigi_HandleStatusResponse(SDL_HIDAPI_Device *device, Uint8 *data, int size)
+ {
++    SDL_DriverFlydigi_Context *ctx = (SDL_DriverFlydigi_Context *)device->context;
++    ctx->status_pending = false;
+     if (data[9] == 1) {
+         HIDAPI_DriverFlydigi_SetAvailable(device, true);
+     } else {
+@@ -666,7 +669,9 @@
+         return true;
+     }
+ 
+-    // See whether we can acquire the controller
++    // Keep the Xbox endpoint available until a positive status reply.
++    ctx->status_pending = true;
++    HIDAPI_DriverFlydigi_SetAvailable(device, false);
+     if (SDL_HIDAPI_Flydigi_SendStatusRequest(device) &&
+         GetReply(device, FLYDIGI_V2_GET_STATUS_COMMAND, data, sizeof(data))) {
+         HIDAPI_DriverFlydigi_HandleStatusResponse(device, data, sizeof(data));
+@@ -1092,7 +1097,9 @@
+ 
+ static void HIDAPI_DriverFlydigi_HandleStatusUpdate(SDL_HIDAPI_Device *device, Uint8 *data, int size)
+ {
+-    // The status changed, see if we can acquire the controller now
++    // The status changed, see if we can acquire the controller now.
++    SDL_DriverFlydigi_Context *ctx = (SDL_DriverFlydigi_Context *)device->context;
++    ctx->status_pending = true;
+     SDL_HIDAPI_Flydigi_SendStatusRequest(device);
+ }
+ 
+@@ -1129,8 +1136,9 @@
+     case FLYDIGI_V2_GET_INFO_COMMAND:
+         if (!ctx->identified) {
+             if (HIDAPI_DriverFlydigi_HandleIdentityResponse(ctx->device, data)) {
+-                // UpdateDevice() will ask for the status
+-                ctx->device->unavailable = false;
++                // UpdateDevice() will ask for the status. Do not hide Xbox yet.
++                ctx->status_pending = true;
++                HIDAPI_DriverFlydigi_SetAvailable(ctx->device, false);
+             }
+         } else if (joystick) {
+             HIDAPI_DriverFlydigi_HandleInfoResponse(joystick, ctx, data, size);
+@@ -1189,7 +1197,7 @@
+                 SDL_HIDAPI_Flydigi_SendStatusRequest(device);
+                 ctx->next_heartbeat = now + FLYDIGI_ACQUIRE_CONTROLLER_HEARTBEAT_TIME;
+             }
+-        } else if (device->num_joysticks == 0 && !device->unavailable) {
++        } else if (device->num_joysticks == 0 && ctx->status_pending) {
+             // We don't know yet whether we can use the controller, and the status reply might have been lost
+             const int STATUS_RETRY_MS = 1000;
+             if (now >= ctx->next_status_request) {

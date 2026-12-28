@@ -1,4 +1,6 @@
-# Temporary Steam SDL fix (Linux x86_64)
+# Temporary Steam SDL fix (Linux x86_64 and Windows x64)
+
+## Linux
 
 Overview offers an explicit version check, install/update and restore of the
 per-user Steam launcher. This is separate from application-private tester SDL
@@ -18,15 +20,16 @@ updated or restored automatically. Flatpak and multiple ambiguous native
 installations are not supported.
 
 The pinned compatibility build uses SDL base `c53ff74f24a450f4e6526499673426ab78b2f15d`
-and changes `07ac0417f0625f28f575a52aec9ace384ac50695` and
-`5f269607a0a73209bad2f4b4e41ae1420e3fc865`. It includes a scoped loader with an
+and changes [16960](https://github.com/libsdl-org/SDL/pull/16960),
+[16962](https://github.com/libsdl-org/SDL/pull/16962),
+[17038](https://github.com/libsdl-org/SDL/pull/17038) and
+[17053](https://github.com/libsdl-org/SDL/pull/17053), plus a local status-response fallback. It includes a scoped loader with an
 explicit runtime-directory guard. The packaged manifest and each artifact
 are independently pinned. The source recipe in `qt/steam-sdl-build/` can
 rebuild the compatibility payload; distribution-specific headers may change
 binary output, so a new build is not automatically admitted by this app.
 The portable release build requires glibc 2.27 or newer; the app's Linux
-package has its own runtime requirements. Windows does not include this
-optional payload.
+package has its own runtime requirements. Windows uses a separate payload.
 
 The manager writes only `~/.local/bin/steam`, an optional user
 `steam.desktop`, and its private data under `vader5-control/steam-sdl`.
@@ -41,3 +44,16 @@ wanted; app uninstall intentionally retains the user's data and builds.
 
 Portable build provenance and the source license are included beside the
 compatibility binary; see `qt/steam-sdl/BUILD-SOURCE.txt` in the Linux package.
+
+## Windows
+
+The optional client-specific patch is installed manually in Overview. It checks
+PE x64 architecture, compatible export names and ordinals, and payload hashes;
+it does not require a fixed Steam client release. It saves the exact original
+DLL outside Steam, writes in place at its original length, and verifies the
+result. Restore verifies a receipt and exact original SHA-256. Steam and games
+must be closed before changing the file. Steam updates and file integrity
+checks remain enabled and may restore the original; no automatic reapplication.
+Compatibility of a previously unknown DLL is experimental even with matching
+exports. The app-private tester DLL is not modified. Source and build recipe:
+`qt/steam-sdl-windows-build/`.
