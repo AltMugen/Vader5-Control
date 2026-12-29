@@ -17,7 +17,7 @@ from PySide6.QtCore import QObject, Property, QTimer, QUrl, Signal, Slot
 from . import mapping_ui, global_options, access_service, compat, input_service, model, service, gpa6_vibration
 from .i18n import translate as _translate
 from .gpa6_input import edit_axes
-from . import gpa6_stick_basic, gpa6_debounce, gpa6_rebound, gpa6_sticks, steam_sdl_fix, steam_sdl_windows
+from . import gpa6_stick_basic, gpa6_debounce, gpa6_rebound, gpa6_sticks, steam_sdl_fix, steam_sdl_windows, steam_sdl_channel
 
 lighting = compat.lighting
 codec = compat.dynamic_lighting
@@ -84,8 +84,11 @@ class Bridge(QObject):
         self._prefs_path = (Path(prefs_path) if prefs_path is not None
                             else self._default_prefs_path())
         self._linux_mode = ''
-        self._steam_fix = steam_fix or (steam_sdl_windows.WindowsSteamFix() if sys.platform == "win32" else steam_sdl_fix.SteamFix())
+        self._steam_fix = steam_fix or steam_sdl_channel.ChannelSteamFix(
+            'windows-x64' if sys.platform == 'win32' else 'linux-x86_64',
+            steam_sdl_channel.Catalog(self._prefs_path.parent / 'steam-sdl-channel'))
         self._steam_fix_busy = False
+        self._steam_fix_blocks = False
         self._steam_fix_state = {'state':'check','revision':'','running':False,'install':False,'restore':False,'message':''}
         self._steamFixResult.connect(self._steam_fix_done)
         self._library_dir = self._prefs_path.parent / 'lighting'
@@ -181,7 +184,7 @@ class Bridge(QObject):
     # -- properties -------------------------------------------------------
     @Property(bool, notify=statusChanged)
     def busy(self):
-        return self._busy or self._firmware_busy or self._access_refreshing or self._steam_fix_busy
+        return self._busy or self._firmware_busy or self._access_refreshing or self._steam_fix_blocks
 
     @Property(bool, notify=statusChanged)
     def deviceOperationBusy(self):
@@ -932,7 +935,7 @@ class Bridge(QObject):
 
     @Slot(bool, result=bool)
     def requestClose(self, detached=False):
-        if self._busy or self._steam_fix_busy or (self._firmware_busy and not detached):
+        if self._busy or self._steam_fix_blocks or (self._firmware_busy and not detached):
             self._set_status('Дождитесь завершения операции перед закрытием окна.')
             return False
         self.shutdown()
@@ -1525,11 +1528,15 @@ class Bridge(QObject):
 
     @Property('QVariantMap', notify=steamFixChanged)
     def steamFix(self):
-        return {**self._steam_fix_state, 'linux': sys.platform.startswith('linux'), 'windows': sys.platform == 'win32' and isinstance(self._steam_fix, steam_sdl_windows.WindowsSteamFix), 'busy': self._steam_fix_busy}
+        return {**self._steam_fix_state, 'linux': sys.platform.startswith('linux'), 'windows': sys.platform == 'win32' and isinstance(self._steam_fix, (steam_sdl_windows.WindowsSteamFix, steam_sdl_channel.ChannelSteamFix)), 'busy': self._steam_fix_busy}
 
     @Slot()
     def refreshSteamFix(self):
         self._steam_fix_job('check')
+
+    @Slot(bool)
+    def startupSteamFix(self, automatic):
+        self._steam_fix_job('startup-network' if automatic else 'startup-offline')
 
     @Slot(str)
     def applySteamFix(self, action):
@@ -1537,13 +1544,25 @@ class Bridge(QObject):
             self._steam_fix_job(action)
 
     def _steam_fix_job(self, action):
-        if not (self.steamFix['linux'] or self.steamFix['windows']) or self.busy:
+        if not (self.steamFix['linux'] or self.steamFix['windows']) or self._steam_fix_busy:
+            return
+        # Startup policy discovery and local inspection do not touch the pad
+        # or Steam files, and must not lock hardware while DNS is slow.
+        blocking = not action.startswith('startup-')
+        if blocking and self.busy:
             return
         self._steam_fix_busy = True
+        self._steam_fix_blocks = blocking
         self.steamFixChanged.emit();self.statusChanged.emit()
         def worker():
             try:
-                value = self._steam_fix.inspect() if action == 'check' else self._steam_fix.apply(action)
+                if action in ('check','startup-network','startup-offline'):
+                    if isinstance(self._steam_fix, steam_sdl_channel.ChannelSteamFix):
+                        value = self._steam_fix.refresh(network=action!='startup-offline',download=action=='check')
+                    else:
+                        value = self._steam_fix.inspect()
+                else:
+                    value = self._steam_fix.apply(action)
                 if action == 'restore' and sys.platform.startswith('linux'):
                     value = {**value, 'message': 'Фикс Vader5 отключён; его SDL больше не загружается.'}
             except (OSError, ValueError, RuntimeError) as error:
@@ -1555,6 +1574,7 @@ class Bridge(QObject):
     @Slot(object)
     def _steam_fix_done(self, state):
         self._steam_fix_busy = False
+        self._steam_fix_blocks = False
         self._steam_fix_state = state
         self.steamFixChanged.emit();self.statusChanged.emit()
 

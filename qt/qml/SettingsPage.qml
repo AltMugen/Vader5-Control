@@ -111,7 +111,7 @@ ScrollView {
                         objectName:"applicationCheckUpdates"
                         text:tr("Проверить обновления")
                         enabled:!!page.updater&&!page.updater.busy
-                        onClicked:page.updater.checkNow()
+                        onClicked:{ page.updater.checkNow(); bridge.refreshSteamFix() }
                         background:Rectangle{radius:8;color:parent.enabled?page.theme.accent:page.theme.surfaceRaised}
                         contentItem:Label{text:parent.text;color:parent.enabled?"#111b30":page.theme.textDim;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter;font.bold:true;leftPadding:8;rightPadding:8}
                     }
@@ -134,7 +134,7 @@ ScrollView {
                     ColumnLayout{
                         Layout.fillWidth:true;spacing:4
                         Label{text:tr("Проверять обновления при запуске");color:page.theme.textMain;font.pixelSize:14;Layout.fillWidth:true;wrapMode:Text.WordWrap}
-                        Label{text:tr("Фоновая проверка релизов приложения и новостей прошивок. Файлы обновления не скачиваются и не устанавливаются автоматически.");color:page.theme.textDim;font.pixelSize:11;Layout.fillWidth:true;wrapMode:Text.WordWrap}
+                        Label{text:tr("Фоновая проверка релизов приложения, новостей прошивок и канала патчей Steam SDL. Файлы обновления не скачиваются и не устанавливаются автоматически.");color:page.theme.textDim;font.pixelSize:11;Layout.fillWidth:true;wrapMode:Text.WordWrap}
                     }
                     Switch{
                         id:autoSwitch

@@ -142,6 +142,7 @@ def main():
         def check_public_releases():
             updater.checkAtStartup()
             news.checkAtStartup(updater.automatic)
+            bridge.startupSteamFix(updater.automatic)
         QTimer.singleShot(800, check_public_releases)
     return app.exec()
 

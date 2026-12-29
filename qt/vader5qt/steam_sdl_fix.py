@@ -193,7 +193,7 @@ exec %s "$@"
 
 
 class SteamFix:
-    def __init__(self, *, home=None, data_home=None, data_dirs=None, exe_candidates=None, proc=None, artifact_dir=None, pins=None, manifest_sha=None):
+    def __init__(self, *, home=None, data_home=None, data_dirs=None, exe_candidates=None, proc=None, artifact_dir=None, pins=None, manifest_sha=None, identity=None, affected=None):
         self.home = Path(home or Path.home()).resolve()
         self.data = Path(data_home or os.environ.get('XDG_DATA_HOME', self.home/'.local/share')).absolute()
         self.data_dirs = list(data_dirs if data_dirs is not None else os.environ.get('XDG_DATA_DIRS', '/usr/local/share:/usr/share').split(':'))
@@ -202,6 +202,11 @@ class SteamFix:
         self.artifacts = Path(artifact_dir or Path(__file__).resolve().parents[1]/'steam-sdl')
         self.pins = dict(PINS if pins is None else pins)
         self.manifest_sha = MANIFEST_SHA if manifest_sha is None else manifest_sha
+        self.identity = identity if identity is not None else {
+            'schema':1, 'source':SOURCE, 'patches':list(PATCHES), 'revision':PATCHED_REVISION,
+            'platform':'linux-x86_64', 'glibc_max':'2.27', 'files':self.pins}
+        self.patched_revision = self.identity.get('revision')
+        self.affected = AFFECTED if affected is None else affected
         self.launcher = self.home/'.local/bin/steam'
         self.desktop = self.data/'applications/steam.desktop'
         self.state = self.data/'vader5-control/steam-sdl'
@@ -290,11 +295,16 @@ class SteamFix:
             manifest_raw=bytes_file(self.artifacts/'manifest.json',MAX_TEXT)
             if sha(manifest_raw)!=self.manifest_sha: raise ValueError('manifest pin')
             manifest=json.loads(manifest_raw)
-            if (manifest.get('schema') != 1 or manifest.get('source') != SOURCE or tuple(manifest.get('patches',())) != PATCHES or
-                manifest.get('revision') != PATCHED_REVISION or manifest.get('platform')!='linux-x86_64' or manifest.get('glibc_max')!='2.27' or manifest.get('files') != self.pins):
+            if (manifest != self.identity or set(manifest) != {'schema','source','patches','revision','platform','glibc_max','files'}
+                or type(manifest.get('schema')) is not int or manifest['schema'] != 1
+                or not isinstance(manifest.get('source'),str) or not re.fullmatch(r'[a-f0-9]{40}',manifest['source'])
+                or not isinstance(manifest.get('patches'),list) or not manifest['patches']
+                or any(not isinstance(p,str) or len(p)>256 for p in manifest['patches'])
+                or not isinstance(self.patched_revision,str) or not re.fullmatch(r'Vader5-SDL-[A-Za-z0-9.\-]+',self.patched_revision)
+                or manifest.get('platform')!='linux-x86_64' or manifest.get('glibc_max')!='2.27' or manifest.get('files') != self.pins):
                 raise ValueError('manifest')
             raws={name:bytes_file(self.artifacts/name) for name in self.pins}
-            if any(sha(raws[name]) != expected for name,expected in self.pins.items()) or revision(raws['libSDL3.so.0']) != PATCHED_REVISION:
+            if any(sha(raws[name]) != expected for name,expected in self.pins.items()) or revision(raws['libSDL3.so.0']) != self.patched_revision:
                 raise ValueError('pin')
             if any(raws[name][:5] != b'\x7fELF\x02' for name in ('libSDL3.so.0','steam-sdl-loader.so')):
                 raise ValueError('ELF')
@@ -341,9 +351,10 @@ class SteamFix:
         return legacy_wrappers(self.home,root).get(current.data)
 
     def inspect(self):
-        result={'state':'check','revision':'','running':False,'install':False,'restore':False,'message':''}
+        result={'state':'check','revision':'','running':False,'install':False,'restore':False,'message':'','patchPresent':None}
         try:
             current=self._current();_,rec=self._receipt()
+            result['patchPresent']=bool(rec or (current['launcher'].data and b'VADER5_PRIVATE_SDL' in current['launcher'].data))
             try:
                 exe,root,runtime,stock,rev,digest=self._native()
             except FixError:
@@ -352,7 +363,7 @@ class SteamFix:
                     return result
                 raise
             result.update(revision=rev or '—',running=self._steam_running())
-            eligible=rev==AFFECTED
+            eligible=rev==self.affected
             available=False
             if eligible:
                 try: self._bundle();available=True
@@ -374,7 +385,7 @@ class SteamFix:
                     own=installed and rec['artifact_sha']==self.pins.get('libSDL3.so.0') and rec['loader_sha']==self.pins.get('steam-sdl-loader.so')
                     result.update(state='installed' if own else 'update',message='Исправление установлено.' if own else 'Доступно обновление исправления Steam SDL.')
                     result['install']=available and not own
-                    if own: result['activeRevision']=PATCHED_REVISION
+                    if own: result['activeRevision']=self.patched_revision
             else:
                 legacy=self._legacy(current['launcher'],exe,root)
                 if legacy:
@@ -389,7 +400,7 @@ class SteamFix:
                     raise FixError('Пользовательский ярлык Steam изменён; ничего не перезаписано.')
                 elif eligible:
                     result.update(state='available' if available else 'unavailable',message='Для этой версии доступно временное исправление.' if available else 'Пакет исправления Steam SDL недоступен.',install=available)
-                elif rev==PATCHED_REVISION and digest==self.pins.get('libSDL3.so.0'):
+                elif rev==self.patched_revision and digest==self.pins.get('libSDL3.so.0'):
                     result.update(state='compatible',message='Эта сборка SDL уже совместима; исправление не требуется.')
                 else:
                     result.update(state='unknown',message='Эта версия SDL не проверена; исправление не предлагается.')
@@ -444,7 +455,7 @@ class SteamFix:
                 else: raise FixError('Исправление Steam SDL не установлено этой программой.')
                 return self.inspect()
             exe,root,runtime,stock,rev,digest=self._native()
-            if rev!=AFFECTED: raise FixError('Эта версия SDL не проверена; исправление не предлагается.')
+            if rev!=self.affected: raise FixError('Эта версия SDL не проверена; исправление не предлагается.')
             raws=self._bundle()
             if rec:
                 if rec['phase']!='active' or current!=self._group(rec,'after'):

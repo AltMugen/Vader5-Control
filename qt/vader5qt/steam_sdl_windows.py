@@ -88,10 +88,18 @@ class WindowsSteamFix:
 
     def inspect(self):
         state = {'state':'unsupported', 'revision':'', 'activeRevision':'', 'running':False,
-                 'install':False, 'restore':False, 'message':'', 'detail':''}
+                 'install':False, 'restore':False, 'message':'', 'detail':'', 'patchPresent':None}
         try:
             self._bundle()
             root = self._root()
+            # This marker is only a conservative visibility hint. It never
+            # replaces the guard's hash/ABI/receipt qualification.
+            try:
+                dll = root/'SDL3.dll'
+                if dll.is_file() and not dll.is_symlink() and dll.stat().st_size <= 64*1024*1024:
+                    state['patchPresent'] = b'Vader5-SDL-' in dll.read_bytes()
+            except OSError:
+                pass
             result = self.runner(['inspect','-steam-root',str(root)])
             fields = dict(line.split(': ',1) for line in result.stdout.splitlines() if ': ' in line)
             state.update(revision=fields.get('Revision',''), detail=(result.stderr.strip()[:500] if result.returncode else ''))
@@ -105,18 +113,20 @@ class WindowsSteamFix:
                 return state
             current = fields.get('State')
             if current in ('stock','stock-compatible'):
-                state.update(state='available', install=True,
+                state.update(state='available', install=True, patchPresent=False,
                              message=('Совместимые экспорты SDL; доступен экспериментальный фикс.' if current == 'stock-compatible' else 'Для этой версии доступно временное исправление.'))
             elif current == 'experimental':
-                state.update(state='installed', restore=True, message='Исправление установлено.')
+                state.update(state='installed', restore=True, patchPresent=True, message='Исправление установлено.')
             elif current in ('merged','experimental-v1'):
-                state.update(state='legacy', restore=True,
+                state.update(state='legacy', restore=True, patchPresent=True,
                              message='Для обновления сначала верните штатную SDL.')
             else:
                 state['message'] = 'SDL Steam несовместима с этим исправлением.'
             return state
         except FixError as e:
             state['message'] = str(e)
+            if str(e) == 'Обычная установка Steam не найдена.':
+                state['patchPresent'] = False
         except (OSError, ValueError, subprocess.SubprocessError) as e:
             state.update(message='Не удалось прочитать данные Steam SDL.', detail=str(e)[:500])
         return state

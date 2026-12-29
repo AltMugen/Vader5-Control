@@ -13,6 +13,10 @@ except ImportError:  # pragma: no cover - offline tests may only have PyQt6
 
 _RAW = r'''
 Исправление Steam SDL|||Steam SDL fix
+Версия патча|||Patch version
+Не удалось проверить канал патчей.|||Patch channel check failed.
+Исправление снято с распространения. Можно восстановить штатную SDL.|||The fix is retired. You can restore stock SDL.
+Доступно обновление патча Steam SDL. Нажмите «Проверить» для загрузки.|||A Steam SDL patch update is available. Click Check to download.
 Временное исправление для Steam Input.|||Temporary Steam Input fix.
 Закройте Steam для изменений.|||Close Steam to make changes.
 Временное исправление до обновления Steam от Valve. Системные файлы не изменяются.|||Temporary fix until Valve updates Steam. System files are not changed.
@@ -77,7 +81,7 @@ Steam обновил SDL. При следующем полном запуске 
 Текст релиза отсутствует.|||No release notes provided.
 Язык оригинала|||Original language
 Текст сокращён. Полная запись доступна на GitHub.|||Text shortened. Read the full release on GitHub.
-Фоновая проверка релизов приложения и новостей прошивок. Файлы обновления не скачиваются и не устанавливаются автоматически.|||Background check for application releases and firmware news. Update files are not downloaded or installed automatically.
+Фоновая проверка релизов приложения, новостей прошивок и канала патчей Steam SDL. Файлы обновления не скачиваются и не устанавливаются автоматически.|||Background check for application releases, firmware news and the Steam SDL patch channel. Update files are not downloaded or installed automatically.
 
 Редактор кривых не поддерживает эту структуру XMUL v8. Не преобразовывайте профиль вручную.|||The curve editor does not support this XMUL v8 layout. Do not convert the profile manually.
 Подробности|||Details
