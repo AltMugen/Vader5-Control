@@ -31,7 +31,13 @@ Rectangle {
     // keep showing a misleading source from the previous kit.
     readonly property var firmwareImages: (plan.files || []).filter(f=>["main","rf","si-target","dongle"].indexOf(f.role)>=0)
     readonly property bool loadedProvenanceMatches: loadedComponents.length>0 && firmwareImages.length===loadedComponents.length && loadedComponents.every(a=>firmwareImages.some(f=>f.role===a.role && f.sha256===a.digest))
-    readonly property string displayedSource: haveFiles ? (loadedProvenanceMatches ? loadedSource : "") : (selected.source || sources[source.currentIndex] || "")
+    readonly property string displayedSource: haveFiles ? (loadedProvenanceMatches ? loadedSource : "") : (catalog.source || "")
+    function sourceOption(key) {
+        if(key==="stock")return tr("Заводская Flydigi (сток)")
+        if(key==="fork")return tr("AltMugen — кастом")
+        if(key==="upstream")return tr("Savely — кастом")
+        return ""
+    }
     function sourceTitle(key) {
         if(key==="stock")return tr("Заводская Flydigi")
         if(key==="fork")return tr("AltMugen · Кастомная прошивка")
@@ -126,8 +132,12 @@ Rectangle {
         RowLayout {
             Layout.fillWidth:true
             ComboBox {id:source;objectName:"catalogSource";Layout.fillWidth:true;enabled:!panel.catalog.busy&&!panel.locked&&!panel.haveFiles;
-                model:[panel.tr("Заводская Flydigi (сток)"),panel.tr("AltMugen — кастом"),panel.tr("Savely — кастом")];onActivated:{panel.catalog.selectSource(panel.sources[currentIndex]);if(currentIndex>0)panel.catalog.refresh()}}
-            ActionButton {objectName:"catalogRefresh";text:panel.tr("Обновить список");enabled:source.currentIndex>0&&!panel.catalog.busy&&!panel.locked&&!panel.haveFiles;onClicked:panel.catalog.refresh()}
+                model:panel.sources
+                currentIndex:panel.sources.indexOf(panel.catalog.source)
+                displayText:panel.sourceOption(panel.catalog.source)
+                delegate:ItemDelegate {required property string modelData;required property int index;width:source.width;text:panel.sourceOption(modelData);highlighted:source.highlightedIndex===index}
+                onActivated:{panel.catalog.selectSource(panel.sources[currentIndex]);if(panel.catalog.source!=="stock")panel.catalog.refresh()}}
+            ActionButton {objectName:"catalogRefresh";text:panel.tr("Обновить список");enabled:panel.catalog.source!=="stock"&&!panel.catalog.busy&&!panel.locked&&!panel.haveFiles;onClicked:panel.catalog.refresh()}
             BusyIndicator{running:panel.catalog.busy;visible:running;Layout.preferredWidth:24;Layout.preferredHeight:24}
             ActionButton { objectName:"catalogCancel";text:panel.tr("Отменить загрузку");visible:panel.catalog.busy;enabled:panel.catalog.status!=="cancelling";onClicked:panel.catalog.cancel() }
         }
@@ -189,8 +199,8 @@ Rectangle {
         Label { visible:!!panel.selected.factoryMirrorAvailable;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim; text:panel.tr("Для перехода с SI 3.5.1.7/3.5.1.8 нужен совместимый образ. При выборе пункта выше будет скачана только штатная SI 3.6.0.5 из отдельного зеркала заводских прошивок AltMugen (355104 байта, закреплённый SHA-256). Остальные компоненты остаются из выбранного комплекта.") }
         Label {visible:panel.effectiveMissing.length>0;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.warnColor;text:panel.tr("Неполный комплект:")+" "+panel.effectiveMissing.map(panel.roleText).join(", ")+". "+panel.tr("Недоступные компоненты не будут скачаны из другого источника. Если установленные версии несовместимы, запись будет заблокирована.")}
         Label {visible:!panel.selected.rollback;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.tr("Для Main 7.2.2.8 нужны совместимые SI 3.6.0.5 и RF 1.0.4.8; приёмник обновляется отдельно. Перед записью проверьте версии и сохраните резервную копию.")}
-        Label {objectName:"upstreamFeatureNote";visible:source.currentIndex===2&&!!panel.selected.key;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.selected.auditedUpstreamRelease&&panel.selected.key==="v0.2.0"?panel.tr("В upstream v0.2.0 от savely-krasovsky проверены Main, RF и приёмник. Версия Main 7.2.2.8 совпадает у разных сборок и не определяет установленный образ. SI в комплект не входит."):panel.selected.auditedUpstreamRelease&&panel.selected.key==="v0.1.0"?panel.tr("В проверенном upstream v0.1.0 нет расширенной подсветки AltMugen, отдельных режимов триггерной вибрации HCFG и исправлений очереди остановки вибрации из preview 3. Эти изменения пока не входят в данный релиз savely-krasovsky."):panel.tr("Набор функций и исправлений upstream может отличаться от форка AltMugen; для этого релиза сравнение не проверено.")}
-        Label { visible:source.currentIndex===1&&!!panel.selected.key&&panel.reviewedPreview===0;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.tr("Для выбранного образа подробный перечень отличий не проверен. Не переносите возможности из другой версии или ветки; прочитайте описание этого релиза.") }
+        Label {objectName:"upstreamFeatureNote";visible:panel.catalog.source==="upstream"&&!!panel.selected.key;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.selected.auditedUpstreamRelease&&panel.selected.key==="v0.2.0"?panel.tr("В upstream v0.2.0 от savely-krasovsky проверены Main, RF и приёмник. Версия Main 7.2.2.8 совпадает у разных сборок и не определяет установленный образ. SI в комплект не входит."):panel.selected.auditedUpstreamRelease&&panel.selected.key==="v0.1.0"?panel.tr("В проверенном upstream v0.1.0 нет расширенной подсветки AltMugen, отдельных режимов триггерной вибрации HCFG и исправлений очереди остановки вибрации из preview 3. Эти изменения пока не входят в данный релиз savely-krasovsky."):panel.tr("Набор функций и исправлений upstream может отличаться от форка AltMugen; для этого релиза сравнение не проверено.")}
+        Label { visible:panel.catalog.source==="fork"&&!!panel.selected.key&&panel.reviewedPreview===0;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.tr("Для выбранного образа подробный перечень отличий не проверен. Не переносите возможности из другой версии или ветки; прочитайте описание этого релиза.") }
         RowLayout {
             Layout.fillWidth:true;visible:!!panel.selected.releaseUrl
             CheckBox {id:details;objectName:"catalogForkDetails";visible:panel.reviewedPreview>0;text:panel.tr("Подробнее: отличия Main, RF, приёмника и SI");Layout.fillWidth:true}

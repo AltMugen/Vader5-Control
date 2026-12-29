@@ -112,6 +112,7 @@ def main(output):
                     assert 'savely-krasovsky' in note.property('text')
                     assert window.grabWindow().save(str(out/'upstream-note-en.png'))
                     bridge.setLanguage('ru');wait();assert 'HCFG' in note.property('text')
+                    assert source.property('displayText')=='Savely — кастом' and source.property('currentIndex')==2
                     assert window.grabWindow().save(str(out/'upstream-note-ru.png'))
                     bridge.setLanguage('en');wait()
                     source=find('catalogSource');source.setProperty('currentIndex',1)
@@ -122,6 +123,7 @@ def main(output):
                     matrix=find('catalogForkMatrix');assert matrix.isVisible() and 'four independent V2' in matrix.property('text')
                     assert 'stock Xbox channel' in matrix.property('text')
                     bridge.setLanguage('ru');wait();assert 'штатного Xbox-канала' in matrix.property('text')
+                    assert source.property('displayText')=='AltMugen — кастом' and source.property('currentIndex')==1
                     assert window.grabWindow().save(str(out/'automatic-fork-details-ru.png'))
                 else:
                     assert not find('automaticFirmwareTab').property('enabled')

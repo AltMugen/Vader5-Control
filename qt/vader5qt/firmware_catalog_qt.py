@@ -26,6 +26,10 @@ class CatalogController(QObject):
         self._retry_attempt = 0
         self._retry_total = len(catalog.RETRY_DELAYS)+1
 
+    @Property(str,notify=changed)
+    def source(self):
+        return self._source
+
     @Property('QVariantList',notify=changed)
     def entries(self):
         return [a.view() for a in self._assets.values() if a.source == self._source]
