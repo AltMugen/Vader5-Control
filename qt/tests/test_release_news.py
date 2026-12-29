@@ -56,6 +56,22 @@ class NewsCoreTests(unittest.TestCase):
         long=news.parse_releases('app',raw(release(body='A'*(news.MAX_BODY+1))))[0]
         self.assertTrue(long.truncated);self.assertEqual(len(long.body),news.MAX_BODY)
 
+    def test_internal_sdl_channel_excluded_from_app_news_and_old_cache(self):
+        channel=release(3,'steam-sdl-channel',date='2026-12-29T13:00:00Z');channel['prerelease']=True
+        app=release(4,'v2.2.7',date='2026-12-29T14:00:00Z')
+        self.assertEqual([e.id for e in news.parse_releases('app',raw(channel,app))],[4])
+        # Ordinary app prerelease and firmware feed remain independent.
+        preview=release(5,'v2.2.8-preview');preview['prerelease']=True
+        self.assertEqual([e.id for e in news.parse_releases('app',raw(channel,preview))],[5])
+        self.assertEqual([e.id for e in news.parse_releases('firmware',raw(channel))],[3])
+        old=news.SourceState();old.merge((news._entry('app',release()),news._entry('app',channel)),100)
+        old.unread={3}
+        restored=news.SourceState.restore('app',old.record())
+        self.assertEqual([e.id for e in restored.entries],[1])
+        self.assertFalse(restored.unread)
+        self.assertNotIn(3,restored.seen)
+        self.assertEqual(restored.watermark,release()['published_at'])
+
     def test_first_history_dedup_old_reappears_and_same_date_new_id(self):
         state=news.SourceState();old=news.parse_releases('app',raw(release()))
         state.merge(old,100);self.assertTrue(state.initialized);self.assertFalse(state.unread)

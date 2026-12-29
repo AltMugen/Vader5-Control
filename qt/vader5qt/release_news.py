@@ -18,6 +18,7 @@ import urllib.request
 from .app_updates import MAX_RESPONSE, NoRedirect
 
 REPOS = {'app': 'AltMugen/Vader5-Control', 'firmware': 'AltMugen/flydigi-vader-5-pro-fw'}
+INTERNAL_CHANNEL_TAG = 'steam-sdl-channel'
 MAX_ITEMS = 10
 MAX_BODY = 16000
 MAX_CACHE = 2 * 1024 * 1024
@@ -115,7 +116,8 @@ def parse_releases(source, raw):
     results = {}
     malformed = False
     for value in values[:MAX_ITEMS]:
-        if isinstance(value, dict) and value.get('draft') is True:
+        if isinstance(value, dict) and (value.get('draft') is True or
+                (source == 'app' and value.get('tag_name') == INTERNAL_CHANNEL_TAG)):
             continue
         try:
             item = _entry(source, value)
@@ -269,6 +271,17 @@ class SourceState:
             raise ValueError('invalid news cache ids')
         if parsed and watermark < max(e.published for e in parsed):
             raise ValueError('invalid news cache watermark')
+        # A prior app could have cached the internal channel before this
+        # filter was added. It must not surface even before the next refresh.
+        if source == 'app':
+            hidden = {e.id for e in parsed if e.tag == INTERNAL_CHANNEL_TAG}
+            if hidden:
+                hidden_dates = {e.published for e in parsed if e.id in hidden}
+                parsed = tuple(e for e in parsed if e.id not in hidden)
+                seen = set(seen) - hidden
+                unread = set(unread) - hidden
+                if watermark in hidden_dates:
+                    watermark = max((e.published for e in parsed), default='')
         return cls(parsed, set(seen), set(unread), watermark, True, float(fetched))
 
 
