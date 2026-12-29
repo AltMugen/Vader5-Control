@@ -36,16 +36,26 @@ class PlannerTests(unittest.TestCase):
         root=Path(__file__).resolve().parents[2]
         for platform_name in ("linux", "win32"):
             path=native.bundled_binary_path(platform_name)
-            self.assertIn(native.COMMIT[:7],path.name)
+            self.assertIn(native.PLATFORM_COMMIT[platform_name][:7],path.name)
             self.assertRegex(native.PINNED_BINARY[platform_name],r"^[a-f0-9]{64}$")
             if (root/"BUILD-COMMIT").is_file():
                 self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(),native.PINNED_BINARY[platform_name])
-                self.assertEqual((path.parent/"SOURCE-COMMIT.txt").read_text().strip(),native.COMMIT)
+                stamp="SOURCE-COMMIT-WINDOWS.txt" if platform_name=="win32" else "SOURCE-COMMIT.txt"
+                self.assertEqual((path.parent/stamp).read_text().strip(),native.PLATFORM_COMMIT[platform_name])
             else:
                 for script in (root/"packaging/bundle.sh",root/"qt/build-native-flasher.sh"):
                     text=script.read_text()
                     self.assertIn(path.name,text)
                     self.assertIn(native.PINNED_BINARY[platform_name],text)
+
+    def test_windows_guarded_pin_does_not_change_linux(self):
+        old_win="9c16339fbd01b45aca66190f3b4dc41016f7006937383a5078d24823b0901855"
+        old_linux="d0da477611c4a094f28dc1de78b6735bd27518a9776e31a38b4ca23a291c6033"
+        with patch.object(native.platform,"machine",return_value="AMD64"):
+            self.assertTrue(native.binary_pinned({"sha256":old_linux},"linux"))
+            self.assertFalse(native.binary_pinned({"sha256":old_win},"win32"))
+            self.assertTrue(native.binary_pinned({"sha256":native.PINNED_BINARY["win32"]},"win32"))
+            self.assertFalse(native.binary_pinned({"sha256":native.PINNED_BINARY["win32"]},"linux"))
 
     def test_exact_upgrade_order_and_missing_si_artifacts(self):
         files=current_files()

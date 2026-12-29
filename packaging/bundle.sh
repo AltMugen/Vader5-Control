@@ -17,10 +17,11 @@ mkdir "$dest/licenses"
 native=$(realpath "${NATIVE_FLASHER_BUNDLE:?missing pinned native flasher bundle}")
 (cd "$native" && printf '%s\n' \
   'd0da477611c4a094f28dc1de78b6735bd27518a9776e31a38b4ca23a291c6033  flydigi-vader-5-pro-flasher-78a6dc1' \
-  '9c16339fbd01b45aca66190f3b4dc41016f7006937383a5078d24823b0901855  flydigi-vader-5-pro-flasher-78a6dc1.exe' | sha256sum -c -)
+  '8ad99904ebc620f65d4464e68643261416f2f52fa5e66ab350aea11a0723c6be  flydigi-vader-5-pro-flasher-25bb6ad.exe' | sha256sum -c -)
 [[ "$(cat "$native/SOURCE-COMMIT.txt")" == "78a6dc1c88bf8de88ebd2236b9b540f6181d2bf4" ]]
+[[ "$(cat "$native/SOURCE-COMMIT-WINDOWS.txt")" == "25bb6ad2a2bcb1ad77f0a98f86f9605897b329de" ]]
 mkdir "$dest/qt/native-flasher"
-cp "$native"/{flydigi-vader-5-pro-flasher-78a6dc1,flydigi-vader-5-pro-flasher-78a6dc1.exe,NOTICE.txt,SHA256SUMS.txt,SOURCE-COMMIT.txt} "$dest/qt/native-flasher/"
+cp "$native"/{flydigi-vader-5-pro-flasher-78a6dc1,flydigi-vader-5-pro-flasher-25bb6ad.exe,NOTICE.txt,SHA256SUMS.txt,SOURCE-COMMIT.txt,SOURCE-COMMIT-WINDOWS.txt} "$dest/qt/native-flasher/"
 cp -a "$native/licenses" "$dest/qt/native-flasher/"
 git rev-parse HEAD > "$dest/BUILD-COMMIT"
 printf '%s\n' "$version" > "$dest/qt/APP-VERSION"

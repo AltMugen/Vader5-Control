@@ -1,4 +1,4 @@
-"""Known-file, explicit-stage planner for native Go flasher commit 78a6dc1.
+"""Known-file, explicit-stage planner for platform-pinned native Go flashers.
 
 Only exact locally supplied approved kit files can enter automatic grouping.
 No executable is run by this pure planner. Native CLI verifies each selected
@@ -17,9 +17,10 @@ import time
 from .upstream_images import UPSTREAM_RELEASES
 
 COMMIT="78a6dc1c88bf8de88ebd2236b9b540f6181d2bf4"
+PLATFORM_COMMIT={"linux":COMMIT,"win32":"25bb6ad2a2bcb1ad77f0a98f86f9605897b329de"}
 PINNED_BINARY={
     "linux":"d0da477611c4a094f28dc1de78b6735bd27518a9776e31a38b4ca23a291c6033",
-    "win32":"9c16339fbd01b45aca66190f3b4dc41016f7006937383a5078d24823b0901855",
+    "win32":"8ad99904ebc620f65d4464e68643261416f2f52fa5e66ab350aea11a0723c6be",
 }
 # Stock hashes from published F5 kit manifests and Go verifier; custom Main
 # is the byte-identical verified local d99a60b build (retains 7.2.2.8 version).
@@ -440,7 +441,7 @@ def make_plan(files,identity=None,completed=None,*,compatible_restore=False):
 
 def bundled_binary_path(name):
     suffix=".exe" if name.startswith("win") else ""
-    return Path(__file__).resolve().parents[1]/"native-flasher"/("flydigi-vader-5-pro-flasher-78a6dc1"+suffix)
+    return Path(__file__).resolve().parents[1]/"native-flasher"/("flydigi-vader-5-pro-flasher-"+PLATFORM_COMMIT[name][:7]+suffix)
 
 
 def next_stage(stages):
