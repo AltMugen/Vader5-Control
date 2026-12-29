@@ -225,6 +225,19 @@ class ChannelTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             c.retirement_policy(retired,'all')
 
+    def test_one_permanent_release_immutable_asset_names(self):
+        expected = 'https://github.com/AltMugen/Vader5-Control/releases/download/steam-sdl-channel/'
+        self.assertEqual(c.CATALOG_URL,expected+'catalog.json')
+        self.assertEqual(c.bundle_filename('linux-x86_64',2),'steam-sdl-linux-x86_64-v2.zip')
+        self.assertEqual(c.bundle_url('linux-x86_64',2),expected+'steam-sdl-linux-x86_64-v2.zip')
+        self.assertEqual(c.bundle_url('windows-x64',3),expected+'steam-sdl-windows-x64-v3.zip')
+        self.assertTrue(c._allowed_url(c.bundle_url('windows-x64',3)))
+        self.assertFalse(c._allowed_url(expected+'../another.zip'))
+        self.assertFalse(c._allowed_url(expected+'steam-sdl-windows-x64-v3.zip?x=1'))
+        self.assertFalse(c._allowed_url(c.REPO+'steam-sdl-windows-v3/steam-sdl-windows-x64.zip'))
+        with self.assertRaises(ValueError):
+            c.bundle_filename('windows-x64',1)
+
     def test_redirect_policy(self):
         self.assertTrue(c._allowed_url(c.CATALOG_URL))
         self.assertTrue(c._allowed_url('https://release-assets.githubusercontent.com/releases/a?x=1'))

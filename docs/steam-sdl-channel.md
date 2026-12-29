@@ -4,6 +4,11 @@ One application release must embed the publisher public key and this channel
 implementation. After that, no application release is needed for routine
 Linux/Windows patch payload changes or retirement of the Overview card.
 
+The single permanent prerelease `steam-sdl-channel` contains the signed
+catalog and versioned immutable ZIP assets. The channel is live only after that
+prerelease and its verified initial assets are published; until then the embedded
+patch remains available. It is not a normal application release.
+
 ## Trust and policy
 
 - Catalog URL is fixed to this project's own GitHub release:
@@ -57,14 +62,14 @@ Linux/Windows patch payload changes or retirement of the Overview card.
    # example Windows patch v2
    python3 tools/steam-sdl-publish.py pack --platform windows-x64 --version 2 \
      --bundle-dir /path/to/qualified/windows-bundle \
-     --output /path/to/scratch/steam-sdl-windows-x64.zip \
+     --output /path/to/scratch/steam-sdl-windows-x64-v2.zip \
      > /path/to/scratch/windows-entry.json
 
    # example Linux patch v2
    python3 tools/steam-sdl-publish.py pack --platform linux-x86_64 --version 2 \
      --bundle-dir /path/to/qualified/linux-bundle \
      --affected SDL-release-3.4.0-2139-gc53ff74f2 \
-     --output /path/to/scratch/steam-sdl-linux-x86_64.zip \
+     --output /path/to/scratch/steam-sdl-linux-x86_64-v2.zip \
      > /path/to/scratch/linux-entry.json
    ```
 
@@ -96,16 +101,18 @@ Linux/Windows patch payload changes or retirement of the Overview card.
    ```
    On subsequent releases include `--previous /path/to/last-signed/catalog.json`.
    A failed signature, wrong key or downgrade prevents the output.
-5. On explicit publication approval, first create a **prerelease** with tag
-   `steam-sdl-windows-v2` and asset `steam-sdl-windows-x64.zip` (or
-   `steam-sdl-linux-v2` and `steam-sdl-linux-x86_64.zip`). Each patch version
-   is immutable; never overwrite/recycle version tags or assets. Retain old
-   releases while users may need restoration.
-6. Only after verifying those asset hashes, create/update the separate
-   prerelease `steam-sdl-channel` with the signed `catalog.json` asset.
-   Do not tag it as a stable app release: the existing app release discovery
-   should continue to see the normal latest release. Retirement changes only
-   the catalog asset, no new SDL ZIP and no GUI app release.
+5. On explicit publication approval, use the **one permanent prerelease**
+   tagged `steam-sdl-channel`. Upload the new immutable versioned ZIP asset,
+   e.g. `steam-sdl-windows-x64-v2.zip` or `steam-sdl-linux-x86_64-v2.zip`.
+   Every version has its own filename in this same release; never overwrite,
+   recycle, or remove old versioned ZIPs while users may need restoration.
+   The asset URL is derived from the permanent channel tag and its filename.
+6. Only after verifying those asset hashes, replace **only** the signed
+   `catalog.json` asset in the same prerelease. Do not mark this prerelease
+   as a stable app release: the existing app update checker ignores prereleases.
+   Subsequent patch updates require only the new platform ZIP and the signed
+   catalog, never new tags/releases or a GUI app release. Retirement changes
+   only `catalog.json`; all versioned ZIPs remain available.
 
 The script prepares only local output; it performs no publication. For a first
 public app release featuring this mechanism, coordinate publication of the

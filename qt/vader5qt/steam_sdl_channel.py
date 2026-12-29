@@ -22,7 +22,8 @@ from . import steam_sdl_fix, steam_sdl_windows
 from .steam_sdl_channel_key import PUBLIC_KEY_N, PUBLIC_KEY_E
 
 REPO = 'https://github.com/AltMugen/Vader5-Control/releases/download/'
-CATALOG_URL = REPO + 'steam-sdl-channel/catalog.json'
+CHANNEL_PREFIX = REPO + 'steam-sdl-channel/'
+CATALOG_URL = CHANNEL_PREFIX + 'catalog.json'
 MAX_CATALOG = 128 * 1024
 MAX_BUNDLE = 64 * 1024 * 1024
 BUNDLED_VERSION = 1
@@ -142,11 +143,14 @@ def parse_catalog(raw, n=PUBLIC_KEY_N, e=PUBLIC_KEY_E):
     return validate_payload(strict_json(body))
 
 
-def bundle_url(platform, version):
-    if platform not in PLATFORMS or not _integer(version):
+def bundle_filename(platform, version):
+    if platform not in PLATFORMS or not _integer(version, 2):
         raise ValueError('invalid asset name')
-    short = 'linux' if platform == PLATFORMS[0] else 'windows'
-    return REPO + f'steam-sdl-{short}-v{version}/steam-sdl-{platform}.zip'
+    return f'steam-sdl-{platform}-v{version}.zip'
+
+
+def bundle_url(platform, version):
+    return CHANNEL_PREFIX + bundle_filename(platform, version)
 
 
 def _allowed_url(url):
@@ -155,7 +159,10 @@ def _allowed_url(url):
             p.password is None and p.fragment == '' and
             (p.hostname == 'release-assets.githubusercontent.com' or
              p.hostname == 'objects.githubusercontent.com' or
-             (p.hostname == 'github.com' and url.startswith(REPO))))
+             (p.hostname == 'github.com' and url.startswith(CHANNEL_PREFIX) and
+              not p.query and (url == CATALOG_URL or re.fullmatch(
+                  r'steam-sdl-(?:linux-x86_64|windows-x64)-v[1-9][0-9]*\.zip',
+                  url[len(CHANNEL_PREFIX):])))))
 
 
 class ReleaseRedirect(urllib.request.HTTPRedirectHandler):
@@ -166,7 +173,7 @@ class ReleaseRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def fetch(url, limit):
-    if not url.startswith(REPO) or not _allowed_url(url):
+    if not url.startswith(CHANNEL_PREFIX) or not _allowed_url(url):
         raise ValueError('unexpected asset endpoint')
     request = urllib.request.Request(url, headers={'User-Agent':'Vader5-Control-Steam-SDL-Channel'})
     with urllib.request.build_opener(ReleaseRedirect()).open(request, timeout=6) as response:

@@ -27,7 +27,7 @@ def emit(value):
 def pack(args):
     folder = Path(args.bundle_dir)
     target = Path(args.output)
-    if target.name != f'steam-sdl-{args.platform}.zip':
+    if target.name != channel.bundle_filename(args.platform,args.version):
         raise ValueError('output name must match the fixed channel asset')
     records = {name:meta(folder/name) for name in sorted(channel.FILES[args.platform])}
     with zipfile.ZipFile(target,'x',zipfile.ZIP_DEFLATED) as out:
