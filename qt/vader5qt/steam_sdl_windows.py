@@ -11,8 +11,8 @@ import sys
 from .steam_sdl_fix import FixError
 
 PINS = {
-    'steam-sdl-fix.exe': 'c1c5818b411b64102f261f98c69c315c8a47664bb2790b84b69188639c934a08',
-    'SDL3-experimental.dll': '96310e484a8ee01f724433c2bd9c0bfea71ecde799082b8c98939cff123e1078',
+    'steam-sdl-fix.exe': 'b63ce61eaa777d1342e63951b0f732627be11a5a7c81ccaa81fd39e831a3a8e6',
+    'SDL3-experimental.dll': '63d7ce3d7b82e7e81bfc096a151924c272ecff2b2b457e323a8e1fffb57a559d',
     'SDL3-merged.dll': 'f72f92ecb5e4e7a2ef0c15778948c58857f146adb87abd2978936cf82d28c431',
 }
 SDL_FAMILY = 'c53ff74f2'

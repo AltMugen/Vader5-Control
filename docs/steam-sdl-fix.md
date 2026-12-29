@@ -20,10 +20,12 @@ updated or restored automatically. Flatpak and multiple ambiguous native
 installations are not supported.
 
 The pinned compatibility build uses SDL base `c53ff74f24a450f4e6526499673426ab78b2f15d`
-and changes [16960](https://github.com/libsdl-org/SDL/pull/16960),
-[16962](https://github.com/libsdl-org/SDL/pull/16962),
-[17038](https://github.com/libsdl-org/SDL/pull/17038) and
-[17053](https://github.com/libsdl-org/SDL/pull/17053), plus a local status-response fallback. It includes a scoped loader with an
+with the Flydigi driver, type definitions and mapping backported from
+[03d2d422](https://github.com/libsdl-org/SDL/commit/03d2d4224b). This includes
+Savely's query/checksum fixes, firmware-specific checksum gating, a 50 ms rumble
+interval, and asynchronous identification. The Xbox endpoint may appear after
+an initial 4.5 second identification timeout while a receiver awaits a pad.
+It includes a scoped loader with an
 explicit runtime-directory guard. The packaged manifest and each artifact
 are independently pinned. The source recipe in `qt/steam-sdl-build/` can
 rebuild the compatibility payload; distribution-specific headers may change

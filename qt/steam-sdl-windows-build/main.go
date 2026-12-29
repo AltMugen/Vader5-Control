@@ -19,12 +19,14 @@ const clientHash = "86733271337f4da121be79dbf1112373ffe1dc96484e4f5d8882f4bdafe0
 const mergedHash = "f72f92ecb5e4e7a2ef0c15778948c58857f146adb87abd2978936cf82d28c431"
 const previousMergedHash = "d23b6d2a6980dff9736ce15270bcf7df2c8aab8eb1ceb3b46b8c08318a172f9f"
 const betaStockHash = "63c269bd505fc2eccbcd7c39e38ce0abf2157bd7d40c54d100ddb1c47abdd3d1"
-const experimentalHash = "96310e484a8ee01f724433c2bd9c0bfea71ecde799082b8c98939cff123e1078"
+const experimentalHash = "63d7ce3d7b82e7e81bfc096a151924c272ecff2b2b457e323a8e1fffb57a559d"
+const previousV4Hash = "96310e484a8ee01f724433c2bd9c0bfea71ecde799082b8c98939cff123e1078"
 const previousV2Hash = "1dee871229d82fc7916fe138aad619c6c5b45bae9fb4ee4a073ed6d6b8d2f955"
 const previousExperimentalHash = "6a243d296cd2d61206e5bb421cac4a67fdfaad74e0f0f0e0c0b12eb4d3e3ad3c"
 const stockRevision = "SDL-release-3.4.0-2139-gc53ff74f2"
 const mergedRevision = "Vader5-SDL-3.5.0-c53ff74f2-16960-16962"
-const experimentalRevision = "Vader5-SDL-3.5.0-c53ff74f2-status-fallback-audit"
+const experimentalRevision = "Vader5-SDL-3.5.0-c53ff74f2-03d2d422"
+const previousV4Revision = "Vader5-SDL-3.5.0-c53ff74f2-status-fallback-audit"
 const previousExperimentalRevision = "Vader5-SDL-3.5.0-c53ff74f2-16960-16962-17038-17053"
 const maxRead = 64 * 1024 * 1024
 
@@ -84,7 +86,7 @@ func pe64(b []byte) bool {
 	return p >= 64 && p <= len(b)-26 && string(b[p:p+4]) == "PE\x00\x00" && binary.LittleEndian.Uint16(b[p+4:p+6]) == 0x8664 && binary.LittleEndian.Uint16(b[p+24:p+26]) == 0x20b
 }
 func revision(b []byte) string {
-	for _, r := range []string{stockRevision, mergedRevision, experimentalRevision, previousExperimentalRevision} {
+	for _, r := range []string{stockRevision, mergedRevision, experimentalRevision, previousV4Revision, previousExperimentalRevision} {
 		if strings.Contains(string(b), r+"\x00") {
 			return r
 		}
@@ -143,7 +145,7 @@ func inspect(root string, p pins) (status, error) {
 		s.state = "merged"
 	case p.experimental:
 		s.state = "experimental"
-	case previousExperimentalHash, previousV2Hash, previousMergedHash:
+	case previousV4Hash, previousExperimentalHash, previousV2Hash, previousMergedHash:
 		s.state = "experimental-v1"
 	default:
 		if v := paddedVariant(s.raw); v != "" {

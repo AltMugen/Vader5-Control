@@ -17,10 +17,11 @@ State: stock; Win64 SDL export ABI qualified: true — совместим.
 Вариант merged (принятые в SDL правки 16960, 16962: протокол и контрольные суммы):
   .\steam-sdl-fix.exe apply -steam-root "C:\Program Files (x86)\Steam" -variant merged -confirm APPLY-STEAM-SDL
 
-Вариант experimental (v2, рекомендуется для теста): дополнительно PR 17038, 17053
-и локальная защита при потере ответа о статусе стороннего доступа. Xbox интерфейс
-остаётся доступен, пока нативный доступ не подтверждён; запрос повторяется при
-потере ответа. 15 сценариев имитации донгла прошли. Экспериментальный код.
+Вариант experimental (рекомендуемый тестовый патч 29.12.2026): актуальный драйвер
+Flydigi из SDL 03d2d4224bccab7a52745e262b6cc8675dfc1cfd на прежней совместимой
+основе SDL. Включает условную проверку checksum для 7.2.2.8+, задержку между
+командами вибрации 50 мс и асинхронную идентификацию. Сначала Xbox может быть
+недоступен до тайм-аута идентификации (4,5 с), затем доступен до ответа пада.
   .\steam-sdl-fix.exe apply -steam-root "C:\Program Files (x86)\Steam" -variant experimental -confirm APPLY-STEAM-SDL
 Для перехода между вариантами (включая experimental-v1) сначала восстановите
 оригинал командой restore из этого архива. Затем примените experimental.
@@ -53,8 +54,7 @@ SDL; загрузка DLL и инициализация SDL_GAMEPAD прошли
 Реальный Steam с геймпадом под Windows ещё не проверен. Не гарантируется
 исправление конкретного драйвера Windows или игры. До этого — тестовая сборка.
 
-Исходники: SDL c53ff74f24a450f4e6526499673426ab78b2f15d; merged PR 16960/16962;
-experimental PR 17038/17053 с адаптацией контекста к старой ветке и
-локальный status-fallback.patch (применяется после exact-experimental-backport).
+Исходники: SDL c53ff74f24a450f4e6526499673426ab78b2f15d; merged PR 16960/16962.
+Experimental: драйвер, определения типов и блок Flydigi mapping из 03d2d4224bccab7a52745e262b6cc8675dfc1cfd.
 https://github.com/libsdl-org/SDL
 Патчи и исходный код локальной утилиты лежат в sources. Лицензия SDL приложена.

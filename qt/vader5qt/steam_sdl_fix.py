@@ -16,13 +16,13 @@ import tempfile
 import time
 
 SOURCE = 'c53ff74f24a450f4e6526499673426ab78b2f15d'
-PATCHES = ('07ac0417f0625f28f575a52aec9ace384ac50695', '5f269607a0a73209bad2f4b4e41ae1420e3fc865', '1a0cc863136050602040545e97221d94ee5de62f', 'f7c68c057e8165d3aece59ae26b98c6112ccc03a', 'local-status-fallback-sha256:ec3a2c8290fda43aaa73746934132b212edebc5ab5a9fc177dd2425651c2ecc0')
+PATCHES = ('flydigi-upstream:03d2d4224bccab7a52745e262b6cc8675dfc1cfd:sha256:541d917832388f4998e4ee119b55f9fa46632e359f5cc1c1d1a808a23e0518bc',)
 AFFECTED = 'SDL-release-3.4.0-2139-gc53ff74f2'
-PATCHED_REVISION = 'Vader5-SDL-3.5.0-c53ff74f2-status-fallback-audit'
+PATCHED_REVISION = 'Vader5-SDL-3.5.0-c53ff74f2-03d2d422'
 # Populated after the independently verified portable build. Never trust
 # arbitrary hashes declared by a downloaded manifest.
-PINS = {'libSDL3.so.0': 'cd213cdb6bd0298af98e4ead02b3023fba7a9a736a20122755c0ca9e3e077309', 'steam-sdl-loader.so': 'a0086f075ea7c27d9d0659e469aedb7420632e5c14436bb21a6c45c65d8bffb0', 'steam-sdl-loader.c': '1a025b26292b005f00b32bf2cfc567ffe247ddd0797538284930a9ee249640d8', 'SDL-LICENSE.txt': '1c040b8271b37e5076359f8fd54240e371114112924d2df81ef87c7d6a1dfdfd', 'BUILD-SOURCE.txt': '57b3853070f2a4d18aa3677ac9537ec506fbc37f1e19a55b5a57dc1aa87cf0ca'}
-MANIFEST_SHA = 'c19ab2d9933f60d64f35d69df70687b79c46d23102a6dc11ca6b33df024799fb'
+PINS = {'steam-sdl-loader.so': 'a0086f075ea7c27d9d0659e469aedb7420632e5c14436bb21a6c45c65d8bffb0', 'steam-sdl-loader.c': '1a025b26292b005f00b32bf2cfc567ffe247ddd0797538284930a9ee249640d8', 'SDL-LICENSE.txt': '1c040b8271b37e5076359f8fd54240e371114112924d2df81ef87c7d6a1dfdfd', 'libSDL3.so.0': '0361d95a67cf5adcfdd0289508eec13d3dd176d50dfbcb03fa41d182e487020a', 'BUILD-SOURCE.txt': 'c9e16239bbe33409783b797bbd377e546f4dd68f98641a928ccc54ad28ca9a01'}
+MANIFEST_SHA = '277fca794f75d939d62a5da56097395b05809cbf8f3d2b35aabdf61f184ad49a'
 MAX_FILE = 64 * 1024 * 1024
 MAX_TEXT = 256 * 1024
 REVISION = re.compile(rb'(?<=\x00)(?:SDL-(?:release-)?\d+\.\d+\.\d+-[A-Za-z0-9.\-]+|Vader5-SDL-[A-Za-z0-9.\-]+)(?=\x00)')
