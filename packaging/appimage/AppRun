@@ -1,0 +1,30 @@
+#!/bin/sh
+set -eu
+# AppImages (including extract-and-run) are always launched by the user.
+# Only the already hash-checked, persistently staged native Go CLI may use sudo.
+if [ "$(id -u)" -eq 0 ]; then
+    printf '%s\n' 'Vader5 Control must run as an ordinary user. Do not start the AppImage with sudo.' >&2
+    exit 1
+fi
+root=$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")" && pwd -P)
+export VADER5_APPIMAGE_MODE=1 VADER5_APPIMAGE_ROOT="$root"
+# APPIMAGE is provided by the official type-2 runtime. An extracted AppDir
+# without it remains usable; a missing original image fails closed on launch.
+if [ -n "${APPIMAGE:-}" ]; then
+    VADER5_APPIMAGE_FILE=$(readlink -f -- "$APPIMAGE" 2>/dev/null || printf '%s' "$APPIMAGE")
+else
+    VADER5_APPIMAGE_FILE=
+fi
+export VADER5_APPIMAGE_FILE
+app="$root/usr/lib/vader5-control"
+python="$root/usr/python/bin/python3"
+case "${1:-}" in
+    --terminal-worker)
+        shift
+        exec "$python" -IB "$app/qt/vader5qt/terminal_worker.py" "$@"
+        ;;
+    --embedded-python-version)
+        exec "$python" -IB --version
+        ;;
+esac
+exec "$python" -IB "$app/run.py" "$@"

@@ -40,7 +40,8 @@ import threading
 import tempfile
 import time
 
-from . import native_flasher as native, device_lock
+from . import native_flasher as native
+from . import portable_appimage, device_lock
 
 try:
     from PySide6.QtCore import (Property, QObject, QTimer, QUrl, QProcess,
@@ -814,6 +815,7 @@ class FirmwareController(QObject):
         directory=self._terminal_dir.parent/'si-backups'
         output=directory/filename
         try:
+            self._check_appimage_staging(directory)
             self._native_check_artifacts(check_files=False)
             native.verify_files({'loader': self._backup_loader})
             directory.mkdir(mode=0o700,parents=True,exist_ok=True)
@@ -831,6 +833,7 @@ class FirmwareController(QObject):
             elif name.startswith('win'):
                 sudo=None;terminal=[];start=0;console=True
             else:raise FirmwareError('Unsupported native platform')
+            self._check_appimage_staging()
             self._native_staging=Path(tempfile.mkdtemp(prefix='native-backup-',dir=self._terminal_dir.parent))
             executable,staged=native.stage_command_files(self._binary,'si-backup',{'loader':self._backup_loader},self._native_staging)
             command=[executable,'backup-si']+(['--current-main'] if view['current'] else [])+[staged['loader'].path,str(output)]
@@ -1092,6 +1095,7 @@ class FirmwareController(QObject):
             self._native_fail(error)
 
     def _native_launch_flash(self,chip,identity):
+        self._check_appimage_staging()
         self._native_check_artifacts()
         role='si-target' if chip=='si' else chip
         f=self._native_files[role]
@@ -1101,6 +1105,7 @@ class FirmwareController(QObject):
             if name.startswith('win') and not self._windows_si_admin():
                 raise FirmwareError(self._si_admin_message())
             directory=self._terminal_dir.parent/'si-backups'
+            self._check_appimage_staging(directory)
             directory.mkdir(mode=0o700,parents=True,exist_ok=True)
             backup=directory/('si-before-'+secrets.token_hex(8)+'.bin')
         sudo=None
@@ -1118,6 +1123,7 @@ class FirmwareController(QObject):
         else:
             raise FirmwareError('Unsupported native platform')
         self._terminal_dir.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+        self._check_appimage_staging()
         self._native_staging=Path(tempfile.mkdtemp(prefix='native-stage-',dir=self._terminal_dir.parent))
         try:
             source=self._compatible_source if chip=="si" and self._compatible_requested and self._compatible_context(identity) else None
@@ -1537,9 +1543,16 @@ class FirmwareController(QObject):
         # Missing or malformed completion is not success. Keep the lock.
         self.stateChanged.emit()
 
+    def _check_appimage_staging(self, path=None):
+        try:
+            portable_appimage.outside_bundle(path or self._terminal_dir.parent)
+        except portable_appimage.PortableError as error:
+            raise FirmwareError(str(error)) from error
+
     def _launch_external(self, argv, new_console, command_start):
         if self._busy or self._pad_busy():
             raise FirmwareError('Дождитесь завершения текущей операции.')
+        self._check_appimage_staging()
         # Reserve a persistent per-user operation marker atomically. The
         # actual child process (not the terminal launcher) writes completion.
         self._terminal_dir.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -1559,7 +1572,7 @@ class FirmwareController(QObject):
                            'monotonic': time.monotonic(), 'si_backup': self._si_backup_pending,
                            'si_flash_backup': self._native_pending_backup,'native_chip':self._native_pending_flash[0] if self._native_pending_flash else ''}, stream)
             worker = str(Path(__file__).with_name('terminal_worker.py').resolve())
-            wrapped = (*argv[:command_start], sys.executable, '-B', worker,
+            wrapped = (*argv[:command_start], *portable_appimage.worker_prefix(worker),
                        str(self._terminal_dir), token, *argv[command_start:])
             self._external = self._busy = True
             self._operation = 'external'
@@ -1578,6 +1591,17 @@ class FirmwareController(QObject):
         self._external_timer.start()
 
     # -- properties -------------------------------------------------------
+    @Property(bool, constant=True)
+    def appImagePreview(self):
+        return portable_appimage.active()
+
+    @Property(bool, constant=True)
+    def legacyToolsAvailable(self):
+        # The old arbitrary/factory paths can pass AppDir executables to sudo
+        # and are not safe on a user-only FUSE mount. The pinned native plans
+        # (automatic/manual Main/RF/SI, receiver and SI backup) remain available.
+        return not portable_appimage.active()
+
     @Property(bool, notify=stateChanged)
     def linksOnly(self):
         return self._links_only
@@ -1669,12 +1693,14 @@ class FirmwareController(QObject):
 
     @Property(bool, notify=stateChanged)
     def canFlash(self):
-        return (not self._links_only and not self._busy and not self._pad_busy()
+        return (self.legacyToolsAvailable and not self._links_only and not self._busy and not self._pad_busy()
                 and self._binary is not None and self._image is not None
                 and self.preflightValid)
 
     @Property(str, notify=stateChanged)
     def flashBlockedReason(self):
+        if not self.legacyToolsAvailable:
+            return 'Старые инструменты недоступны в AppImage. Используйте встроенную автоматическую или ручную установку.'
         if self._links_only:
             return 'Режим только ссылок: локальный прошивальщик отключён.'
         if self._busy or self._pad_busy():
@@ -2162,6 +2188,9 @@ class FirmwareController(QObject):
 
     @Slot()
     def factoryMenu(self):
+        if not self.legacyToolsAvailable:
+            self._set_status(self.flashBlockedReason,self.flashBlockedReason)
+            return
         if self._links_only or self._busy or self._pad_busy():
             return
         root = Path(__file__).resolve().parents[2]

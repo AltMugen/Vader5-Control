@@ -342,14 +342,21 @@ Item {
             }
 
             Label {
-                visible: firmwarePage.manualExpanded && !firmware.linksOnly && !(firmware.nativePlan || ({})).selectionLocked
+                visible: firmwarePage.manualExpanded && !firmware.linksOnly && !firmware.legacyToolsAvailable
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: firmwarePage.cWarn
+                text: tr("Старые инструменты недоступны в AppImage. Используйте встроенную автоматическую или ручную установку.")
+            }
+            Label {
+                visible: firmwarePage.manualExpanded && !firmware.linksOnly && firmware.legacyToolsAvailable && !(firmware.nativePlan || ({})).selectionLocked
                 text: tr("Ручная операция")
                 color: firmwarePage.cTextMain
                 font.pixelSize: 20
                 font.bold: true
             }
             Label {
-                visible: firmwarePage.manualExpanded && !firmware.linksOnly && !(firmware.nativePlan || ({})).selectionLocked
+                visible: firmwarePage.manualExpanded && !firmware.linksOnly && firmware.legacyToolsAvailable && !(firmware.nativePlan || ({})).selectionLocked
                 Layout.fillWidth: true
                 text: tr("Выберите локальный прошивальщик и образ .bin. Проверки не изменяют устройство. Для записи потребуется подтверждение в терминале. Восстановление после сбоя не поддерживается.")
                 color: firmwarePage.cTextDim
@@ -359,7 +366,7 @@ Item {
 
             // ------------------------------------------------------------
             ActionButton {
-                visible: firmwarePage.manualExpanded && !firmware.linksOnly && !(firmware.nativePlan || ({})).selectionLocked
+                visible: firmwarePage.manualExpanded && !firmware.linksOnly && firmware.legacyToolsAvailable && !(firmware.nativePlan || ({})).selectionLocked
                 enabled: !firmware.busy
                 text: tr("Старый заводской инструмент (Wine/DLL)")
                 onClicked: firmware.factoryMenu()
@@ -370,7 +377,7 @@ Item {
                 contentItem: Label { text: parent.text; color: "#bcddff"; font.pixelSize: 13; font.bold: true; verticalAlignment: Text.AlignVCenter }
             }
             Label {
-                visible: firmwarePage.manualExpanded && !firmware.linksOnly && !(firmware.nativePlan || ({})).selectionLocked
+                visible: firmwarePage.manualExpanded && !firmware.linksOnly && firmware.legacyToolsAvailable && !(firmware.nativePlan || ({})).selectionLocked
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 color: firmwarePage.cTextDim
@@ -380,7 +387,7 @@ Item {
             // ------------------------------------------------------------
             Rectangle {
                 Layout.fillWidth: true
-                visible: firmwarePage.manualExpanded && !firmware.linksOnly && !(firmware.nativePlan || ({})).selectionLocked
+                visible: firmwarePage.manualExpanded && !firmware.linksOnly && firmware.legacyToolsAvailable && !(firmware.nativePlan || ({})).selectionLocked
                 implicitHeight: binaryColumn.implicitHeight + 32
                 radius: 12
                 color: firmwarePage.cSurface
@@ -480,7 +487,7 @@ Item {
             // ------------------------------------------------------------
             Rectangle {
                 Layout.fillWidth: true
-                visible: firmwarePage.manualExpanded && !firmware.linksOnly && !(firmware.nativePlan || ({})).selectionLocked
+                visible: firmwarePage.manualExpanded && !firmware.linksOnly && firmware.legacyToolsAvailable && !(firmware.nativePlan || ({})).selectionLocked
                 implicitHeight: imageColumn.implicitHeight + 32
                 radius: 12
                 color: firmwarePage.cSurface
@@ -654,7 +661,7 @@ Item {
             // ------------------------------------------------------------
             Rectangle {
                 Layout.fillWidth: true
-                visible: firmwarePage.manualExpanded && !firmware.linksOnly && !(firmware.nativePlan || ({})).selectionLocked
+                visible: firmwarePage.manualExpanded && !firmware.linksOnly && firmware.legacyToolsAvailable && !(firmware.nativePlan || ({})).selectionLocked
                 implicitHeight: checksColumn.implicitHeight + 32
                 radius: 12
                 color: firmwarePage.cSurface
@@ -818,7 +825,7 @@ Item {
             // ------------------------------------------------------------
             Rectangle {
                 Layout.fillWidth: true
-                visible: firmwarePage.manualExpanded && !firmware.linksOnly && !(firmware.nativePlan || ({})).selectionLocked
+                visible: firmwarePage.manualExpanded && !firmware.linksOnly && firmware.legacyToolsAvailable && !(firmware.nativePlan || ({})).selectionLocked
                 implicitHeight: flashColumn.implicitHeight + 32
                 radius: 12
                 color: "#241a1d"

@@ -30,6 +30,20 @@ class SteamFixTests(unittest.TestCase):
         self.assertEqual(f.fix.apply('install')['state'],'installed');w=f.fix.launcher.read_bytes();self.assertIn(b'VADER5_STEAM_RUNTIME=steamrt64',w);self.assertIn(b'check_hash',w);self.assertIn(b'${actual%% *}',w)
         desktop=f.fix.desktop.read_bytes();self.assertIn(b'LD_PRELOAD=/test/extest.so',desktop);self.assertIn(b'Exec=/usr/bin/other steam',desktop);self.assertIn(str(f.fix.launcher).encode(),desktop);self.assertEqual(f.stock.read_bytes(),f.stock_before)
         self.assertEqual(f.fix.apply('restore')['state'],'available');self.assertFalse(f.fix.launcher.exists());self.assertFalse(f.fix.desktop.exists());self.assertEqual(f.default.read_bytes(),f.desktop_raw);self.assertEqual(f.stock.read_bytes(),f.stock_before)
+    def test_portable_source_disappears_after_persistent_install(self):
+        import shutil
+        f=self.f
+        f.fix.apply('install')
+        launcher=f.fix.launcher.read_bytes()
+        self.assertNotIn(str(f.artifacts).encode(),launcher)
+        self.assertIn(str(f.fix.state).encode(),launcher)
+        shutil.rmtree(f.artifacts)
+        self.assertEqual(f.fix.launcher.read_bytes(),launcher)
+        self.assertTrue(f.fix.inspect()['restore'])
+        f.fix.apply('restore')
+        self.assertFalse(f.fix.launcher.exists())
+        self.assertFalse(f.fix.desktop.exists())
+        self.assertEqual(f.stock.read_bytes(),f.stock_before)
     def test_steam_update_bypasses_override_without_running_library(self):
         f=self.f;f.fix.apply('install');f.stock.write_bytes(b'\x7fELF\x02\0SDL-release-3.5.0-1-gabcdef12\0');self.assertEqual(f.fix.inspect()['state'],'changed');self.assertFalse(f.fix.inspect()['install']);env={k:v for k,v in os.environ.items() if k!='LD_PRELOAD' and not k.startswith('VADER5_')};p=subprocess.run([str(f.fix.launcher)],env=env,check=True,capture_output=True);self.assertEqual(p.stdout,b'');f.fix.apply('restore');self.assertFalse(f.fix.launcher.exists())
     def test_wrapper_stock_identity_exact_and_surrounds_hash(self):

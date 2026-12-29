@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Vader5 Control (Experimental AppImage)
+Name[ru]=Vader5 Control (экспериментальный AppImage)
+Comment=Configure the Flydigi Vader 5 Pro controller (firmware flashing untested in AppImage)
+Comment[ru]=Настройка геймпада Flydigi Vader 5 Pro (прошивка через AppImage не проверена)
+Exec=Vader5-Control
+Icon=io.github.AltMugen.Vader5Control
+Terminal=false
+Categories=Settings;HardwareSettings;
+StartupWMClass=Vader5 Control

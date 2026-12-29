@@ -12,6 +12,8 @@ except ImportError:  # pragma: no cover - offline tests may only have PyQt6
 
 
 _RAW = r'''
+Экспериментальный AppImage|||Experimental AppImage
+Прошивка через AppImage пока не проверялась на устройстве. Для прошивки используйте обычную установленную версию.|||Firmware flashing via AppImage has not yet been tested on hardware. Use the regular installed version for flashing.
 Заводская Flydigi (сток)|||Factory Flydigi (stock)
 AltMugen — кастом|||AltMugen — custom
 Savely — кастом|||Savely — custom
@@ -23,6 +25,7 @@ Savely · Кастомная прошивка|||Savely · Custom firmware
 Неофициальная сборка: исправления, оптимизации и дополнительные функции (подсветка, вибрация и др.). SI — штатная.|||Unofficial build: fixes, optimizations and extra features (lighting, vibration and more). SI is stock.
 Неофициальная сборка savely-krasovsky: исправления и оптимизации с поведением, близким к заводскому. SI выбирается отдельно.|||Unofficial savely-krasovsky build: fixes and optimizations, with behavior closer to stock. SI is selected separately.
 Источник текущего комплекта не подтверждён каталогом. Проверьте происхождение каждого файла.|||The catalog has not confirmed the current kit's origin. Check where each file came from.
+Старые инструменты недоступны в AppImage. Используйте встроенную автоматическую или ручную установку.|||Legacy tools are unavailable in AppImage. Use built-in automatic or manual firmware installation.
 Исправление Steam SDL|||Steam SDL fix
 Версия патча|||Patch version
 Не удалось проверить канал патчей.|||Patch channel check failed.

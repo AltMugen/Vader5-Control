@@ -10,6 +10,9 @@
 
 ## English
 
+> **Experimental AppImage:** Firmware flashing via AppImage has not yet been tested on hardware; use the regular installed application for flashing. See [Linux AppImage instructions and limitations](docs/Linux-AppImage.md).
+
+
 Configuration utility and SDL3 fixes for **Flydigi Vader 5 Pro** on Windows and Linux (USB ID `37d7:2401`, 2.4G dongle and wired connection). Continuation of [flydigi-vader5-pro-linux](https://github.com/AltMugen/flydigi-vader5-pro-linux).
 
 **Firmware target:** the build is focused on Main **7.2.2.8** and compatible custom firmware based on it. Support for legacy Main **7.1.5.4** is still preserved.
@@ -113,6 +116,9 @@ For a native 7.1.5.4 → 7.2.2.8 transition, the required order is **RF 1.0.4.8 
 <a id="russian"></a>
 
 ## Русский
+
+> **Экспериментальный AppImage:** прошивка через AppImage пока не проверялась на устройстве; для прошивки используйте обычную установленную версию. [Запуск и ограничения](docs/Linux-AppImage.md).
+
 
 Программа настройки и исправления SDL3 для **Flydigi Vader 5 Pro** на Windows и Linux (USB ID `37d7:2401`, 2.4G-донгл и проводное подключение). Продолжение [flydigi-vader5-pro-linux](https://github.com/AltMugen/flydigi-vader5-pro-linux).
 

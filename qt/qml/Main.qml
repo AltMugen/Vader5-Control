@@ -14,7 +14,8 @@ ApplicationWindow {
     height: 840
     minimumWidth: 1000
     minimumHeight: 660
-    title: "Vader5 Control"
+    readonly property bool appImagePreview: typeof firmwareController !== "undefined" && firmwareController && firmwareController.appImagePreview === true
+    title: "Vader5 Control" + (appImagePreview ? " — " + tr("Экспериментальный AppImage") : "")
     color: bg
     palette.window: surface
     palette.windowText: textMain
@@ -451,6 +452,25 @@ ApplicationWindow {
                         Accessible.name: tr("Считать с устройства")
                         background: Rectangle { radius: 8; color: parent.hovered ? root.accentSoft : root.surfaceRaised; border.color: root.border }
                     }
+                }
+            }
+
+            Rectangle {
+                visible: root.appImagePreview
+                Layout.fillWidth: true
+                implicitHeight: appImageWarning.implicitHeight + 20
+                color: "#352d1b"
+                border.color: root.warnColor
+                radius: 8
+                Label {
+                    id: appImageWarning
+                    anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                    anchors.margins: 10
+                    text: tr("Экспериментальный AppImage") + " · " + tr("Прошивка через AppImage пока не проверялась на устройстве. Для прошивки используйте обычную установленную версию.")
+                    color: root.warnColor
+                    wrapMode: Text.WordWrap
+                    font.bold: true
+                    font.pixelSize: 12
                 }
             }
 
