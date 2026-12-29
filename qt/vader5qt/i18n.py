@@ -13,7 +13,7 @@ except ImportError:  # pragma: no cover - offline tests may only have PyQt6
 
 _RAW = r'''
 Экспериментальный AppImage|||Experimental AppImage
-Прошивка через AppImage пока не проверялась на устройстве. Для прошивки используйте обычную установленную версию.|||Firmware flashing via AppImage has not yet been tested on hardware. Use the regular installed version for flashing.
+Прошивка через AppImage пока не проверялась на устройстве.|||Firmware flashing via AppImage has not yet been tested on hardware.
 Заводская Flydigi (сток)|||Factory Flydigi (stock)
 AltMugen — кастом|||AltMugen — custom
 savely-krasovsky — кастом|||savely-krasovsky — custom

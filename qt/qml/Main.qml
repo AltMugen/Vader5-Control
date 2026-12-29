@@ -455,25 +455,6 @@ ApplicationWindow {
                 }
             }
 
-            Rectangle {
-                visible: root.appImagePreview
-                Layout.fillWidth: true
-                implicitHeight: appImageWarning.implicitHeight + 20
-                color: "#352d1b"
-                border.color: root.warnColor
-                radius: 8
-                Label {
-                    id: appImageWarning
-                    anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                    anchors.margins: 10
-                    text: tr("Экспериментальный AppImage") + " · " + tr("Прошивка через AppImage пока не проверялась на устройстве. Для прошивки используйте обычную установленную версию.")
-                    color: root.warnColor
-                    wrapMode: Text.WordWrap
-                    font.bold: true
-                    font.pixelSize: 12
-                }
-            }
-
             StackLayout {
                 id: stack
                 clip: true

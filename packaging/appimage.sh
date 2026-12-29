@@ -9,7 +9,7 @@ stage=$(realpath -m "$1"); out=$(realpath -m "$2"); payload=$(realpath "$3"); wh
 [[ ! -e "$stage/AppDir" ]] || { echo 'AppDir already exists; choose a fresh stage' >&2; exit 2; }
 [[ -z $(git status --porcelain) ]] || { echo 'Build from a clean committed checkout' >&2; exit 2; }
 base=$(cat qt/APP-VERSION)
-version=${VERSION:-${base%%-local.*}-local.003}
+version=${VERSION:-${base%%-local.*}-local.004}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-local\.[0-9]{3})?$ ]] || exit 2
 name="Vader5-Control-$version-Experimental-Linux-x86_64.AppImage"
 [[ ! -e "$out/$name" && ! -e "$out/$name.zsync" ]] || { echo 'Output already exists' >&2; exit 2; }

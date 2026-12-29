@@ -14,10 +14,10 @@ No system Python, Qt or installer is needed at runtime.
 Run as a regular user:
 
 ```sh
-chmod +x Vader5-Control-2.2.7-local.003-Experimental-Linux-x86_64.AppImage
-./Vader5-Control-2.2.7-local.003-Experimental-Linux-x86_64.AppImage
+chmod +x Vader5-Control-2.2.7-local.004-Experimental-Linux-x86_64.AppImage
+./Vader5-Control-2.2.7-local.004-Experimental-Linux-x86_64.AppImage
 # Without a usable FUSE device:
-./Vader5-Control-2.2.7-local.003-Experimental-Linux-x86_64.AppImage --appimage-extract-and-run
+./Vader5-Control-2.2.7-local.004-Experimental-Linux-x86_64.AppImage --appimage-extract-and-run
 ```
 
 The preview retains the existing XDG settings, profiles, release notifications,
@@ -76,7 +76,7 @@ every executable/content input's pinned digest. Toolchain sources:
 
 The exact hashes are in the script. The final zsync length and SHA-1 are checked against the entire AppImage. The committed timestamp and staged file times are normalized for repeatable builds. Continuous tool versions may be replaced
 upstream; preserve the verified files or explicitly review new pins.
-The resulting candidate is stamped `2.2.7-local.003` by default, with a
+The resulting candidate is stamped `2.2.7-local.004` by default, with a
 `.zsync` control file and SHA256 checksums. AppImage update metadata targets
 the future official GitHub release assets; it does **not** make a local build
 published or enable unattended updating. Ordinary update notifications still

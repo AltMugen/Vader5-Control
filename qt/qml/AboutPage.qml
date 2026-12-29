@@ -51,6 +51,15 @@ ScrollView {
                     text: tr("AltMugen  ·  Linux и Windows")
                     color: page.theme.textDim
                 }
+                Label {
+                    objectName: "appImageAboutNotice"
+                    visible: page.theme.appImagePreview === true
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: tr("Экспериментальный AppImage") + " · " + tr("Прошивка через AppImage пока не проверялась на устройстве.")
+                    color: page.theme.textDim
+                    font.pixelSize: 13
+                }
             }
         }
 

@@ -33,7 +33,7 @@ class AppImageTests(unittest.TestCase):
                             "VADER5_APPIMAGE_ROOT": str(self.bundle),
                             "VADER5_APPIMAGE_FILE": str(self.image)}
 
-    def test_preview_banner_is_appimage_only_and_translated(self):
+    def test_preview_notice_is_appimage_only_and_translated(self):
         from vader5qt.i18n import translate
         with patch.dict(os.environ,self.environment):
             c=firmware.FirmwareController(terminal_state_dir=self.root/"preview"/"active")
@@ -42,7 +42,7 @@ class AppImageTests(unittest.TestCase):
             c=firmware.FirmwareController(terminal_state_dir=self.root/"regular"/"active")
             self.assertFalse(c.appImagePreview)
         self.assertEqual(translate("Экспериментальный AppImage","en"),"Experimental AppImage")
-        self.assertIn("has not yet been tested",translate("Прошивка через AppImage пока не проверялась на устройстве. Для прошивки используйте обычную установленную версию.","en"))
+        self.assertIn("has not yet been tested",translate("Прошивка через AppImage пока не проверялась на устройстве.","en"))
 
     def test_worker_reopens_original_image_as_user(self):
         with patch.dict(os.environ, self.environment):
