@@ -35,13 +35,13 @@ Rectangle {
     function sourceOption(key) {
         if(key==="stock")return tr("Заводская Flydigi (сток)")
         if(key==="fork")return tr("AltMugen — кастом")
-        if(key==="upstream")return tr("Savely — кастом")
+        if(key==="upstream")return tr("savely-krasovsky — кастом")
         return ""
     }
     function sourceTitle(key) {
         if(key==="stock")return tr("Заводская Flydigi")
         if(key==="fork")return tr("AltMugen · Кастомная прошивка")
-        if(key==="upstream")return tr("Savely · Кастомная прошивка")
+        if(key==="upstream")return tr("savely-krasovsky · Кастомная прошивка")
         return tr("Комплект изменён вручную")
     }
     function sourceDescription(key) {

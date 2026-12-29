@@ -99,7 +99,7 @@ def main(output):
                     fw.clearFirmwareFiles();wait()
                     source=find('catalogSource');source.setProperty('currentIndex',2)
                     assert QMetaObject.invokeMethod(source,'activated',Q_ARG(int,2));wait()
-                    assert find('catalogProvenanceTitle').property('text')=='Savely · Custom firmware'
+                    assert find('catalogProvenanceTitle').property('text')=='savely-krasovsky · Custom firmware'
                     note=find('upstreamFeatureNote')
                     select=find('catalogKitVersion')
                     assert select.property('currentText')=='v0.2.0'
@@ -112,7 +112,7 @@ def main(output):
                     assert 'savely-krasovsky' in note.property('text')
                     assert window.grabWindow().save(str(out/'upstream-note-en.png'))
                     bridge.setLanguage('ru');wait();assert 'HCFG' in note.property('text')
-                    assert source.property('displayText')=='Savely — кастом' and source.property('currentIndex')==2
+                    assert source.property('displayText')=='savely-krasovsky — кастом' and source.property('currentIndex')==2
                     assert window.grabWindow().save(str(out/'upstream-note-ru.png'))
                     bridge.setLanguage('en');wait()
                     source=find('catalogSource');source.setProperty('currentIndex',1)

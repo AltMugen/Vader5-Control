@@ -16,10 +16,10 @@ _RAW = r'''
 Прошивка через AppImage пока не проверялась на устройстве. Для прошивки используйте обычную установленную версию.|||Firmware flashing via AppImage has not yet been tested on hardware. Use the regular installed version for flashing.
 Заводская Flydigi (сток)|||Factory Flydigi (stock)
 AltMugen — кастом|||AltMugen — custom
-Savely — кастом|||Savely — custom
+savely-krasovsky — кастом|||savely-krasovsky — custom
 Заводская Flydigi|||Factory Flydigi
 AltMugen · Кастомная прошивка|||AltMugen · Custom firmware
-Savely · Кастомная прошивка|||Savely · Custom firmware
+savely-krasovsky · Кастомная прошивка|||savely-krasovsky · Custom firmware
 Комплект изменён вручную|||Kit changed manually
 Оригинальные образы без изменений. Зеркало AltMugen.|||Unmodified original images. AltMugen mirror.
 Неофициальная сборка: исправления, оптимизации и дополнительные функции (подсветка, вибрация и др.). SI — штатная.|||Unofficial build: fixes, optimizations and extra features (lighting, vibration and more). SI is stock.
