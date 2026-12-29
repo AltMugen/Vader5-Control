@@ -65,10 +65,10 @@ Hardware observations below concern earlier releases. Windows x64 is experimenta
 
 ### Installation — Linux x86_64
 
-Python **3.11–3.13** and a graphical desktop are required. Qt and SDL are bundled in the installer. Download the current installer from [Releases](https://github.com/AltMugen/Vader5-Control/releases/latest) and run it from the downloads folder as a regular user (no `sudo`), using its actual filename; for 2.2.6:
+Python **3.11–3.13** and a graphical desktop are required. Qt and SDL are bundled in the installer. Download the current installer from [Releases](https://github.com/AltMugen/Vader5-Control/releases/latest) and run it from the downloads folder as a regular user (no `sudo`), using its actual filename; for 2.2.7:
 
 ```bash
-bash Vader5-Control-2.2.6-Linux-x86_64.run
+bash Vader5-Control-2.2.7-Linux-x86_64.run
 ```
 
 Launch **Vader5 Control** from the application menu or run `~/.local/bin/vader5-control`. To update, close the application and run the new installer. To uninstall, run the installer with `--uninstall`; launchers are removed and user presets are kept. Build directories are retained deliberately to avoid deleting unknown or modified user files; inspect the reported `~/.local/opt/vader5-control` directory before manually removing builds you no longer need. The app installer does not modify Steam, Padctl, udev rules or system services.
@@ -88,7 +88,7 @@ If you run from source, follow [START-RU.md](START-RU.md): create `.venv` and in
 
 ### Linux: Steam Native, Padctl and patched SDL3
 
-The desktop app installer only installs the application itself. The temporary Steam Input fix is available in **Overview → Steam SDL fix** on Linux and Windows; close Steam, check compatibility and install or restore explicitly. On Linux it uses a private launcher; on Windows it backs up and replaces the client SDL without changing its size. See [docs/steam-sdl-fix.md](docs/steam-sdl-fix.md). The optional driver, rumble service, udev rule and `vader5` command are installed separately; see [docs/Linux-SDL.md](docs/Linux-SDL.md) for build dependencies and source installation (`./build.sh`, then `./install.sh`). The driver installer installs Padctl by default; set `SKIP_PADCTL=1` to omit it.
+The desktop app installer only installs the application itself. The temporary Steam Input fix is available in **Overview → Steam SDL fix** on Linux and Windows; close Steam, check compatibility and install or restore explicitly. On Linux it uses a private launcher; on Windows it backs up and replaces the client SDL without changing its size. The signed patch channel checks for independent SDL updates without reinstalling the application; the fix disappears from Overview once retired and restored. See [docs/steam-sdl-fix.md](docs/steam-sdl-fix.md) and [docs/steam-sdl-channel.md](docs/steam-sdl-channel.md). The optional driver, rumble service, udev rule and `vader5` command are installed separately; see [docs/Linux-SDL.md](docs/Linux-SDL.md) for build dependencies and source installation (`./build.sh`, then `./install.sh`). The driver installer installs Padctl by default; set `SKIP_PADCTL=1` to omit it.
 
 If `~/.local/bin/vader5`, the user services `vader5-rumble` / `padctl` and a [Padctl](https://github.com/BANANASJIM/padctl) profile are configured, close Steam and switch modes in **Overview** or from the terminal. Follow the prompts and reconnect the controller. Check the state with `vader5 status` and `padctl config list`.
 
@@ -169,10 +169,10 @@ For a native 7.1.5.4 → 7.2.2.8 transition, the required order is **RF 1.0.4.8 
 
 ### Установка — Linux x86_64
 
-Нужны Python **3.11–3.13** и графическое окружение. Qt и SDL входят в установщик. Скачайте актуальный установщик из [Releases](https://github.com/AltMugen/Vader5-Control/releases/latest) и запустите из папки загрузок от обычного пользователя (без `sudo`), указав его фактическое имя; для 2.2.6:
+Нужны Python **3.11–3.13** и графическое окружение. Qt и SDL входят в установщик. Скачайте актуальный установщик из [Releases](https://github.com/AltMugen/Vader5-Control/releases/latest) и запустите из папки загрузок от обычного пользователя (без `sudo`), указав его фактическое имя; для 2.2.7:
 
 ```bash
-bash Vader5-Control-2.2.6-Linux-x86_64.run
+bash Vader5-Control-2.2.7-Linux-x86_64.run
 ```
 
 Запуск — **Vader5 Control** в меню приложений или `~/.local/bin/vader5-control`. Для обновления закройте приложение и запустите новый установщик. Для удаления запустите установщик с параметром `--uninstall`; ярлыки удаляются, пресеты сохраняются. Каталоги сборок намеренно сохраняются, чтобы не удалять неизвестные или изменённые пользовательские файлы; проверьте указанный каталог `~/.local/opt/vader5-control` перед ручной очисткой ненужных сборок. Установщик приложения не меняет Steam, Padctl, правила udev и системные службы.
@@ -191,7 +191,7 @@ bash Vader5-Control-2.2.6-Linux-x86_64.run
 
 ### Linux: Steam Native, Padctl и пропатченная SDL3
 
-Установщик приложения ставит только само приложение. Временный фикс Steam Input доступен в «Обзор → Исправление Steam SDL» на Linux и Windows: закройте Steam, проверьте совместимость и установите фикс либо восстановите штатную SDL. В Linux используется отдельный пользовательский ярлык, на Windows — замена SDL клиента с бэкапом и сохранением размера. Подробнее: [docs/steam-sdl-fix.md](docs/steam-sdl-fix.md). Дополнительный драйвер, служба вибрации, правило udev и команда `vader5` устанавливаются отдельно; зависимости и сборка из исходников описаны в [docs/Linux-SDL.md](docs/Linux-SDL.md) (`./build.sh`, затем `./install.sh`). Установщик драйвера по умолчанию ставит Padctl; для установки без него задайте `SKIP_PADCTL=1`.
+Установщик приложения ставит только само приложение. Временный фикс Steam Input доступен в «Обзор → Исправление Steam SDL» на Linux и Windows: закройте Steam, проверьте совместимость и установите фикс либо восстановите штатную SDL. В Linux используется отдельный пользовательский ярлык, на Windows — замена SDL клиента с бэкапом и сохранением размера. Подписанный канал позволяет обновлять патч SDL отдельно от приложения; после снятия с распространения и отката карточка скрывается. Подробнее: [docs/steam-sdl-fix.md](docs/steam-sdl-fix.md), [docs/steam-sdl-channel.md](docs/steam-sdl-channel.md). Дополнительный драйвер, служба вибрации, правило udev и команда `vader5` устанавливаются отдельно; зависимости и сборка из исходников описаны в [docs/Linux-SDL.md](docs/Linux-SDL.md) (`./build.sh`, затем `./install.sh`). Установщик драйвера по умолчанию ставит Padctl; для установки без него задайте `SKIP_PADCTL=1`.
 
 Если уже настроены `~/.local/bin/vader5`, пользовательские службы `vader5-rumble` / `padctl` и профиль [Padctl](https://github.com/BANANASJIM/padctl), закройте Steam и переключите режим в «Обзоре» или через терминал. Следуйте подсказкам и переподключите геймпад. Состояние проверяется командами `vader5 status` и `padctl config list`.
 
