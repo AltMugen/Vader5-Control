@@ -12,6 +12,17 @@ except ImportError:  # pragma: no cover - offline tests may only have PyQt6
 
 
 _RAW = r'''
+Заводская Flydigi (сток)|||Factory Flydigi (stock)
+AltMugen — кастом|||AltMugen — custom
+Savely — кастом|||Savely — custom
+Заводская Flydigi|||Factory Flydigi
+AltMugen · Кастомная прошивка|||AltMugen · Custom firmware
+Savely · Кастомная прошивка|||Savely · Custom firmware
+Комплект изменён вручную|||Kit changed manually
+Оригинальные образы без изменений. Зеркало AltMugen.|||Unmodified original images. AltMugen mirror.
+Неофициальная сборка: исправления, оптимизации и дополнительные функции (подсветка, вибрация и др.). SI — штатная.|||Unofficial build: fixes, optimizations and extra features (lighting, vibration and more). SI is stock.
+Неофициальная сборка savely-krasovsky: исправления и оптимизации с поведением, близким к заводскому. SI выбирается отдельно.|||Unofficial savely-krasovsky build: fixes and optimizations, with behavior closer to stock. SI is selected separately.
+Источник текущего комплекта не подтверждён каталогом. Проверьте происхождение каждого файла.|||The catalog has not confirmed the current kit's origin. Check where each file came from.
 Исправление Steam SDL|||Steam SDL fix
 Версия патча|||Patch version
 Не удалось проверить канал патчей.|||Patch channel check failed.

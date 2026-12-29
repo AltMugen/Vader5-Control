@@ -1,7 +1,7 @@
 """Offline three-tab catalog flow; only mock HTTP and fake native planner actions."""
 import hashlib,json,sys,tempfile,time
 from pathlib import Path
-from PySide6.QtCore import QMetaObject,Q_ARG,QUrl,Slot
+from PySide6.QtCore import QMetaObject,Q_ARG,QUrl,Slot,Property
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from vader5qt.firmware_catalog_qt import CatalogController
@@ -9,11 +9,20 @@ from vader5qt import firmware_catalog as c
 from native_firmware_ui_smoke import FakeNative,Bridge,I18n,OfflineReader,FILES
 
 class KitFake(FakeNative):
+    def __init__(self,*args,**kwargs):
+        super().__init__(*args,**kwargs);self.digests={}
+    @Property('QVariantMap',notify=FakeNative.nativePlanChanged)
+    def nativePlan(self):
+        plan=FakeNative.nativePlan.fget(self)
+        for f in plan['files']:
+            if f['role'] in self.digests:f['sha256']=self.digests[f['role']]
+        return plan
     @Slot('QVariantList')
     def addFirmwareFiles(self,paths):
         self.calls.append(('files',tuple(paths)))
         for path in paths:
             file=c.native.classify_file(str(path));name=next(f[1] for f in FILES if f[0]==file.role)
+            self.digests[file.role]=file.sha256
             if name not in self.chosen:self.chosen.append(name)
         self.checked=False;self.nativePlanChanged.emit()
 
@@ -70,20 +79,27 @@ def main(output):
                 if enabled:
                     # No files added or inspected until direct user preparation action.
                     assert not fw.calls
+                    bridge.setLanguage("ru");wait()
+                    assert find('catalogProvenanceTitle').property('text')=='Заводская Flydigi'
                     assert find('catalogPrepareKit').property('enabled')
                     for lang in ('ru','en'):
                         bridge.setLanguage(lang);wait();assert window.grabWindow().save(str(out/f'automatic-{lang}.png'))
                     mirror=find('catalogFactorySIMirror');assert mirror.isVisible() and not mirror.property('checked');mirror.setProperty('checked',True);assert QMetaObject.invokeMethod(mirror,'toggled');wait();assert window.grabWindow().save(str(out/'automatic-factory-mirror-en.png'))
                     click('catalogPrepareKit');wait(1.5)
                     assert catalog.status=='kit-ready',catalog.error
+                    assert find('catalogProvenanceTitle').property('text')=='Factory Flydigi'
                     assert catalog.result['factoryMirror'] and not catalog.result['missing']
                     assert [x[0] for x in fw.calls]==['files','inspect','prepare-service-only','dry-run'],fw.calls
                     assert fw.nativePlan['canFlash'] and not any(x[0]=='terminal-only-fake' for x in fw.calls)
                     assert window.grabWindow().save(str(out/'automatic-prepared-en.png'))
                     assert not find('catalogPrepareKit').property('enabled')
+                    # Changed bytes after preparation must not inherit the previous label.
+                    fw.digests['main']='0'*64;fw.nativePlanChanged.emit();wait()
+                    assert find('catalogProvenanceTitle').property('text')=='Kit changed manually'
                     fw.clearFirmwareFiles();wait()
                     source=find('catalogSource');source.setProperty('currentIndex',2)
                     assert QMetaObject.invokeMethod(source,'activated',Q_ARG(int,2));wait()
+                    assert find('catalogProvenanceTitle').property('text')=='Savely · Custom firmware'
                     note=find('upstreamFeatureNote')
                     select=find('catalogKitVersion')
                     assert select.property('currentText')=='v0.2.0'
@@ -101,6 +117,7 @@ def main(output):
                     source=find('catalogSource');source.setProperty('currentIndex',1)
                     assert QMetaObject.invokeMethod(source,'activated',Q_ARG(int,1));wait()
                     select=find('catalogKitVersion');select.setProperty('currentIndex',0);wait()
+                    assert find('catalogProvenanceTitle').property('text')=='AltMugen · Custom firmware'
                     details=find('catalogForkDetails');assert details.isVisible();details.setProperty('checked',True);wait()
                     matrix=find('catalogForkMatrix');assert matrix.isVisible() and 'four independent V2' in matrix.property('text')
                     assert 'stock Xbox channel' in matrix.property('text')

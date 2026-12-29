@@ -24,6 +24,27 @@ Rectangle {
     property string phase: ""
     property string workflowMessage: ""
     property string loadedRelease: ""
+    property string loadedSource: ""
+    property var loadedComponents: []
+    // The catalog badge describes the chosen/downloaded kit, never the
+    // installed firmware. If the user edits its images manually, do not
+    // keep showing a misleading source from the previous kit.
+    readonly property var firmwareImages: (plan.files || []).filter(f=>["main","rf","si-target","dongle"].indexOf(f.role)>=0)
+    readonly property bool loadedProvenanceMatches: loadedComponents.length>0 && firmwareImages.length===loadedComponents.length && loadedComponents.every(a=>firmwareImages.some(f=>f.role===a.role && f.sha256===a.digest))
+    readonly property string displayedSource: haveFiles ? (loadedProvenanceMatches ? loadedSource : "") : (selected.source || sources[source.currentIndex] || "")
+    function sourceTitle(key) {
+        if(key==="stock")return tr("Заводская Flydigi")
+        if(key==="fork")return tr("AltMugen · Кастомная прошивка")
+        if(key==="upstream")return tr("Savely · Кастомная прошивка")
+        return tr("Комплект изменён вручную")
+    }
+    function sourceDescription(key) {
+        if(key==="stock")return tr("Оригинальные образы без изменений. Зеркало AltMugen.")
+        if(key==="fork")return tr("Неофициальная сборка: исправления, оптимизации и дополнительные функции (подсветка, вибрация и др.). SI — штатная.")
+        if(key==="upstream")return tr("Неофициальная сборка savely-krasovsky: исправления и оптимизации с поведением, близким к заводскому. SI выбирается отдельно.")
+        return tr("Источник текущего комплекта не подтверждён каталогом. Проверьте происхождение каждого файла.")
+    }
+    onHaveFilesChanged: if(!haveFiles) {loadedRelease="";loadedSource="";loadedComponents=[];loadedFactoryMirror=false}
     property bool loadedFactoryMirror: false
     property bool includeFactorySI: false
     readonly property var effectiveMissing: (selected.missing||[]).filter(r=>r!=="si-target"||!includeFactorySI)
@@ -87,6 +108,8 @@ Rectangle {
             panel.firmware.addFirmwareFiles(result.paths)
             if (!panel.haveFiles || panel.firmware.error) {panel.workflowMessage=panel.tr("Автоподготовка остановлена: проверьте сообщение ниже.");return}
             panel.loadedRelease=result.release
+            panel.loadedSource=result.source
+            panel.loadedComponents=result.components || []
             panel.loadedFactoryMirror=!!result.factoryMirror
             Qt.callLater(panel.prepareChecks)
         }
@@ -103,7 +126,7 @@ Rectangle {
         RowLayout {
             Layout.fillWidth:true
             ComboBox {id:source;objectName:"catalogSource";Layout.fillWidth:true;enabled:!panel.catalog.busy&&!panel.locked&&!panel.haveFiles;
-                model:[panel.tr("Заводские Flydigi (зеркало)"),panel.tr("Форк AltMugen"),panel.tr("Проект savely-krasovsky")];onActivated:{panel.catalog.selectSource(panel.sources[currentIndex]);if(currentIndex>0)panel.catalog.refresh()}}
+                model:[panel.tr("Заводская Flydigi (сток)"),panel.tr("AltMugen — кастом"),panel.tr("Savely — кастом")];onActivated:{panel.catalog.selectSource(panel.sources[currentIndex]);if(currentIndex>0)panel.catalog.refresh()}}
             ActionButton {objectName:"catalogRefresh";text:panel.tr("Обновить список");enabled:source.currentIndex>0&&!panel.catalog.busy&&!panel.locked&&!panel.haveFiles;onClicked:panel.catalog.refresh()}
             BusyIndicator{running:panel.catalog.busy;visible:running;Layout.preferredWidth:24;Layout.preferredHeight:24}
             ActionButton { objectName:"catalogCancel";text:panel.tr("Отменить загрузку");visible:panel.catalog.busy;enabled:panel.catalog.status!=="cancelling";onClicked:panel.catalog.cancel() }
@@ -115,8 +138,20 @@ Rectangle {
             onCountChanged: if(count>0 && currentIndex<0) currentIndex=0
             onCurrentIndexChanged: if(!panel.catalog.busy)panel.selectDefault()
         }
+        }
+        Rectangle {
+            objectName:"catalogProvenanceBadge";Layout.fillWidth:true
+            implicitHeight:provenanceBody.implicitHeight+20;radius:8
+            color:panel.displayedSource==="stock" || !panel.displayedSource ? panel.theme.surfaceRaised : panel.theme.accentSoft
+            border.color:panel.displayedSource==="stock" || !panel.displayedSource ? panel.theme.border : panel.theme.accent
+            ColumnLayout {
+                id:provenanceBody;anchors.left:parent.left;anchors.right:parent.right;anchors.margins:10;y:10;spacing:4
+                Label { objectName:"catalogProvenanceTitle";Layout.fillWidth:true;wrapMode:Text.WordWrap;font.bold:true;color:panel.theme.textMain;text:panel.sourceTitle(panel.displayedSource) }
+                Label { objectName:"catalogProvenanceDescription";Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.sourceDescription(panel.displayedSource) }
+            }
+        }
         GridLayout {
-            Layout.fillWidth:true;columns:width>680?2:1;columnSpacing:8;rowSpacing:8
+            visible:!panel.haveFiles;Layout.fillWidth:true;columns:width>680?2:1;columnSpacing:8;rowSpacing:8
             Repeater {
             model:panel.selected.components || []
             delegate:Rectangle {
@@ -130,6 +165,8 @@ Rectangle {
             }
         }
         }
+        ColumnLayout {
+        Layout.fillWidth:true;visible:!panel.haveFiles;spacing:10
         Label {
             objectName:"catalogRollbackWarning";visible:!!panel.selected.rollback;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.warnColor
             text:panel.tr("Откат 7.1.5.4: сначала Main, затем штатная SI 3.5.1.8. RF и USB-приёмник остаются без изменений; это не полный заводской откат. Исторические RF и приёмник доступны в зеркале только для справки, их автоматический откат не поддерживается.")
@@ -151,7 +188,6 @@ Rectangle {
         }
         Label { visible:!!panel.selected.factoryMirrorAvailable;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim; text:panel.tr("Для перехода с SI 3.5.1.7/3.5.1.8 нужен совместимый образ. При выборе пункта выше будет скачана только штатная SI 3.6.0.5 из отдельного зеркала заводских прошивок AltMugen (355104 байта, закреплённый SHA-256). Остальные компоненты остаются из выбранного комплекта.") }
         Label {visible:panel.effectiveMissing.length>0;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.warnColor;text:panel.tr("Неполный комплект:")+" "+panel.effectiveMissing.map(panel.roleText).join(", ")+". "+panel.tr("Недоступные компоненты не будут скачаны из другого источника. Если установленные версии несовместимы, запись будет заблокирована.")}
-        Label {visible:source.currentIndex===0;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.tr("Заводские образы без изменений. Загрузка из зеркала AltMugen, SHA-256 закреплён для каждого файла.")}
         Label {visible:!panel.selected.rollback;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.tr("Для Main 7.2.2.8 нужны совместимые SI 3.6.0.5 и RF 1.0.4.8; приёмник обновляется отдельно. Перед записью проверьте версии и сохраните резервную копию.")}
         Label {objectName:"upstreamFeatureNote";visible:source.currentIndex===2&&!!panel.selected.key;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.selected.auditedUpstreamRelease&&panel.selected.key==="v0.2.0"?panel.tr("В upstream v0.2.0 от savely-krasovsky проверены Main, RF и приёмник. Версия Main 7.2.2.8 совпадает у разных сборок и не определяет установленный образ. SI в комплект не входит."):panel.selected.auditedUpstreamRelease&&panel.selected.key==="v0.1.0"?panel.tr("В проверенном upstream v0.1.0 нет расширенной подсветки AltMugen, отдельных режимов триггерной вибрации HCFG и исправлений очереди остановки вибрации из preview 3. Эти изменения пока не входят в данный релиз savely-krasovsky."):panel.tr("Набор функций и исправлений upstream может отличаться от форка AltMugen; для этого релиза сравнение не проверено.")}
         Label { visible:source.currentIndex===1&&!!panel.selected.key&&panel.reviewedPreview===0;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.tr("Для выбранного образа подробный перечень отличий не проверен. Не переносите возможности из другой версии или ветки; прочитайте описание этого релиза.") }
@@ -178,11 +214,11 @@ Rectangle {
             visible:panel.haveFiles;Layout.fillWidth:true
             ColumnLayout { Layout.fillWidth:true
                 Label {text:panel.tr("Комплект подготовлен");font.bold:true;font.pixelSize:17;color:panel.theme.textMain}
-                Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.loadedRelease?panel.loadedRelease+(panel.loadedFactoryMirror?" · "+panel.tr("штатная SI из закреплённого зеркала"):""):panel.tr("Файлы готовы к проверке.")}
+                Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.loadedProvenanceMatches&&panel.loadedRelease?panel.loadedRelease+(panel.loadedFactoryMirror?" · "+panel.tr("штатная SI из закреплённого зеркала"):""):panel.tr("Файлы готовы к проверке.")}
             }
-            ActionButton {objectName:"catalogResetKit";implicitHeight:34;leftPadding:12;rightPadding:12;background:Rectangle{radius:8;color:parent.hovered?panel.theme.accentSoft:panel.theme.surfaceRaised;border.color:panel.theme.border} text:panel.tr("Выбрать другой комплект");enabled:!panel.locked&&!panel.catalog.busy&&panel.phase==="";onClicked:{panel.firmware.clearFirmwareFiles();panel.loadedRelease="";panel.loadedFactoryMirror=false;panel.workflowMessage="";panel.selectDefault()} }
+            ActionButton {objectName:"catalogResetKit";implicitHeight:34;leftPadding:12;rightPadding:12;background:Rectangle{radius:8;color:parent.hovered?panel.theme.accentSoft:panel.theme.surfaceRaised;border.color:panel.theme.border} text:panel.tr("Выбрать другой комплект");enabled:!panel.locked&&!panel.catalog.busy&&panel.phase==="";onClicked:{panel.firmware.clearFirmwareFiles();panel.loadedRelease="";panel.loadedSource="";panel.loadedComponents=[];panel.loadedFactoryMirror=false;panel.workflowMessage="";panel.selectDefault()} }
         }
-        Label {visible:panel.haveFiles&&panel.loadedRelease==="7.1.5.4 kit";Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.warnColor;text:panel.tr("Выбран откат Main и SI. RF и USB-приёмник остаются без изменений.")}
+        Label {visible:panel.haveFiles&&panel.loadedProvenanceMatches&&panel.loadedRelease==="7.1.5.4 kit";Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.warnColor;text:panel.tr("Выбран откат Main и SI. RF и USB-приёмник остаются без изменений.")}
         Label {visible:!panel.haveFiles;text:panel.tr("2. Подготовьте устройство");color:panel.theme.textMain;font.bold:true;font.pixelSize:17}
         Label {visible:!panel.haveFiles;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.textDim;text:panel.tr("Подключите геймпад кабелем и отключите приёмник. Для обновления только приёмника оставьте приёмник и включите спаренный геймпад. Закройте Steam и игры.")}
         ActionButton {
@@ -191,7 +227,7 @@ Rectangle {
             contentItem:Label{text:parent.text;color:parent.enabled?panel.theme.textMain:panel.theme.textDim;font.bold:true;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}
             text:panel.catalog.busy?panel.tr("Загрузка комплекта…"):panel.tr("Скачать и подготовить комплект")
             enabled:panel.keys.length>0&&!!panel.selected.key&&!panel.catalog.busy&&!panel.locked&&!panel.haveFiles&&panel.phase===""
-            onClicked:{panel.pendingKit=true;panel.workflowMessage="";panel.loadedRelease="";panel.loadedFactoryMirror=false;if(panel.includeFactorySI)panel.catalog.prepareKitWithFactorySI(panel.selected.key,panel.keys);else panel.catalog.prepareKit(panel.selected.key,panel.keys)}
+            onClicked:{panel.pendingKit=true;panel.workflowMessage="";panel.loadedRelease="";panel.loadedSource="";panel.loadedComponents=[];panel.loadedFactoryMirror=false;if(panel.includeFactorySI)panel.catalog.prepareKitWithFactorySI(panel.selected.key,panel.keys);else panel.catalog.prepareKit(panel.selected.key,panel.keys)}
         }
         ActionButton {objectName:"catalogAutoCheck";background:Rectangle{radius:8;color:parent.enabled?panel.theme.accentSoft:panel.theme.surfaceRaised;border.color:parent.enabled?panel.theme.accent:panel.theme.border} contentItem:Label{text:parent.text;color:parent.enabled?panel.theme.textMain:panel.theme.textDim;font.bold:true;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter} visible:panel.haveFiles&&!panel.allComplete&&!panel.plan.canFlash&&!panel.plan.siAdminNeeded;Layout.fillWidth:true;implicitHeight:40;text:panel.plan.retryStep?panel.tr("Повторить шаг"):panel.plan.uncertain?panel.tr("Считать версии без записи"):panel.receiverReconnect?panel.tr("Приёмник подключён — проверить"):panel.tr("Подготовить следующий этап");enabled:panel.haveFiles&&!panel.operationBusy&&!panel.catalog.busy&&panel.phase==="";onClicked:panel.prepareChecks()}
         Label {objectName:"catalogComplete";visible:panel.allComplete;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.theme.okColor;font.bold:true;text:panel.tr("Все выбранные компоненты проверены. Дополнительная запись не требуется.")}
