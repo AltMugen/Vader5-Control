@@ -68,10 +68,10 @@ Hardware observations below concern earlier releases. Windows x64 is experimenta
 
 ### Installation — Linux x86_64
 
-Python **3.11–3.13** and a graphical desktop are required. Qt and SDL are bundled in the installer. Download the current installer from [Releases](https://github.com/AltMugen/Vader5-Control/releases/latest) and run it from the downloads folder as a regular user (no `sudo`), using its actual filename; for 2.2.7:
+Python **3.11–3.13** and a graphical desktop are required. Qt and SDL are bundled in the installer. Download the current installer from [Releases](https://github.com/AltMugen/Vader5-Control/releases/latest) and run it from the downloads folder as a regular user (no `sudo`), using its actual filename; for 2.2.8:
 
 ```bash
-bash Vader5-Control-2.2.7-Linux-x86_64.run
+bash Vader5-Control-2.2.8-Linux-x86_64.run
 ```
 
 Launch **Vader5 Control** from the application menu or run `~/.local/bin/vader5-control`. To update, close the application and run the new installer. To uninstall, run the installer with `--uninstall`; launchers are removed and user presets are kept. Build directories are retained deliberately to avoid deleting unknown or modified user files; inspect the reported `~/.local/opt/vader5-control` directory before manually removing builds you no longer need. The app installer does not modify Steam, Padctl, udev rules or system services.
@@ -175,10 +175,10 @@ For a native 7.1.5.4 → 7.2.2.8 transition, the required order is **RF 1.0.4.8 
 
 ### Установка — Linux x86_64
 
-Нужны Python **3.11–3.13** и графическое окружение. Qt и SDL входят в установщик. Скачайте актуальный установщик из [Releases](https://github.com/AltMugen/Vader5-Control/releases/latest) и запустите из папки загрузок от обычного пользователя (без `sudo`), указав его фактическое имя; для 2.2.7:
+Нужны Python **3.11–3.13** и графическое окружение. Qt и SDL входят в установщик. Скачайте актуальный установщик из [Releases](https://github.com/AltMugen/Vader5-Control/releases/latest) и запустите из папки загрузок от обычного пользователя (без `sudo`), указав его фактическое имя; для 2.2.8:
 
 ```bash
-bash Vader5-Control-2.2.7-Linux-x86_64.run
+bash Vader5-Control-2.2.8-Linux-x86_64.run
 ```
 
 Запуск — **Vader5 Control** в меню приложений или `~/.local/bin/vader5-control`. Для обновления закройте приложение и запустите новый установщик. Для удаления запустите установщик с параметром `--uninstall`; ярлыки удаляются, пресеты сохраняются. Каталоги сборок намеренно сохраняются, чтобы не удалять неизвестные или изменённые пользовательские файлы; проверьте указанный каталог `~/.local/opt/vader5-control` перед ручной очисткой ненужных сборок. Установщик приложения не меняет Steam, Padctl, правила udev и системные службы.
