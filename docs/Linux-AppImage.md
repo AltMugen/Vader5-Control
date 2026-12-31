@@ -14,10 +14,10 @@ No system Python, Qt or installer is needed at runtime.
 Run as a regular user:
 
 ```sh
-chmod +x Vader5-Control-2.2.8-Experimental-Linux-x86_64.AppImage
-./Vader5-Control-2.2.8-Experimental-Linux-x86_64.AppImage
+chmod +x Vader5-Control-2.2.9-Experimental-Linux-x86_64.AppImage
+./Vader5-Control-2.2.9-Experimental-Linux-x86_64.AppImage
 # Without a usable FUSE device:
-./Vader5-Control-2.2.8-Experimental-Linux-x86_64.AppImage --appimage-extract-and-run
+./Vader5-Control-2.2.9-Experimental-Linux-x86_64.AppImage --appimage-extract-and-run
 ```
 
 The preview retains the existing XDG settings, profiles, release notifications,
@@ -61,7 +61,7 @@ packaging/appimage.sh /path/fresh-stage /path/output /path/released-linux-payloa
   /path/qt-linux-wheels /path/appimage-toolchain
 ```
 
-The payload is the staged 2.2.7 Linux release (native binary, SDL and Steam
+The payload is the staged 2.2.9 Linux release (native binary, SDL and Steam
 artifact pins must match). The script builds from committed source and verifies
 every executable/content input's pinned digest. Toolchain sources:
 - Official [appimagetool continuous release](https://github.com/AppImage/appimagetool/releases/tag/continuous).
@@ -76,7 +76,7 @@ every executable/content input's pinned digest. Toolchain sources:
 
 The exact hashes are in the script. The final zsync length and SHA-1 are checked against the entire AppImage. The committed timestamp and staged file times are normalized for repeatable builds. Continuous tool versions may be replaced
 upstream; preserve the verified files or explicitly review new pins.
-The resulting build is stamped `2.2.8` by default, with a
+The resulting build is stamped `2.2.9` by default, with a
 `.zsync` control file and SHA256 checksums. AppImage update metadata targets
 the future official GitHub release assets; it does **not** make a local build
 published or enable unattended updating. Ordinary update notifications still

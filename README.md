@@ -57,7 +57,7 @@ Configuration utility and SDL3 fixes for **Flydigi Vader 5 Pro** on Windows and 
 - **Input tester**: SDL input for buttons, sticks, triggers and available motion sensors. It is an input check only and does not configure profiles or write settings.
 - **Lighting**: standard effects, color picker, named local presets and import of legacy GTK presets JSON, plus the advanced LTCF/LTRX/LANT editor with an all-channel brightness slider and a collapsible per-channel mask for compatible custom firmware. The tested combination from `Gamepad.json` can be loaded as a local advanced draft.
 - **Experimental pages**: sticks, triggers, vibration, mappings and macros, enabled in **Settings → Experimental settings**. Qualified legacy/GPA6 settings are detected automatically; unsupported fields stay read-only or hidden. GPA6 writes require fresh compatible snapshots, explicit opt-in, backup and readback. Do not switch profiles during writes. Mapping/gyro and firmware limitations are described in [qt/README.md](qt/README.md).
-- **Firmware page**: drop or select multiple local `.bin` / `.ufw` files, inspect the device and review the component plan. The native Go backend is pinned to [v0.4.0 with the SI marker and 3.5.1.7 source hotfixes](docs/native-v0.4.0.md) (commit `78a6dc1`); firmware images are never downloaded automatically. Read-only `verify` + dry run precede one explicitly confirmed flash in a visible terminal. Catalog downloads are user-initiated. Manual installation and legacy tools remain separate tabs.
+- **Firmware page**: drop or select multiple local `.bin` / `.ufw` files, inspect the device and review the component plan. The native Go backend is pinned to [v0.5.0 with Windows guarded Main recovery](docs/native-v0.5.0.md) (Linux `73922bf`, Windows `6ec0da9`); firmware images are never downloaded automatically. Read-only `verify` + dry run precede one explicitly confirmed flash in a visible terminal. Catalog downloads are user-initiated. Manual installation and legacy tools remain separate tabs.
 - **Linux SDL3, Steam and Padctl**: sources and scripts for the patched SDL3, Xbox-interface rumble, the `vader5` switcher, udev rules and Padctl integration.
 
 ### Installation — Windows x64
@@ -68,10 +68,10 @@ Hardware observations below concern earlier releases. Windows x64 is experimenta
 
 ### Installation — Linux x86_64
 
-Python **3.11–3.13** and a graphical desktop are required. Qt and SDL are bundled in the installer. Download the current installer from [Releases](https://github.com/AltMugen/Vader5-Control/releases/latest) and run it from the downloads folder as a regular user (no `sudo`), using its actual filename; for 2.2.8:
+Python **3.11–3.13** and a graphical desktop are required. Qt and SDL are bundled in the installer. Download the current installer from [Releases](https://github.com/AltMugen/Vader5-Control/releases/latest) and run it from the downloads folder as a regular user (no `sudo`), using its actual filename; for 2.2.9:
 
 ```bash
-bash Vader5-Control-2.2.8-Linux-x86_64.run
+bash Vader5-Control-2.2.9-Linux-x86_64.run
 ```
 
 Launch **Vader5 Control** from the application menu or run `~/.local/bin/vader5-control`. To update, close the application and run the new installer. To uninstall, run the installer with `--uninstall`; launchers are removed and user presets are kept. Build directories are retained deliberately to avoid deleting unknown or modified user files; inspect the reported `~/.local/opt/vader5-control` directory before manually removing builds you no longer need. The app installer does not modify Steam, Padctl, udev rules or system services.
@@ -175,10 +175,10 @@ For a native 7.1.5.4 → 7.2.2.8 transition, the required order is **RF 1.0.4.8 
 
 ### Установка — Linux x86_64
 
-Нужны Python **3.11–3.13** и графическое окружение. Qt и SDL входят в установщик. Скачайте актуальный установщик из [Releases](https://github.com/AltMugen/Vader5-Control/releases/latest) и запустите из папки загрузок от обычного пользователя (без `sudo`), указав его фактическое имя; для 2.2.8:
+Нужны Python **3.11–3.13** и графическое окружение. Qt и SDL входят в установщик. Скачайте актуальный установщик из [Releases](https://github.com/AltMugen/Vader5-Control/releases/latest) и запустите из папки загрузок от обычного пользователя (без `sudo`), указав его фактическое имя; для 2.2.9:
 
 ```bash
-bash Vader5-Control-2.2.8-Linux-x86_64.run
+bash Vader5-Control-2.2.9-Linux-x86_64.run
 ```
 
 Запуск — **Vader5 Control** в меню приложений или `~/.local/bin/vader5-control`. Для обновления закройте приложение и запустите новый установщик. Для удаления запустите установщик с параметром `--uninstall`; ярлыки удаляются, пресеты сохраняются. Каталоги сборок намеренно сохраняются, чтобы не удалять неизвестные или изменённые пользовательские файлы; проверьте указанный каталог `~/.local/opt/vader5-control` перед ручной очисткой ненужных сборок. Установщик приложения не меняет Steam, Padctl, правила udev и системные службы.

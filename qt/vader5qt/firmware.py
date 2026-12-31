@@ -1248,7 +1248,9 @@ class FirmwareController(QObject):
     @staticmethod
     def _write_evidence(output):
         low=output.lower()
-        return any(marker in low for marker in ('starting native go si update','state uncertain',
+        return any(marker in low for marker in ('starting native go si update','writing si. do not disconnect or interrupt.',
+                   'the si write failed and the flash may be partly written', 'si was written but could not be verified',
+                   'state uncertain',
                    'state is uncertain','program finished','written and verified','starting ota.'))
 
     @staticmethod
@@ -1266,15 +1268,17 @@ class FirmwareController(QObject):
 
     @staticmethod
     def _si_admin_refusal(output):
-        return ('SI requires an elevated Administrator process on Windows. The controller has NOT been switched to BR23 by this operation.' in output
-                and 'No flash write attempted' in output and FirmwareController._si_before_entry(output))
+        return (FirmwareController._si_before_entry(output) and (
+            ('SI requires an elevated Administrator process on Windows. The controller has NOT been switched to BR23 by this operation.' in output
+             and 'No flash write attempted' in output)
+            or 'SI needs an elevated process on Windows: run the terminal as administrator and retry; the controller was not switched to BR23 mode and nothing was written to flash' in output))
 
     @staticmethod
     def _si_before_entry(output):
         low=output.lower()
         return not FirmwareController._write_evidence(output) and not any(marker in low for marker in (
-            'switching to br23', 'entering br23', 'si_prewrite_return_', 'si_noop_return_',
-            'automatic reset not attempted', 'original controller returned at'))
+            'switching to br23', 'entering br23', 'switching the si chip to br23 mode', 'si_prewrite_return_', 'si_noop_return_',
+            'automatic reset not attempted', 'original controller returned at', 'the controller is back at'))
 
     @staticmethod
     def _si_backup_preflight_hint(output):
@@ -1282,7 +1286,7 @@ class FirmwareController(QObject):
         if not FirmwareController._si_before_entry(output):
             return ''
         low=output.lower()
-        if 'backup destination already exists or could not be checked' in low:
+        if 'backup destination already exists or could not be checked' in low or 'the backup file already exists or cannot be checked' in low:
             return 'Файл бэкапа SI уже существует или недоступен для проверки. Проверьте права и выберите новое имя. BR23 не включался.'
         if 'backup directory must support exclusive atomic publication:' in low:
             return 'Не удалось создать жёсткую ссылку для бэкапа SI. Проверьте права и используйте файловую систему с поддержкой жёстких ссылок. BR23 не включался.'
@@ -1305,15 +1309,20 @@ class FirmwareController(QObject):
             return ''
         if hint:=FirmwareController._si_backup_preflight_hint(output):
             return hint
-        if 'br23 disk interface did not appear at the original usb location' in low:
+        if ('br23 disk interface did not appear at the original usb location' in low or
+                'the br23 disk did not appear on the port of the controller' in low):
             prefix='Windows не обнаружила диск BR23 на исходном порту.'
-        elif ('pre-write si storage not ready; public ram loader not established; no flash erase/program, automatic reset not attempted' in low):
+        elif ('pre-write si storage not ready; public ram loader not established; no flash erase/program, automatic reset not attempted' in low or
+                'the si chip could not be opened; nothing was written to flash, no restart was requested' in low):
             prefix='Не удалось открыть SI.'
-        elif 'pre-write si loader preparation failed; no flash erase/program, automatic reset not attempted' in low:
+        elif ('pre-write si loader preparation failed; no flash erase/program, automatic reset not attempted' in low or
+                'the si loader did not start; nothing was written to flash, no restart was requested' in low):
             prefix='Не удалось подготовить загрузчик SI.'
-        elif 'pre-write si read failed; no erase/program, automatic reset not attempted' in low:
+        elif ('pre-write si read failed; no erase/program, automatic reset not attempted' in low or
+                'the si read before writing failed; nothing was written to flash, no restart was requested' in low):
             prefix='Не удалось подтвердить чтение SI.'
-        elif 'post-confirmation si recheck failed; no flash erase/program, automatic reset not attempted' in low:
+        elif ('post-confirmation si recheck failed; no flash erase/program, automatic reset not attempted' in low or
+                'the si read after the confirmation failed; nothing was written to flash, no restart was requested' in low):
             prefix='Не прошла повторная сверка SI после подтверждения.'
         else:
             return ''
@@ -1322,9 +1331,11 @@ class FirmwareController(QObject):
     @staticmethod
     def _si_postwrite_failure_hint(output):
         low=output.lower()
-        if 'si state uncertain: keep power connected, do not retry automatically' in low:
+        if ('si state uncertain: keep power connected, do not retry automatically' in low or
+                'the si write failed and the flash may be partly written; keep the controller powered and do not retry' in low):
             return 'Состояние SI после начала записи неизвестно. Не отключайте питание или USB, не перезапускайте устройство и не повторяйте прошивку. Сохраните бэкап и журнал.'
-        if 'program finished but postflight verification failed; keep power connected, do not retry writes or reset' not in low:
+        if not ('program finished but postflight verification failed; keep power connected, do not retry writes or reset' in low or
+                'si was written but could not be verified; keep the controller powered, do not retry and do not restart' in low):
             return ''
         return 'Запись SI завершилась, но итоговая сверка не подтверждена. Не отключайте питание или USB, не перезапускайте и не повторяйте прошивку. Сохраните бэкап и журнал; нужна отдельная проверка чтением.'
 
@@ -1362,7 +1373,7 @@ class FirmwareController(QObject):
             return False
         try:
             p=Path(backup)
-            hashes=re.findall(r'Private full SI backup saved and verified: 524288 bytes, SHA-256 ([0-9a-f]{64})\.',output)
+            hashes=re.findall(r'(?:Private full SI backup saved and verified|SI backup saved and read back): 524288 bytes, SHA-256 ([0-9a-f]{64})\.',output)
             if len(hashes)!=1 or p.is_symlink() or not p.is_file() or p.stat().st_size!=524288:
                 return False
             # A sudo-created 0600 backup can only be read by root. The CLI
@@ -1375,6 +1386,19 @@ class FirmwareController(QObject):
             return False
 
     @staticmethod
+    def _si_unchanged_return(output):
+        return ('Original controller returned at' in output or bool(re.search(
+            r'^The controller is back at [^\r\n]+ unchanged: Main [0-9](?:\.[0-9]){3}, SI [0-9](?:\.[0-9]){3}, RF [0-9](?:\.[0-9]){3}, CRC [0-9a-f]{8}\.$',
+            output,re.MULTILINE)))
+
+    @staticmethod
+    def _si_source_rejected(output):
+        low=output.lower()
+        return any(marker in low for marker in (
+            'physical flash does not match pinned', 'unrecognized si source, compatibility rejected',
+            'the flash does not hold factory si', 'the flash holds an unknown si'))
+
+    @staticmethod
     def _si_prewrite_hint(output,backup):
         """Recognize only the pinned native command's terminal evidence.
         Never infer no-write/normal return from a generic error string.
@@ -1385,8 +1409,8 @@ class FirmwareController(QObject):
         if len(markers)!=1:return ''
         state,saved=markers[0]
         saved='true' if saved=='true' and FirmwareController._si_saved_backup_matches(output,backup) else 'false'
-        if state=='VERIFIED' and 'Original controller returned at' in output:
-            if saved=='true' and ('physical flash does not match pinned' in low or 'unrecognized si source, compatibility rejected' in low):
+        if state=='VERIFIED' and FirmwareController._si_unchanged_return(output):
+            if saved=='true' and FirmwareController._si_source_rejected(output):
                 return 'Исходная SI не распознана. Запись не началась; бэкап сохранён. Геймпад вернулся в обычный режим. Считайте версии и заново выберите совместимый Main; не повторяйте SI вслепую.'
             if saved=='true':
                 return 'Запись SI отменена до её начала; бэкап сохранён. Геймпад вернулся в обычный режим. Считайте версии заново.'
@@ -1455,7 +1479,7 @@ class FirmwareController(QObject):
                 if self._si_admin_refusal(self._last_output):
                     # No mode switch. Permit a normal UAC handoff, never reuse dry-run.
                     self._native_uncertain=False
-                elif pending_identity and not ('physical flash does not match pinned' in low or 'unrecognized si source, compatibility rejected' in low):
+                elif pending_identity and not self._si_source_rejected(self._last_output):
                     if (self._si_initial_prewrite_failure_hint(self._last_output) or
                         (exact.startswith('Запись SI отменена') and self._si_saved_backup_matches(self._last_output,flash_backup))):
                         self._native_retry_identity=pending_identity
@@ -1474,7 +1498,7 @@ class FirmwareController(QObject):
             message='Не удалось подтвердить единственное USB-устройство F5. Оставьте только кабель или приёмник и повторите проверку.'
             if pending_identity:
                 self._native_retry_identity=pending_identity
-        if code==0 and chip=='si' and not backup and 'SI_NOOP_RETURN_VERIFIED backup_saved=true' in self._last_output and 'Original controller returned at' in self._last_output and self._si_saved_backup_matches(self._last_output,flash_backup):
+        if code==0 and chip=='si' and not backup and 'SI_NOOP_RETURN_VERIFIED backup_saved=true' in self._last_output and self._si_unchanged_return(self._last_output) and self._si_saved_backup_matches(self._last_output,flash_backup):
             message='SI уже соответствует заводскому образу. Запись не требовалась; считайте версии снова.'
         if backup:
             self._si_backup_pending=None
@@ -1484,7 +1508,7 @@ class FirmwareController(QObject):
             self._cleanup_native_staging()
             self._native_identity=None;self._native_dry=None
             # Success requires native CLI's verified return AND saved output proof.
-            if code==0 and saved and 'Original controller returned at' in self._last_output:
+            if code==0 and saved and self._si_unchanged_return(self._last_output):
                 message='Резервная копия SI сохранена и проверена; обычный режим восстановлен. Прошивка не записывалась.'
                 self._si_backup_name='SI-backup-'+secrets.token_hex(5)+'.bin'
             elif code==75 and self._last_output.startswith('F5_USB_PREFLIGHT_REFUSED:'):

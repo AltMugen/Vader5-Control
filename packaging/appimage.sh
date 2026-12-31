@@ -29,10 +29,10 @@ check "$shiboken" 295a003466ca2cccf6660e2f2ceb5e6cef4af192a48a196a32d46b6f0c9ec5
 check "$payload/gui/libSDL3.so.0" b3705b37e7f6419bd1126795c411ba9ae48adc23228923ad7ec413819468b6cc
 check "$payload/gui/libSDL3-vader5-tester.so" 6a30157aca9d5800f751a9800a4f62f7eb4fbcfef65d5afc596fc3dd7a751479
 native="$payload/qt/native-flasher"
-flasher=flydigi-vader-5-pro-flasher-78a6dc1
-flash_hash=d0da477611c4a094f28dc1de78b6735bd27518a9776e31a38b4ca23a291c6033
+flasher=flydigi-vader-5-pro-flasher-73922bf
+flash_hash=8cd16e327a2ed4e1238635ab119729846dd49289ea14307c1b0a047d2a26458c
 check "$native/$flasher" "$flash_hash"
-[[ "$(cat "$native/SOURCE-COMMIT.txt")" == 78a6dc1c88bf8de88ebd2236b9b540f6181d2bf4 ]]
+[[ "$(cat "$native/SOURCE-COMMIT.txt")" == 73922bff57edeef095b6f573e41f0edd676bb625 ]]
 steam="$payload/qt/steam-sdl"
 # Exact release manifest and each Steam artifact are verified by the same
 # application validator, without probing or modifying Steam.

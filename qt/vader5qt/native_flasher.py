@@ -16,11 +16,11 @@ import time
 
 from .upstream_images import UPSTREAM_RELEASES
 
-COMMIT="78a6dc1c88bf8de88ebd2236b9b540f6181d2bf4"
-PLATFORM_COMMIT={"linux":COMMIT,"win32":"25bb6ad2a2bcb1ad77f0a98f86f9605897b329de"}
+COMMIT="73922bff57edeef095b6f573e41f0edd676bb625"
+PLATFORM_COMMIT={"linux":COMMIT,"win32":"6ec0da954cf9eba37ec2b84fc3d31283803e0de8"}
 PINNED_BINARY={
-    "linux":"d0da477611c4a094f28dc1de78b6735bd27518a9776e31a38b4ca23a291c6033",
-    "win32":"8ad99904ebc620f65d4464e68643261416f2f52fa5e66ab350aea11a0723c6be",
+    "linux":"8cd16e327a2ed4e1238635ab119729846dd49289ea14307c1b0a047d2a26458c",
+    "win32":"986cf15d39ac70f2d62c0ad44849e15f85e25657945552eeb714ed18c2d6e3fa",
 }
 # Stock hashes from published F5 kit manifests and Go verifier; custom Main
 # is the byte-identical verified local d99a60b build (retains 7.2.2.8 version).
@@ -266,12 +266,22 @@ def confirmed_return(output,chip,f,old):
         return False
     unchanged=(f"Original controller returned at {old.location}: Main {old.main}, SI {old.si}, "
                f"RF {old.version}, CRC {old.crc} unchanged.")
+    unchanged_v5=(f"The controller is back at {old.location} unchanged: Main {old.main}, SI {old.si}, "
+                  f"RF {old.version}, CRC {old.crc}.")
     if "SI_NOOP_RETURN_VERIFIED backup_saved=true" in lines:
-        return old.si==f.version and unchanged in lines and "Starting native Go SI update" not in output
+        return (old.si==f.version and (unchanged in lines or unchanged_v5 in lines)
+                and not any(marker in output for marker in
+                            ("Starting native Go SI update", "Writing SI. Do not disconnect or interrupt.",
+                             "written and verified")))
     returned=(unchanged if old.si==f.version else
               f"Controller returned at same port, same board, Main {old.main}, SI {f.version}, RF {old.version}.")
-    return (returned in lines and
-            f"Native SI {f.version} written and verified byte-for-byte; preserved all bytes outside the stock firmware range. Restart and verify reported SI version." in lines)
+    returned_v5=(unchanged_v5 if old.si==f.version else
+                 f"The controller is back: Main {old.main}, SI {f.version}, RF {old.version}.")
+    old_proof=f"Native SI {f.version} written and verified byte-for-byte; preserved all bytes outside the stock firmware range. Restart and verify reported SI version."
+    new_proof=f"SI {f.version} written and verified byte for byte. The rest of the flash is unchanged."
+    return ((returned in lines and old_proof in lines) or
+            (returned_v5 in lines and new_proof in lines))
+
 
 
 def _stage(chip,current,target,status,path="",required=True,reason=""):

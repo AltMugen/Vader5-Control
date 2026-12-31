@@ -48,11 +48,12 @@ class PlannerTests(unittest.TestCase):
                     self.assertIn(path.name,text)
                     self.assertIn(native.PINNED_BINARY[platform_name],text)
 
-    def test_windows_guarded_pin_does_not_change_linux(self):
+    def test_platform_pins_reject_old_and_cross_platform_binaries(self):
         old_win="9c16339fbd01b45aca66190f3b4dc41016f7006937383a5078d24823b0901855"
         old_linux="d0da477611c4a094f28dc1de78b6735bd27518a9776e31a38b4ca23a291c6033"
         with patch.object(native.platform,"machine",return_value="AMD64"):
-            self.assertTrue(native.binary_pinned({"sha256":old_linux},"linux"))
+            self.assertFalse(native.binary_pinned({"sha256":old_linux},"linux"))
+            self.assertTrue(native.binary_pinned({"sha256":native.PINNED_BINARY["linux"]},"linux"))
             self.assertFalse(native.binary_pinned({"sha256":old_win},"win32"))
             self.assertTrue(native.binary_pinned({"sha256":native.PINNED_BINARY["win32"]},"win32"))
             self.assertFalse(native.binary_pinned({"sha256":native.PINNED_BINARY["win32"]},"linux"))
